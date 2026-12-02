@@ -3,6 +3,8 @@
   --footer-ink: #171717;
   --footer-muted: #515151;
   --footer-rule: #d0d0cd;
+  display: block;
+  width: 100%;
   background: var(--footer-paper);
   color: var(--footer-ink);
   border-top: 1px solid var(--footer-rule);
