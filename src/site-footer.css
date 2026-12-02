@@ -1,4 +1,5 @@
 .vey-footer {
+  --footer-arch: clamp(44px, 11vw, 130px);
   --footer-paper: #f5f5f3;
   --footer-ink: #171717;
   --footer-muted: #515151;
@@ -6,9 +7,8 @@
   --footer-pill-hover: #e8e8e4;
   display: block;
   width: 100%;
-  background: var(--footer-paper);
+  background: linear-gradient(to bottom, transparent var(--footer-arch), var(--footer-paper) var(--footer-arch));
   color: var(--footer-ink);
-  border-top: 1px solid var(--footer-rule);
   padding: 0;
   font-family: 'Inter Tight Variable', Arial, sans-serif;
   line-height: 1.45;
@@ -26,6 +26,7 @@
   display: block;
   overflow: hidden;
   aspect-ratio: 1106 / 650;
+  border-radius: 50% 50% 0 0 / var(--footer-arch) var(--footer-arch) 0 0;
 }
 
 .vey-footer-art img {
