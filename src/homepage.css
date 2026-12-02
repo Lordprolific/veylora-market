@@ -1,0 +1,54 @@
+.shell.editorial-shell {
+  --paper: #fff; --ink: #000; --rule: #ccc; --subtle: #505050;
+  font-family: 'Inter Tight Variable', Arial, sans-serif;
+  background: var(--paper); color: var(--ink);
+}
+[data-theme=dark] .shell.editorial-shell { --paper:#000; --ink:#fff; --rule:#444; --subtle:#bbb; }
+.editorial-shell > .mercury-gradient { display:none }
+.shell.editorial-shell > header { background:var(--paper); color:var(--ink); border-bottom:1px solid var(--rule); justify-content:space-between; padding-inline:6vw }
+.editorial-shell .editorial-nav { flex:0 1 auto; align-items:center; gap:clamp(12px,3vw,40px); font-size:.95rem }
+.editorial-nav a:hover { text-decoration:underline }
+.vey-home { color:var(--ink); background:var(--paper); line-height:1.5 }
+.vey-home section { padding:clamp(60px,8vw,120px) 7vw; scroll-margin-top:24px }
+.vey-intro,.vey-sample,.vey-split { display:grid; align-items:start; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:7vw }
+.vey-home .vey-intro { align-items:center; min-height:70vh }
+.vey-home h1,.vey-home h2,.vey-home h3 { font-family:inherit; color:inherit; margin:0; text-wrap:balance }
+.vey-home h1 { font-weight:300; font-size:clamp(4rem,7.8vw,8rem); line-height:.94; letter-spacing:-.065em }
+.vey-home h2 { font-weight:300; font-size:clamp(2.7rem,5vw,5.4rem); line-height:1; letter-spacing:-.05em }
+.vey-home h3 { font-weight:500; font-size:clamp(1.35rem,2vw,1.85rem); line-height:1.16; letter-spacing:-.03em }
+.vey-home p { max-width:44ch; font-size:1.05rem; color:var(--subtle); margin:1rem 0 }
+.vey-intro p { font-size:clamp(1.15rem,1.6vw,1.5rem); margin:1.6rem 0 }
+.vey-home a { text-decoration:underline; text-underline-offset:4px }
+.vey-actions,.brief-types,.role-switch,.quote-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+.vey-actions { gap:24px; margin-top:2rem }
+.vey-home .vey-solid,.quote-row button { display:inline-block; padding:.85rem 1.3rem; border-radius:4px; font-weight:500; background:var(--ink); color:var(--paper); text-decoration:none }
+.vey-art { aspect-ratio:1; max-width:420px; width:84%; justify-self:center; display:grid; place-items:center; background:repeating-radial-gradient(circle at center,transparent 0 13%,var(--rule) 13.1% 13.3%,transparent 13.5% 20%); border:1px solid var(--rule); border-radius:50% }
+.vey-art img { width:80%; transform:rotate(-12deg) }
+[data-theme=dark] .vey-art img { filter:invert(1) }
+.vey-home .vey-sample { background:#000; color:#fff; --subtle:#c4c4c4; border-block:1px solid #333 }
+.brief-types { margin-block:1.75rem }
+.brief-types button,.role-switch button { padding:.55rem .8rem; border:1px solid #777; background:transparent; color:inherit; border-radius:3px; font:inherit }
+.brief-types button[aria-pressed=true],.role-switch button[aria-pressed=true] { background:#fff; color:#000; border-color:#fff }
+.vey-home .privacy-note,.brief-date,.brief-pane small { font-size:.94rem }
+.brief-pane { border:1px solid #666; padding:clamp(20px,3vw,42px); border-radius:5px; background:#101010 }
+.brief-mast { display:flex; justify-content:space-between; gap:10px; border-bottom:1px solid #555; padding-bottom:1rem; margin-bottom:1.75rem; font-size:.88rem }
+.role-switch { border-top:1px solid #555; padding-top:1rem; margin:1.4rem 0 }
+.brief-pane label,.brief-pane small { display:block; margin:.75rem 0 }
+.quote-row input { width:8rem; min-width:0; padding:.72rem; border:1px solid #999; border-radius:3px; background:#000; color:#fff; font:inherit }
+.quote-row button { background:#fff; color:#000; border:0; font:inherit }
+.vey-split { border-bottom:1px solid var(--rule) }
+.vey-stages { margin:0; padding-left:2rem; list-style:decimal-leading-zero }
+.vey-stages li { border-top:1px solid var(--rule); padding:1rem 0 1rem .5rem }
+.vey-stages li::marker { font-variant-numeric:tabular-nums; color:var(--subtle) }
+.vey-listings>a,.vey-listings>div,.vey-questions details { display:block; border-top:1px solid var(--rule); padding:1rem 0 }
+.vey-listings>a { text-decoration:none }
+.vey-listings>a:hover h3 { text-decoration:underline }
+.vey-questions summary { cursor:pointer; font-size:1.18rem }
+.vey-home :focus-visible,.editorial-nav :focus-visible { outline:2px solid currentColor; outline-offset:4px }
+@media(max-width:740px){
+  .vey-intro,.vey-sample,.vey-split { grid-template-columns:1fr; gap:32px }
+  .vey-home .vey-intro { min-height:0 }
+  .vey-art { width:min(60%,240px) }
+  .shell.editorial-shell > header { gap:12px; padding-inline:4vw; flex-wrap:wrap; height:auto; min-height:64px; padding-block:10px }
+  .editorial-shell .editorial-nav { display:flex; gap:12px; font-size:.88rem }
+}
