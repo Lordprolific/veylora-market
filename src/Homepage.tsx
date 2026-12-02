@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import '@fontsource-variable/inter-tight/wght.css'
 import './homepage.css'
+import HypeReveal from './HypeReveal'
 
 const briefs = [
   { name: 'DAO procurement', title: 'Commission a treasury audit', scope: 'Review two treasury contracts and deliver a written risk assessment before the next governance vote.', deadline: 'Five days to quote' },
@@ -41,7 +42,7 @@ export default function Homepage({markets, categoryLabel}: {markets: Listing[]; 
   const [index,setIndex]=useState(0)
   const open=markets.filter(m=>!m.demo && m.status.toLowerCase()==='open' && Date.parse(m.closesAt)>Date.now()).slice(0,5)
   return <div className="vey-home">
-    <section className="vey-intro"><div><h1>Bid privately,<br/>trade globally</h1><p>Request a quote, receive sealed offers, and award the work.</p><div className="vey-actions"><a className="vey-solid" href="/marketplace">Enter marketplace</a><a href="#sample">Try a sample request</a></div></div><figure className="vey-coin"><img src="/elysium-hype.webp" alt="Silver HYPE coin engraved with Elysium Testnet in front of a candlestick chart" width="1200" height="800" fetchPriority="high"/></figure></section>
+    <section className="vey-intro"><div><h1>Bid privately,<br/>trade globally</h1><p>Request a quote, receive sealed offers, and award the work.</p><div className="vey-actions"><a className="vey-solid" href="/marketplace">Enter marketplace</a><a href="#sample">Try a sample request</a></div></div><div className="vey-monogram" aria-hidden="true"><img src="/veylora-mark.svg" alt=""/></div><HypeReveal/></section>
     <section id="sample" className="vey-sample"><div><h2>Inside a<br/>sealed request</h2><p>Choose a brief. Make a sample offer as a supplier, then switch to the buyer’s view to follow the same request.</p><div className="brief-types">{briefs.map((b,i)=><button key={b.name} aria-pressed={index===i} onClick={()=>setIndex(i)}>{b.name}</button>)}</div><p className="privacy-note">Competing suppliers cannot read your offer. Platform operators can access stored bids.</p></div><SampleRequest key={index} index={index}/></section>
     <section className="vey-split"><div><h2>From award<br/>to payment</h2><p>Follow the winning quote through four distinct steps.</p><a href="/testnet.html">Read the settlement guide</a></div><ol className="vey-stages">{stages.map(([title,body])=><li key={title}><h3>{title}</h3><p>{body}</p></li>)}</ol></section>
     <section id="requests" className="vey-split"><div><h2>Open requests</h2><p>Explore briefs accepting offers across the market.</p></div><div className="vey-listings">{open.length ? open.map(m=><a key={m.id} href={'/marketplace?search='+encodeURIComponent(m.title)+'#request-'+encodeURIComponent(m.id)}><small>{categoryLabel(m.category)}</small><h3>{m.title}</h3><span>Closes {new Date(m.closesAt).toLocaleString()}</span></a>) : <div><h3>No live requests to display</h3><p>Explore a sample brief or publish the first request for your team.</p><a href="#sample">Explore a sample brief</a></div>}</div></section>

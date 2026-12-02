@@ -22,10 +22,14 @@
 .vey-actions,.brief-types,.role-switch,.quote-row { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
 .vey-actions { gap:24px; margin-top:2rem }
 .vey-home .vey-solid,.quote-row button { display:inline-block; padding:.85rem 1.3rem; border-radius:4px; font-weight:500; background:var(--ink); color:var(--paper); text-decoration:none }
-.vey-coin { display:block; margin:0; overflow:hidden; background:var(--paper) }
-.vey-coin img { display:block; width:100%; height:auto; transition:opacity .45s ease }
-@media (hover:hover) and (pointer:fine) { .vey-coin:hover img { opacity:.18 } }
-@media (prefers-reduced-motion:reduce) { .vey-coin img { transition:none !important } }
+.vey-intro { position:relative; isolation:isolate; overflow:hidden }
+.vey-intro>div:first-child { position:relative; z-index:2 }
+.vey-monogram { justify-self:center; width:clamp(180px,24vw,390px); aspect-ratio:1; position:relative; display:grid; place-items:center }
+.vey-monogram img { width:100%; display:block }
+[data-theme=dark] .vey-monogram img { filter:invert(1) }
+.hype-reveal { pointer-events:none; position:absolute; z-index:1; inset:0; width:100%; height:100%; color:var(--ink); opacity:0; transition:opacity 420ms ease-out; mask-image:radial-gradient(circle 150px at var(--px,75%) var(--py,50%),#000 10%,transparent 100%) }
+.hype-reveal[data-active=true] { opacity:.8; transition-duration:150ms }
+@media (prefers-reduced-motion:reduce) { .hype-reveal { display:none } }
 .vey-home .vey-sample { background:#000; color:#fff; --subtle:#c4c4c4; border-block:1px solid #333 }
 .brief-types { margin-block:1.75rem }
 .brief-types button,.role-switch button { padding:.55rem .8rem; border:1px solid #777; background:transparent; color:inherit; border-radius:3px; font:inherit }
