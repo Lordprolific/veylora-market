@@ -1,8 +1,8 @@
 import { preferredScroll } from './SiteMotion'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { getNoirWallet } from '@noir-wallet/sdk'
-import { Activity, ArrowLeftRight, ArrowUpRight, Check, ChevronRight, Clock3, FileText, LockKeyhole, LogOut, Plus, Radio, ShieldCheck, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
+import { connectElysiumMarket, linkedElysiumWallet, marketWalletProvider, readMarketWallet } from './lib/elysium-market-auth'
+import { Activity, ArrowLeftRight, ArrowUpRight, Check, ChevronRight, Clock3, FileText, LockKeyhole, Plus, Radio, ShieldCheck, X } from 'lucide-react'
 import './styles.css'
 import SitePage from './SitePage'
 import Dashboard from './Dashboard'
@@ -10,45 +10,225 @@ import Homepage from './Homepage'
 import SiteFooter from './SiteFooter'
 
 type DealCategory = 'otc' | 'dao-procurement' | 'web3-services'
-type Market = { id:string; title:string; description:string; quantity:string; closesAt:string; owner:string; demo:boolean; status:string; bids:number; category:DealCategory; createdAt?:string }
+type Market = { id:string; title:string; description:string; quantity:string; currency:string; closesAt:string; owner:string; demo:boolean; status:string; bids:number; category:DealCategory; createdAt?:string }
 const categoryLabels:Record<DealCategory,string>={'otc':'OTC & token deals','dao-procurement':'DAO procurement','web3-services':'Web3 services'}
 const categoryLabel=(category:string)=>categoryLabels[category as DealCategory]??categoryLabels.otc
 type Bid = { id:string; marketId:string; amount:number; demo:boolean }
 const demos:Market[] = [
- {id:'demo-1',title:'Request a private token quote',description:'Compare private offers for a token transaction. Define the asset, target size, acceptable price range and settlement terms.',quantity:'25,000 ZEC · illustrative',closesAt:new Date(Date.now()+19*3600000).toISOString(),owner:'James',demo:true,status:'Open',bids:3,category:'otc'},
- {id:'demo-2',title:'Source a smart contract security review',description:'A protocol is seeking audit providers. Scope, methodology, delivery window and relevant experience should be assessed by the buyer.',quantity:'One audit engagement',closesAt:new Date(Date.now()+31*3600000).toISOString(),owner:'Oliver',demo:true,status:'Open',bids:2,category:'web3-services'},
- {id:'demo-3',title:'DAO infrastructure procurement',description:'A DAO is comparing providers for infrastructure support. Suppliers should describe scope, service levels, delivery plan and total cost.',quantity:'One service contract',closesAt:new Date(Date.now()+42*3600000).toISOString(),owner:'Oliver',demo:true,status:'Open',bids:0,category:'dao-procurement'}
+ {id:'demo-1',title:'Request a private token quote',description:'Compare private offers for a token transaction. Define the asset, target size, acceptable price range and settlement terms.',quantity:'25,000 HYPE · illustrative',currency:'HYPE',closesAt:new Date(Date.now()+19*3600000).toISOString(),owner:'James',demo:true,status:'Open',bids:3,category:'otc'},
+ {id:'demo-2',title:'Source a smart contract security review',description:'A protocol is seeking audit providers. Scope, methodology, delivery window and relevant experience should be assessed by the buyer.',quantity:'One audit engagement',currency:'HYPE',closesAt:new Date(Date.now()+31*3600000).toISOString(),owner:'Oliver',demo:true,status:'Open',bids:2,category:'web3-services'},
+ {id:'demo-3',title:'DAO infrastructure procurement',description:'A DAO is comparing providers for infrastructure support. Suppliers should describe scope, service levels, delivery plan and total cost.',quantity:'One service contract',currency:'HYPE',closesAt:new Date(Date.now()+42*3600000).toISOString(),owner:'Oliver',demo:true,status:'Open',bids:0,category:'dao-procurement'}
 ]
 const initials=(s:string)=>s.split(' ').map(x=>x[0]).join('').slice(0,2).toUpperCase()
+function localDateTime(value: number) {
+ const date = new Date(value)
+ return new Date(value - date.getTimezoneOffset()*60000).toISOString().slice(0,16)
+}
 const left=(s:string)=>Math.max(0,Math.ceil((new Date(s).getTime()-Date.now())/3600000))+'h left'
-export default function App(){
- const route = window.location.pathname.replace(/\/$/, '') || '/';
- const isMarketplacePage = route === '/marketplace';
- const [db,setDb]=useState<SupabaseClient|null>(null),[email,setEmail]=useState<string|null>(null),[walletVerified,setWalletVerified]=useState(false),[zcashAccount,setZcashAccount]=useState<{shielded:string;transparent:string}|null>(null),[walletBusy,setWalletBusy]=useState(false),[markets,setMarkets]=useState(demos),[bids,setBids]=useState<Bid[]>([]),[search,setSearch]=useState(()=>new URLSearchParams(window.location.search).get('search') || ''),[tab,setTab]=useState('Discover'),[modal,setModal]=useState<'create'|'bid'|'settlement'|'feedback'|null>(null),[selected,setSelected]=useState<Market|null>(null),[toast,setToast]=useState(''),[feedback,setFeedback]=useState(''),[refreshing,setRefreshing]=useState(false),[categoryFilter,setCategoryFilter]=useState<'all'|DealCategory>('all')
- useEffect(()=>{if(isMarketplacePage && new URLSearchParams(location.search).get('action')==='create')setModal('create')},[])
- const [menuOpen,setMenuOpen]=useState(false)
- useEffect(()=>{if(isMarketplacePage&&new URLSearchParams(window.location.search).get('sample')==='offer'){setSelected(demos[0]);setModal('bid');window.history.replaceState({},'', '/marketplace')}},[])
- useEffect(()=>{const wallet=getNoirWallet();if(!wallet)return;let active=true;const sync=(connection:any)=>{if(!active)return;if(connection?.shielded&&connection?.transparent)setZcashAccount({shielded:connection.shielded,transparent:connection.transparent});else setZcashAccount(null)};void wallet.zcash.getAccounts().then(sync).catch(()=>{});const changed=(connection:any)=>sync(connection);wallet.zcash.on('accountsChanged',changed);return()=>{active=false;wallet.zcash.removeListener?.('accountsChanged',changed)}},[])
- const connectZcash=async():Promise<boolean>=>{setWalletBusy(true);try{const wallet=getNoirWallet();if(!wallet){window.location.assign('/wallet-download.html');return false}const connection=zcashAccount??await wallet.zcash.connect();setZcashAccount({shielded:connection.shielded,transparent:connection.transparent});if(!db){notify('Veylora Wallet connected, but marketplace sign-in is unavailable until Supabase is configured.');return false}let session=(await db.auth.getSession()).data.session;if(!session){const anonymous=await db.auth.signInAnonymously();if(anonymous.error)throw new Error('No Veylora session could be created. Enable Anonymous Sign-Ins in the Veylora Supabase Auth settings. '+anonymous.error.message);session=anonymous.data.session}if(!session?.access_token)throw new Error('Veylora could not establish a secure session. Please retry.');const challengeResponse=await fetch('/api/auth/wallet/challenge',{method:'POST',headers:{authorization:'Bearer '+session.access_token,accept:'application/json'}});const challenge=await challengeResponse.json() as {ok?:boolean;challengeId?:string;message?:string;error?:unknown};if(!challengeResponse.ok||!challenge.ok||!challenge.challengeId||!challenge.message)throw new Error(errorText(challenge.error,'Could not start wallet sign-in. Apply the wallet-auth migration and check server configuration.'));const signed=await wallet.zcash.signMessage(challenge.message,{signingMode:'derived'});const verifyResponse=await fetch('/api/auth/wallet/verify',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+session.access_token,accept:'application/json'},body:JSON.stringify({challengeId:challenge.challengeId,signature:signed.signature,pubkey:signed.pubkey,address:signed.address})});const verified=await verifyResponse.json() as {ok?:boolean;identityAddress?:string;network?:string;error?:unknown};if(!verifyResponse.ok||!verified.ok||!verified.identityAddress)throw new Error(errorText(verified.error,'Wallet signature verification failed.'));setWalletVerified(true);setEmail('Wallet '+verified.identityAddress.slice(0,8)+'…');notify('Veylora Wallet signature verified. You can now publish RFQs and submit offers.');return true}catch(error){notify(error instanceof Error?error.message:'Wallet connection or signature verification failed.');return false}finally{setWalletBusy(false)}}
- const disconnectZcash=async()=>{try{await getNoirWallet()?.zcash.disconnect()}catch{}setZcashAccount(null);notify('Wallet disconnected from this site.')}
- useEffect(()=>{const u=import.meta.env.VITE_SUPABASE_URL,k=import.meta.env.VITE_SUPABASE_ANON_KEY;if(!u||!k){notify('Market database is not configured.');return}const c=createClient(u,k);setDb(c);const restoreWalletAuth=async(session:any)=>{setEmail(null);setWalletVerified(false);if(!session?.access_token)return;try{const response=await fetch('/api/auth/wallet/status',{headers:{authorization:'Bearer '+session.access_token,accept:'application/json'},cache:'no-store'});const result=await response.json() as {ok?:boolean;verified?:boolean;identity?:{identity_address:string;network:string}|null};if(result.ok&&result.verified&&result.identity?.network==='testnet'){setWalletVerified(true);setEmail('Wallet '+result.identity.identity_address.slice(0,8)+'…')}}catch{}};void c.auth.getSession().then(r=>restoreWalletAuth(r.data.session));const {data}=c.auth.onAuthStateChange((_e,s)=>{void restoreWalletAuth(s)});return()=>data.subscription.unsubscribe()},[])
+export default function App() {
+ const route = window.location.pathname.replace(/\/$/, '') || '/'
+ if (route === '/dashboard') return <><Dashboard /><SiteFooter /></>
+ if (route !== '/' && route !== '/index.html' && route !== '/marketplace') return <div className="shell site-shell"><SitePage /></div>
+ return <MarketApp isMarketplacePage={route === '/marketplace'} />
+}
 
- const errorText=(error:unknown,fallback='Something went wrong.')=>{if(error instanceof Error&&error.message)return error.message;if(typeof error==='string'&&error.trim())return error;if(error&&typeof error==='object'){const e=error as Record<string,unknown>;for(const key of ['message','error_description','details','hint','error']){const value=e[key];if(typeof value==='string'&&value.trim())return value}try{return JSON.stringify(error)}catch{return fallback}}return fallback};
-  const notify=(message:unknown)=>{const s=typeof message==='string'?message:errorText(message);setToast(s);window.setTimeout(()=>setToast(''),5000)}
- const refreshMarkets=async(showToast=true)=>{if(!db){if(showToast)notify('Live market data is unavailable until the market database is configured.');return}setRefreshing(true);try{const r=await db.from('markets').select('id,title,description,quantity,category,closes_at,owner_id,is_demo,status,created_at').order('created_at',{ascending:false}).limit(50);if(r.error)throw r.error;const uid=(await db.auth.getUser()).data.user?.id;const live:Market[]=(r.data??[]).map((m:any)=>({id:m.id,title:m.title,description:m.description,quantity:m.quantity,closesAt:m.closes_at,owner:m.owner_id===uid?'You':'Member',demo:!!m.is_demo,status:m.status,bids:0,category:(m.category||'otc') as DealCategory,createdAt:m.created_at}));setMarkets(live.concat(demos.filter(d=>!live.some(m=>m.id===d.id))));if(showToast)notify(live.length?'Market data refreshed: '+live.length+' database record(s).':'No live RFQs found. Showing clearly labelled preview requests.')}catch(error){if(showToast)notify(error instanceof Error?'Market refresh failed: '+error.message:'Market refresh failed.')}finally{setRefreshing(false)}}
- useEffect(()=>{if(db)void refreshMarkets(false)},[db,email])
- useEffect(()=>{if(isMarketplacePage && location.hash.startsWith('#request-'))document.getElementById(location.hash.slice(1))?.scrollIntoView()},[markets])
- const filtered=useMemo(()=>markets.filter(m=>(tab==='Discover'||m.owner==='You'||bids.some(b=>b.marketId===m.id))&&(categoryFilter==='all'||m.category===categoryFilter)&&(m.title+' '+m.description).toLowerCase().includes(search.toLowerCase())),[markets,tab,bids,search,categoryFilter])
- const create=async(e:FormEvent)=>{e.preventDefault();const form=e.currentTarget as HTMLFormElement;try{if(!db){notify('Marketplace database is not configured.');return}if(!walletVerified){notify('Verifying your connected Veylora Wallet before publishing…');const verified=await connectZcash();if(!verified)return}const f=new FormData(form),userResult=await db.auth.getUser();if(userResult.error)throw userResult.error;const u=userResult.data.user;if(!u){notify('No marketplace session exists. Reconnect and verify your Veylora Wallet, then publish again.');return}const title=String(f.get('title')),description=String(f.get('description')),quantity=String(f.get('quantity')),category=String(f.get('category')) as DealCategory,closes=new Date(String(f.get('closes'))).toISOString();if(!['otc','dao-procurement','web3-services'].includes(category)){notify('Choose a supported deal category.');return}const r=await db.from('markets').insert({owner_id:u.id,title,description,quantity,category,closes_at:closes,currency:'TAZ',tie_break_rule:'earliest_valid_bid',is_demo:false}).select('id,title,description,quantity,category,closes_at').single();if(r.error){notify('Request was not saved: '+errorText(r.error,'Database rejected the request. Check the markets table, insert policy, and required columns.'));return}if(!r.data?.id){notify('Request was not saved: the database returned no new request record.');return}setMarkets(p=>[{id:r.data.id,title,description,quantity,closesAt:closes,owner:'You',demo:false,status:'open',bids:0,category:r.data.category as DealCategory},...p]);setModal(null);notify('RFQ created in the market database. Server-side close and award enforcement remain a beta gate.');window.requestAnimationFrame(()=>document.getElementById('markets')?.scrollIntoView({behavior:'smooth',block:'start'}))}catch(error){notify('Could not create request: '+errorText(error,'Unexpected error while creating request.'))}}
- const awardMarket=async(m:Market)=>{if(!db){notify('Market operations are not configured.');return}try{const session=(await db.auth.getSession()).data.session;if(!session?.access_token){notify('Connect and verify your Zcash wallet before this action.');void connectZcash();return}const response=await fetch('/api/markets/award',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+session.access_token},body:JSON.stringify({marketId:m.id})});const result=await response.json() as {ok?:boolean;status?:string;winningAmount?:number|null;error?:string};if(!response.ok||!result.ok){notify(result.error||'Market award could not be completed.');return}setMarkets(p=>p.map(item=>item.id===m.id?{...item,status:result.status||item.status}:item));notify(result.status==='awarded'?'Market awarded. Winning offer: '+result.winningAmount+' ZEC. Settlement is still separate.':'Market closed. No eligible offers were found.')}catch(error){notify(error instanceof Error?'Market award failed: '+error.message:'Market award failed.')}}
- const submitBid=async(e:FormEvent)=>{e.preventDefault();if(!selected)return;const f=new FormData(e.currentTarget as HTMLFormElement),amount=Number(f.get('amount')),settlementAddress=String(f.get('settlementAddress')||'').trim();if(!Number.isFinite(amount)||amount<=0){notify('Enter an offer greater than zero.');return}if(new Date(selected.closesAt).getTime()<=Date.now()){notify('This request is closed.');return}if(!selected.demo&&!/^(tm|t2)[a-km-zA-HJ-NP-Z1-9]{25,40}$/.test(settlementAddress)){notify('Enter a valid transparent Zcash testnet recipient address.');return}if(selected.demo){setBids(p=>[...p,{id:crypto.randomUUID(),marketId:selected.id,amount,demo:true}]);setMarkets(p=>p.map(m=>m.id===selected.id?{...m,bids:m.bids+1}:m));setModal(null);notify('Preview offer simulated in this browser only. No network transaction was sent.');return}if(!db||!walletVerified){if(!db)notify('Marketplace database is not configured.');else void connectZcash();return}const userResult=await db.auth.getUser();if(userResult.error){notify(userResult.error.message);return}const u=userResult.data.user;if(!u){notify('No marketplace session exists. Reconnect and verify your Veylora Wallet, then submit again.');return}const r=await db.from('bids').insert({market_id:selected.id,bidder_id:u.id,amount,note:String(f.get('note')||'')||null,settlement_address:settlementAddress});if(r.error){notify(r.error.message);return}setBids(p=>[...p,{id:crypto.randomUUID(),marketId:selected.id,amount,demo:false}]);setModal(null);notify('Database offer saved. This is not an on-chain transaction; the operator may access stored data.')}
- const submitSettlement=async(e:FormEvent)=>{e.preventDefault();if(!selected||!db)return;const f=new FormData(e.currentTarget as HTMLFormElement),txid=String(f.get('txid')||'').trim();if(!/^[0-9a-fA-F]{64}$/.test(txid)){notify('Enter a valid 64-character transaction ID.');return}try{const session=(await db.auth.getSession()).data.session;if(!session?.access_token){notify('Connect and verify your Zcash wallet before this action.');void connectZcash();return}const response=await fetch('/api/settlement/submit',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+session.access_token},body:JSON.stringify({marketId:selected.id,txid})});const result=await response.json() as {ok?:boolean;verified?:boolean;status?:string;message?:string;error?:string};if(!response.ok||!result.ok){notify(result.error||'Settlement verification failed.');return}if(result.status)setMarkets(p=>p.map(item=>item.id===selected.id?{...item,status:result.status!}:item));setModal(null);notify(result.message||'Settlement evidence checked.')}catch(error){notify(error instanceof Error?'Settlement check failed: '+error.message:'Settlement check failed.')}}
- const completeSettlement=async(m:Market)=>{if(!db)return;try{const session=(await db.auth.getSession()).data.session;if(!session?.access_token){notify('Connect and verify your Zcash wallet before this action.');void connectZcash();return}const response=await fetch('/api/settlement/complete',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+session.access_token},body:JSON.stringify({marketId:m.id})});const result=await response.json() as {ok?:boolean;status?:string;error?:string};if(!response.ok||!result.ok){notify(result.error||'Trade completion failed.');return}setMarkets(p=>p.map(item=>item.id===m.id?{...item,status:'completed'}:item));notify('Trade marked complete after confirmed testnet payment.')}catch(error){notify(error instanceof Error?'Trade completion failed: '+error.message:'Trade completion failed.')}}
- const sendFeedback=async(e:FormEvent)=>{e.preventDefault();if(db&&email){const u=(await db.auth.getUser()).data.user;const r=await db.from('feedback').insert({user_id:u?.id,category:'idea',message:feedback});if(r.error){notify('Could not save feedback. Use GitHub Issues instead.');return}}else notify('Feedback not persisted yet. Use GitHub Issues for a tracked report.');setFeedback('');setModal(null)}
- if (route === '/dashboard') return <><Dashboard /><SiteFooter /></>;
-  if (route !== '/' && route !== '/index.html' && !isMarketplacePage) return <div className="shell site-shell"><div className="mercury-gradient" aria-hidden="true"><span/><span/><span/><span/></div><SitePage /></div>;
+function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
+ const [archive] = useState(() => isMarketplacePage && new URLSearchParams(location.search).get('network') === 'zcash')
+ const [db] = useState<SupabaseClient | null>(() => {
+  const url = import.meta.env.VITE_SUPABASE_URL, key = import.meta.env.VITE_SUPABASE_ANON_KEY
+  return url && key ? createClient(url, key) : null
+ })
+ const [userId, setUserId] = useState<string | null>(null)
+ const [linkedAddress, setLinkedAddress] = useState<string | null>(null)
+ const [walletAddress, setWalletAddress] = useState<string | null>(null)
+ const [walletBusy, setWalletBusy] = useState(false)
+ const [publishing, setPublishing] = useState(false)
+ const writeInProgress = useRef(false)
+ const connectInProgress = useRef(false)
+ const authGeneration = useRef(0)
+ const readGeneration = useRef(0)
+ const notifyTimer = useRef<number | undefined>(undefined)
+ const [markets, setMarkets] = useState<Market[]>(() => archive ? [] : demos)
+ const [bids, setBids] = useState<Bid[]>([])
+ const [search, setSearch] = useState(() => new URLSearchParams(location.search).get('search') || '')
+ const [tab, setTab] = useState('Discover')
+ const [modal, setModal] = useState<'create' | 'bid' | 'feedback' | null>(null)
+ const [selected, setSelected] = useState<Market | null>(null)
+ const [toast, setToast] = useState('')
+ const [feedback, setFeedback] = useState('')
+ const [refreshing, setRefreshing] = useState(false)
+ const [categoryFilter, setCategoryFilter] = useState<'all' | DealCategory>('all')
+ const [menuOpen, setMenuOpen] = useState(false)
+ const walletVerified = Boolean(linkedAddress && linkedAddress === walletAddress)
+
+ function notify(message: string) {
+  setToast(message)
+  window.clearTimeout(notifyTimer.current)
+  notifyTimer.current = window.setTimeout(() => setToast(''), 5500)
+ }
+ useEffect(() => () => window.clearTimeout(notifyTimer.current), [])
+ useEffect(() => {
+  if (!isMarketplacePage || archive) return
+  const params = new URLSearchParams(location.search)
+  if (params.get('action') === 'create') setModal('create')
+  else if (params.get('sample') === 'offer') { setSelected(demos[0]); setModal('bid') }
+ }, [archive, isMarketplacePage])
+
+ useEffect(() => {
+  if (!db) return
+  let live = true
+  async function fromSession(session: Session | null) {
+   if (!live) return
+   const seq = ++authGeneration.current
+   setUserId(session?.user.id ?? null)
+   if (!session || archive || !isMarketplacePage) { setLinkedAddress(null); return }
+   const address = await linkedElysiumWallet(session.access_token).catch(() => null)
+   if (live && seq === authGeneration.current) setLinkedAddress(address)
+  }
+  const { data } = db.auth.onAuthStateChange((_event, session) => { void fromSession(session) })
+  return () => { live = false; data.subscription.unsubscribe() }
+ }, [db, archive, isMarketplacePage])
+
+ useEffect(() => {
+  if (!isMarketplacePage || archive) return
+  const provider = marketWalletProvider()
+  if (!provider) return
+  let live = true
+  let generation = 0
+  const sync = () => {
+   const current = ++generation
+   void readMarketWallet(provider).catch(() => null).then(address => {
+    if (live && current === generation) setWalletAddress(address)
+   })
+  }
+  sync()
+  provider.on?.('accountsChanged', sync)
+  provider.on?.('chainChanged', sync)
+  return () => { live = false; provider.removeListener?.('accountsChanged', sync); provider.removeListener?.('chainChanged', sync) }
+ }, [archive, isMarketplacePage])
+
+ async function connectWallet() {
+  if (!db) { notify('Marketplace account services are not configured.'); return }
+  if (connectInProgress.current) return
+  connectInProgress.current = true
+  setWalletBusy(true)
+  try {
+   const verified = await connectElysiumMarket(db)
+   authGeneration.current++
+   setUserId(verified.session.user.id); setWalletAddress(verified.address); setLinkedAddress(verified.address)
+   notify('Elysium Testnet wallet verified. You can now publish HYPE requests.')
+   return verified
+  } catch (error) {
+   notify(error instanceof Error ? error.message : 'Could not verify your Elysium wallet.')
+  } finally { connectInProgress.current = false; setWalletBusy(false) }
+ }
+
+ async function refreshMarkets(showToast = true) {
+  if (!db) { if (showToast) notify('The marketplace database is not configured.'); return }
+  const generation = ++readGeneration.current
+  setRefreshing(true)
+  try {
+   const currency = archive ? 'TAZ' : 'HYPE'
+   const activeId = location.hash.startsWith('#request-') ? location.hash.slice(9) : ''
+   const query = db.from('markets').select('id,title,description,quantity,category,currency,closes_at,owner_id,status,created_at').eq('currency', currency).eq('is_demo', false)
+   const rows = /^[0-9a-f-]{36}$/i.test(activeId)
+    ? await query.eq('id', activeId).limit(1)
+    : await query.order('created_at', { ascending: false }).limit(100)
+   if (rows.error) throw rows.error
+   if (generation !== readGeneration.current) return
+   const live: Market[] = (rows.data ?? []).map(m => ({
+    id: m.id, title: m.title, description: m.description, quantity: m.quantity, currency: m.currency,
+    closesAt: m.closes_at, owner: m.owner_id === userId ? 'You' : 'Member', demo: false,
+    status: m.status, bids: 0, category: (m.category || 'otc') as DealCategory, createdAt: m.created_at,
+   }))
+   setMarkets(live.concat(archive ? [] : demos))
+   if (showToast) notify(live.length ? 'Loaded ' + live.length + ' ' + currency + ' request(s).' : 'No ' + currency + ' requests found.')
+  } catch {
+   if (showToast && generation === readGeneration.current) notify('Could not refresh marketplace records. Please try again.')
+  } finally {
+   if (generation === readGeneration.current) setRefreshing(false)
+  }
+ }
+ useEffect(() => { void refreshMarkets(false); return () => { readGeneration.current++ } }, [db, userId, archive])
+ useEffect(() => {
+  if (isMarketplacePage && location.hash.startsWith('#request-')) document.getElementById(location.hash.slice(1))?.scrollIntoView()
+ }, [isMarketplacePage, markets])
+
+ const filtered = useMemo(() => markets.filter(m => (tab === 'Discover' || m.owner === 'You' || bids.some(b => b.marketId === m.id)) &&
+  (categoryFilter === 'all' || m.category === categoryFilter) && (m.title + ' ' + m.description).toLowerCase().includes(search.toLowerCase())),
+  [markets, tab, bids, search, categoryFilter])
+ const active = markets.filter(m => !m.demo && m.currency === 'HYPE')
+ const openOTC = active.filter(m => m.category === 'otc' && m.status === 'open' && Date.parse(m.closesAt) > Date.now())
+
+ async function create(event: FormEvent) {
+  event.preventDefault()
+  if (!db || archive || writeInProgress.current) return
+  const f = new FormData(event.currentTarget as HTMLFormElement)
+  const title = String(f.get('title') ?? '').trim(), description = String(f.get('description') ?? '').trim(), quantity = String(f.get('quantity') ?? '').trim()
+  const category = String(f.get('category')) as DealCategory
+  const closes = new Date(String(f.get('closes') ?? ''))
+  if (title.length < 5 || title.length > 120 || description.length < 10 || description.length > 3000 ||
+   !quantity || quantity.length > 120 || !Object.prototype.hasOwnProperty.call(categoryLabels, category) ||
+   !Number.isFinite(closes.valueOf()) || closes.valueOf() <= Date.now()) {
+   notify('Check the requirements, supported category, and future deadline before publishing.')
+   return
+  }
+  writeInProgress.current = true
+  setPublishing(true)
+  try {
+   let session = (await db.auth.getSession()).data.session
+   const provider = marketWalletProvider()
+   const signer = provider ? await readMarketWallet(provider) : null
+   if (!session || !signer || signer !== linkedAddress || await linkedElysiumWallet(session.access_token) !== signer) {
+    const verified = await connectWallet()
+    if (!verified) return
+    session = verified.session
+   }
+   const saved = await db.from('markets').insert({
+    owner_id: session.user.id, title, description, quantity, category, closes_at: closes.toISOString(),
+    currency: 'HYPE', status: 'open', is_demo: false, tie_break_rule: 'earliest_valid_bid',
+   }).select('id,created_at').single()
+   if (saved.error || !saved.data?.id) throw new Error('The database did not save the request. Check your verified account and try again.')
+   const inserted: Market = { id: saved.data.id, title, description, quantity, category, closesAt: closes.toISOString(),
+    currency: 'HYPE', status: 'open', owner: 'You', demo: false, bids: 0, createdAt: saved.data.created_at }
+   setMarkets(current => [inserted, ...current.filter(m => m.id !== inserted.id)])
+   setSearch(''); setCategoryFilter('all'); setTab('Discover'); setModal(null)
+   notify('HYPE request published. No payment or token transfer was made.')
+   window.requestAnimationFrame(() => document.getElementById('request-' + inserted.id)?.scrollIntoView({ behavior: preferredScroll(), block: 'center' }))
+  } catch (error) {
+   notify(error instanceof Error ? error.message : 'Could not publish your HYPE request.')
+  } finally { writeInProgress.current = false; setPublishing(false) }
+ }
+
+ function submitBid(event: FormEvent) {
+  event.preventDefault()
+  if (!selected?.demo || archive) return
+  const f = new FormData(event.currentTarget as HTMLFormElement), amount = Number(f.get('amount'))
+  if (!Number.isFinite(amount) || amount <= 0 || Date.parse(selected.closesAt) <= Date.now()) {
+   notify('Enter a positive sample amount for an open request.'); return
+  }
+  setBids(current => [...current, { id: crypto.randomUUID(), marketId: selected.id, amount, demo: true }])
+  setMarkets(current => current.map(m => m.id === selected.id ? { ...m, bids: m.bids + 1 } : m))
+  setModal(null)
+  notify('Sample offer saved in this page only. Nothing was sent to the network.')
+ }
+
+ async function sendFeedback(event: FormEvent) {
+  event.preventDefault()
+  if (!db || !userId) { notify('Connect a marketplace account or use GitHub Issues for tracked feedback.'); return }
+  const result = await db.from('feedback').insert({ user_id: userId, category: 'idea', message: feedback })
+  if (result.error) { notify('Could not save feedback. Use GitHub Issues instead.'); return }
+  setFeedback(''); setModal(null); notify('Feedback saved.')
+ }
  return <div className={isMarketplacePage ? 'shell dashboard-shell marketplace-page' : 'shell editorial-shell'}><div className="mercury-gradient" aria-hidden="true"><span/><span/><span/><span/></div>
- <header><a className="brand" href="/"><span className="mark"><img src="/veylora-mark.svg" alt="" /></span><span><b>VEYLORA</b><small>TESTNET BETA</small></span></a>{isMarketplacePage ? <><nav><button className={tab==='Discover'?'active':''} onClick={()=>setTab('Discover')}>Discover</button><button className={tab==='My activity'?'active':''} onClick={()=>setTab('My activity')}>My activity</button><button onClick={()=>setModal('feedback')}>Feedback</button><button className="header-menu-toggle" onClick={()=>setMenuOpen(v=>!v)} aria-expanded={menuOpen}>Menu <ChevronRight size={12}/></button></nav><div className="head-actions"><button className="quiet wallet-connect" onClick={()=>zcashAccount?void disconnectZcash():void connectZcash()} disabled={walletBusy} title={zcashAccount?'Disconnect Zcash wallet':'Connect Zcash testnet wallet'}><span className={zcashAccount?"wallet-indicator connected":"wallet-indicator"}/>{walletBusy?"Connecting…":zcashAccount?"Zcash · "+zcashAccount.shielded.slice(0,7)+"…"+zcashAccount.shielded.slice(-5):"Connect Zcash"}</button>{walletVerified?<button className="quiet account-action" onClick={()=>{void db?.auth.signOut();setEmail(null);setWalletVerified(false)}}><LogOut size={14}/>{email||"Wallet verified"}</button>:<button className="quiet account-action" onClick={()=>void connectZcash()}>Verify with Veylora Wallet</button>}<button className="primary" onClick={()=>setModal('create')}><Plus size={15}/> Create RFQ</button></div></> : <nav className="editorial-nav"><a href="/how-it-works">How it works</a><a href="#requests">Open requests</a><a href="/dashboard">Dashboard</a></nav>}{isMarketplacePage && menuOpen&&<div className="header-menu"><a href="/how-it-works">How it works</a><a href="/about">About Veylora</a><a href="/faq">FAQ</a><a href="/contact">Contact &amp; Support</a></div>}</header>
+ <header><a className="brand" href="/"><span className="mark"><img src="/veylora-mark.svg" alt="" /></span><span><b>VEYLORA</b><small>{archive ? 'ZCASH ARCHIVE' : 'ELYSIUM TESTNET'}</small></span></a>{isMarketplacePage ? <><nav><button className={tab==='Discover'?'active':''} onClick={()=>setTab('Discover')}>Discover</button><button className={tab==='My activity'?'active':''} onClick={()=>setTab('My activity')}>My activity</button><button onClick={()=>setModal('feedback')}>Feedback</button><button className="header-menu-toggle" onClick={()=>setMenuOpen(v=>!v)} aria-expanded={menuOpen}>Menu <ChevronRight size={12}/></button></nav><div className="head-actions">
+  {archive ? <a className="primary" href="/marketplace">Active HYPE market <ArrowUpRight size={15}/></a> : <>
+    <button className="quiet wallet-connect" onClick={()=>void connectWallet()} disabled={walletBusy} title={walletVerified ? 'Elysium Testnet wallet verified' : 'Connect and verify an Elysium Testnet wallet'}>
+      <span className={walletVerified ? 'wallet-indicator connected' : 'wallet-indicator'}/>{walletBusy ? 'Connecting…' : walletVerified ? 'Wallet verified' : 'Connect Elysium'}
+    </button>
+    <button className="primary" onClick={()=>setModal('create')}><Plus size={15}/> Create RFQ</button>
+  </>}
+ </div></> : <nav className="editorial-nav"><a href="/how-it-works">How it works</a><a href="#requests">Open requests</a><a href="/dashboard">Dashboard</a></nav>}{isMarketplacePage && menuOpen&&<div className="header-menu"><a href="/how-it-works">How it works</a><a href="/about">About Veylora</a><a href="/faq">FAQ</a><a href="/contact">Contact &amp; Support</a></div>}</header>
  <main>
 
 {!isMarketplacePage && <Homepage markets={markets} categoryLabel={categoryLabel}/>}
@@ -63,7 +243,7 @@ export default function App(){
    <div className="side-divider"/>
    <button className="side-link" onClick={()=>{setMenuOpen(false);setTab('My activity');document.getElementById('markets')?.scrollIntoView({behavior:preferredScroll()})}}><LockKeyhole size={15}/> My Offers</button>
    <button className="side-link" onClick={()=>{setMenuOpen(false);setTab('My activity');document.getElementById('markets')?.scrollIntoView({behavior:preferredScroll()})}}><FileText size={15}/> My Deals</button>
-   <a className="side-link" href="/testnet.html" onClick={()=>setMenuOpen(false)}><Radio size={15}/> Network Lab</a>
+   <a className="side-link" href={archive ? "/marketplace" : "/marketplace?network=zcash"}><Radio size={15}/> {archive ? "Active HYPE market" : "TAZ archive"}</a>
    <div className="side-divider"/>
    <a className="side-link" href="/how-it-works" onClick={()=>setMenuOpen(false)}><FileText size={15}/> How it works</a>
    <a className="side-link" href="/about" onClick={()=>setMenuOpen(false)}><Activity size={15}/> About Veylora</a>
@@ -72,24 +252,29 @@ export default function App(){
    </nav>
   </div>
   <div className="market-dashboard">
-   <div className="market-workspace-intro"><span className="eyebrow">VEYLORA / MARKET WORKSPACE</span><h1>Marketplace</h1><p>Browse requests across OTC, DAO procurement, and Web3 services.</p></div>
-   <div className="dashboard-overview" data-scroll-reveal="0">
-    <div className="overview-cell"><span>DATABASE REQUESTS</span><b>{markets.filter(m=>!m.demo).length}</b><small>Saved marketplace records</small></div>
-    <div className="overview-cell"><span>OPEN REQUESTS</span><b>{markets.filter(m=>!m.demo&&(m.status==='open'||m.status==='Open')&&new Date(m.closesAt).getTime()>Date.now()).length}</b><small>Open in the database</small></div>
-    <div className="overview-cell"><span>YOUR OFFERS</span><b>{bids.filter(b=>!b.demo).length}</b><small>Current session records</small></div>
-    <div className="overview-cell"><span>NETWORK</span><b className="network-state"><i/> Testnet</b><small>Zcash testnet beta</small></div>
+   <div className="market-workspace-intro">
+    <span className="eyebrow">{archive ? 'LEGACY / ZCASH TESTNET' : 'ELYSIUM TESTNET / HYPE'}</span>
+    <h1>{archive ? 'TAZ archive' : 'Marketplace'}</h1>
+    <p>{archive ? 'Historical Zcash testnet requests are read-only and retain their original TAZ denomination.' : 'Publish and browse testnet HYPE requests across OTC, DAO procurement, and Web3 services.'}</p>
+    <p><a className="text-btn" href={archive ? '/marketplace' : '/marketplace?network=zcash'}>{archive ? '← Return to active HYPE requests' : 'View historical TAZ records →'}</a></p>
+   </div>
+   {!archive && <><div className="dashboard-overview" data-scroll-reveal="0">
+    <div className="overview-cell"><span>DATABASE REQUESTS</span><b>{active.length}</b><small>Saved marketplace records</small></div>
+    <div className="overview-cell"><span>OPEN REQUESTS</span><b>{active.filter(m=>m.status==='open' && Date.parse(m.closesAt)>Date.now()).length}</b><small>Open in the database</small></div>
+    <div className="overview-cell"><span>HYPE OFFERS</span><b>Paused</b><small>Until the private settlement workflow is ready</small></div>
+    <div className="overview-cell"><span>NETWORK</span><b className="network-state"><i/> Elysium</b><small>HYPE · testnet only</small></div>
    </div>
    <div className="dashboard-main-grid">
     <section className="dashboard-panel live-board" data-scroll-reveal="0"><div className="dashboard-panel-head"><div><span className="eyebrow muted">MARKETPLACE</span><h3>Live OTC deal board</h3></div><button className="text-btn" onClick={()=>{setCategoryFilter('otc');document.getElementById('markets')?.scrollIntoView({behavior:preferredScroll()})}}>View all <ArrowUpRight size={14}/></button></div>
      <div className="board-caption"><span>REQUEST</span><span>SCOPE / SIZE</span><span>TIME LEFT</span><span>STATUS</span></div>
-     <div className="board-rows">{markets.filter(m=>m.category==='otc'&&!m.demo).slice(0,4).map(m=><button className="board-row" key={m.id} onClick={()=>{setSelected(m);document.getElementById('markets')?.scrollIntoView({behavior:preferredScroll()})}}><span className="board-title"><i className="asset-dot">{m.title.slice(0,1).toUpperCase()}</i><span><b>{m.title}</b><small>OTC &amp; token deals</small></span></span><span>{m.quantity}</span><span>{left(m.closesAt)}</span><span className="board-status">{m.status}</span></button>)}
-      {markets.filter(m=>m.category==='otc'&&!m.demo).length===0&&<div className="board-empty"><LockKeyhole size={18}/><b>No live OTC requests yet</b><span>Preview listings are not counted as live deals.</span><button className="quiet" onClick={()=>setModal('create')}>Create the first request <ArrowUpRight size={13}/></button></div>}
+     <div className="board-rows">{openOTC.slice(0,4).map(m=><button className="board-row" key={m.id} onClick={()=>{setSelected(m);document.getElementById('markets')?.scrollIntoView({behavior:preferredScroll()})}}><span className="board-title"><i className="asset-dot">{m.title.slice(0,1).toUpperCase()}</i><span><b>{m.title}</b><small>OTC &amp; token deals</small></span></span><span>{m.quantity}</span><span>{left(m.closesAt)}</span><span className="board-status">{m.status}</span></button>)}
+      {openOTC.length===0&&<div className="board-empty"><LockKeyhole size={18}/><b>No live HYPE OTC requests yet</b><span>Preview listings are not counted as live deals.</span><button className="quiet" onClick={()=>setModal('create')}>Create the first request <ArrowUpRight size={13}/></button></div>}
      </div>
      <div className="dashboard-panel-foot"><span>Offer amounts remain private from other bidders</span><button onClick={()=>void refreshMarkets()} disabled={refreshing}>{refreshing?'Refreshing…':'Refresh data'}</button></div>
     </section>
     <section className="dashboard-panel recent-panel" data-scroll-reveal="1"><div className="dashboard-panel-head"><div><span className="eyebrow muted">DATABASE SNAPSHOT</span><h3>Recent requests</h3></div><Activity size={17}/></div>
-     <div className="recent-request-list">{markets.filter(m=>!m.demo).slice(0,4).map(m=><div className="recent-request" key={m.id}><span className="recent-mark"><FileText size={14}/></span><span><b>{m.title}</b><small>{categoryLabel(m.category)} · {m.owner}</small></span><small>{m.createdAt?new Date(m.createdAt).toLocaleDateString():'Saved record'}</small></div>)}
-      {markets.filter(m=>!m.demo).length===0&&<div className="recent-empty">No database requests have been published yet. Preview requests are kept separate from this feed.</div>}
+     <div className="recent-request-list">{active.slice(0,4).map(m=><div className="recent-request" key={m.id}><span className="recent-mark"><FileText size={14}/></span><span><b>{m.title}</b><small>{categoryLabel(m.category)} · {m.owner}</small></span><small>{m.createdAt?new Date(m.createdAt).toLocaleDateString():'Saved record'}</small></div>)}
+      {active.length===0&&<div className="recent-empty">No HYPE requests have been published yet. Preview requests are kept separate from this feed.</div>}
      </div>
      <div className="recent-disclaimer">This panel uses saved request records only. Offer, award and settlement events are not inferred.</div>
     </section>
@@ -98,12 +283,54 @@ export default function App(){
     <button onClick={()=>{setCategoryFilter('otc');document.getElementById('markets')?.scrollIntoView({behavior:preferredScroll()})}}><span className="category-symbol"><ArrowLeftRight size={20}/></span><b>OTC &amp; Token Deals</b><small>Compare token requests and offers.</small><span>Explore <ArrowUpRight size={13}/></span></button>
     <button onClick={()=>{setCategoryFilter('dao-procurement');document.getElementById('markets')?.scrollIntoView({behavior:preferredScroll()})}}><span className="category-symbol"><ShieldCheck size={20}/></span><b>DAO Procurement</b><small>Source services and infrastructure.</small><span>Explore <ArrowUpRight size={13}/></span></button>
     <button onClick={()=>{setCategoryFilter('web3-services');document.getElementById('markets')?.scrollIntoView({behavior:preferredScroll()})}}><span className="category-symbol"><FileText size={20}/></span><b>Web3 Services</b><small>Find builders, auditors and providers.</small><span>Explore <ArrowUpRight size={13}/></span></button>
-   </div></section>
+   </div></section></>}
   </div>
  </section>
- <section id="markets" className="markets" data-scroll-reveal="0"><div className="section-head"><div><div className="eyebrow muted">THE PRIVATE EXCHANGE</div><h2>{tab==='Discover'?'Open requests':'Your activity'} <sup>{String(filtered.length).padStart(2,'0')}</sup></h2><p>Source token deals, DAO suppliers, and Web3 service providers through one request-and-offer workflow.</p></div><div className="market-tools"><input className="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search requests"/><button className="quiet refresh-markets" onClick={()=>void refreshMarkets()} disabled={refreshing}>{refreshing?'Refreshing…':'Refresh markets'}</button></div></div><div className="category-filters" aria-label="Filter requests by category"><button className={categoryFilter==='all'?'selected':''} onClick={()=>setCategoryFilter('all')}>All deals</button><button className={categoryFilter==='otc'?'selected':''} onClick={()=>setCategoryFilter('otc')}>OTC &amp; token deals</button><button className={categoryFilter==='dao-procurement'?'selected':''} onClick={()=>setCategoryFilter('dao-procurement')}>DAO procurement</button><button className={categoryFilter==='web3-services'?'selected':''} onClick={()=>setCategoryFilter('web3-services')}>Web3 services</button></div><div className="notice"><Radio size={18}/><div><b>Early access environment</b><p>Preview listings are for browsing and browser-only offer simulations. Database RFQs are stored off-chain. Only the settlement verifier checks submitted Zcash testnet transaction evidence; it does not broadcast payments.</p></div><span>BETA / 0.1</span></div><div className="grid">{filtered.map(m=><article className="market" id={'request-'+m.id} key={m.id}><div className="market-top"><span className="tag">{m.demo?'MARKET PREVIEW':'DATABASE RFQ'}</span><span className="category-tag">{categoryLabel(m.category)}</span><span className="status">● {new Date(m.closesAt).getTime()<=Date.now()?'Deadline passed':m.status==='open'?'Open':m.status}</span></div><div className="owner"><span className="avatar">{initials(m.owner)}</span><div><b>{m.owner}</b><small>Requesting offers</small></div></div><h3>{m.title}</h3><p className="desc">{m.description}</p><div className="facts"><div><small>QUANTITY</small><b>{m.quantity}</b></div><div><small>MARKET CLOSE</small><b><Clock3 size={13}/> {left(m.closesAt)}</b></div></div><div className="card-foot"><span><LockKeyhole size={13}/> {m.demo?m.bids+' browser-only offers':'Offer count private'}</span>{m.owner==='You'&&['awarded','settlement_submitted'].includes(m.status)?<button className="primary" onClick={()=>{setSelected(m);setModal('settlement')}}>Verify payment <ShieldCheck size={14}/></button>:m.owner==='You'&&m.status==='settlement_confirmed'?<button className="primary" onClick={()=>void completeSettlement(m)}>Confirm completion <Check size={14}/></button>:m.owner==='You'&&new Date(m.closesAt).getTime()<=Date.now()&&m.status==='open'?<button className="primary" onClick={()=>void awardMarket(m)}>Close &amp; award <ShieldCheck size={14}/></button>:bids.some(b=>b.marketId===m.id)?<button className="quiet" onClick={()=>{setSelected(m);notify('Your offer: '+bids.find(b=>b.marketId===m.id)?.amount+' TAZ')}}><Check size={14}/> Offer committed</button>:<button className="primary" disabled={new Date(m.closesAt).getTime()<=Date.now()||m.status!=='open'&&m.status!=='Open'} onClick={()=>{setSelected(m);if(m.demo||walletVerified)setModal('bid');else void connectZcash()}}>{new Date(m.closesAt).getTime()<=Date.now()?'Deadline passed':m.demo?'Try offer preview':'Submit offer'} <ArrowUpRight size={14}/></button>}</div>{bids.some(b=>b.marketId===m.id)&&<small className="own-bid">Your offer is private to this session/account.</small>}</article>)}</div>{!filtered.length&&<div className="empty"><h3>No matching requests</h3><button className="quiet" onClick={()=>{setSearch('');setTab('Discover')}}>Reset filters</button></div>}<div className="list-foot">MARKET DATA MAY INCLUDE LABELLED DEMOS <span>{filtered.length} REQUESTS</span></div></section></>}
+ <section id="markets" className="markets" data-scroll-reveal="0">
+  <div className="section-head"><div><div className="eyebrow muted">{archive ? 'READ-ONLY RECORDS' : 'ELYSIUM TESTNET'}</div>
+    <h2>{archive ? 'Historical TAZ requests' : tab === 'Discover' ? 'HYPE requests' : 'Your HYPE requests'} <sup>{String(filtered.length).padStart(2,'0')}</sup></h2>
+    <p>{archive ? 'Original Zcash testnet requests, never converted to HYPE.' : 'Saved requests and clearly labelled samples. Publishing a request does not send funds.'}</p></div>
+    <div className="market-tools"><input className="search" aria-label="Search requests" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search requests"/><button className="quiet refresh-markets" onClick={()=>void refreshMarkets()} disabled={refreshing}>{refreshing?'Refreshing…':'Refresh markets'}</button></div>
+  </div>
+  <div className="category-filters" aria-label="Filter requests by category">{(['all', 'otc', 'dao-procurement', 'web3-services'] as const).map(kind =>
+    <button key={kind} className={categoryFilter===kind?'selected':''} aria-pressed={categoryFilter===kind} onClick={()=>setCategoryFilter(kind)}>{kind==='all'?'All deals':categoryLabel(kind)}</button>)}</div>
+  <div className="notice"><Radio size={18}/><div><b>{archive ? 'Historical record' : 'Testnet only'}</b><p>{archive ? 'No new requests, offers or payments are accepted in the archive.' : 'HYPE requests can be published by a verified Elysium wallet. Live offers and private settlement are not enabled in this release. Do not send mainnet funds.'}</p></div><span>{archive ? 'TAZ / ARCHIVE' : 'HYPE / BETA'}</span></div>
+  <div className="grid">{filtered.map(m=><article className="market" id={'request-'+m.id} key={m.id}>
+    <div className="market-top"><span className="tag">{m.demo?'HYPE SAMPLE':archive?'TAZ ARCHIVE':'HYPE RFQ'}</span><span className="category-tag">{categoryLabel(m.category)}</span><span className="status">{(m.status==='open'||m.status==='Open') ? Date.parse(m.closesAt)<=Date.now()?'Deadline passed':'Open' : m.status.replace(/_/g,' ')}</span></div>
+    <div className="owner"><span className="avatar">{initials(m.owner)}</span><div><b>{m.owner}</b><small>Request owner</small></div></div>
+    <h3>{m.title}</h3><p className="desc">{m.description}</p>
+    <div className="facts"><div><small>ORIGINAL SCOPE / SIZE</small><b>{m.quantity}</b></div><div><small>{archive?'CLOSED / SCHEDULED':'REQUEST CLOSE'}</small><b><Clock3 size={13}/> {archive ? new Date(m.closesAt).toLocaleDateString() : left(m.closesAt)}</b></div></div>
+    <div className="card-foot">
+      <span><LockKeyhole size={13}/> {m.demo ? m.bids+' browser-only offers' : archive ? 'Read-only · TAZ' : 'HYPE · Elysium Testnet'}</span>
+      {m.demo && (bids.some(b=>b.marketId===m.id) ? <span><Check size={14}/> Sample offer saved</span> : <button className="primary" disabled={Date.parse(m.closesAt)<=Date.now()} onClick={()=>{setSelected(m);setModal('bid')}}>Try offer preview <ArrowUpRight size={14}/></button>)}
+    </div>
+  </article>)}</div>
+  {!filtered.length&&<div className="empty"><h3>{archive?'No matching historical requests':'No matching HYPE requests'}</h3><button className="quiet" onClick={()=>{setSearch('');setCategoryFilter('all');setTab('Discover')}}>Reset filters</button></div>}
+  <div className="list-foot">{archive ? 'LEGACY ZCASH TESTNET' : 'LABELLED SAMPLES ARE NOT LIVE OFFERS'} <span>{filtered.length} REQUESTS</span></div>
+ </section></>}
 </main>
-<SiteFooter onFeedback={()=>setModal('feedback')} />
-{modal&&<div className="backdrop"><section className="modal"><button className="close" onClick={()=>setModal(null)}><X/></button>{modal==='create'?<><div className="eyebrow">NEW PRIVATE REQUEST</div><h2>What do you need?</h2><p>Publish clear requirements and a closing time.</p><form onSubmit={create}><label>Deal category<select name="category" defaultValue="otc" required><option value="otc">OTC &amp; token deals</option><option value="dao-procurement">DAO procurement</option><option value="web3-services">Web3 services</option></select></label><label>Request title<input name="title" minLength={5} maxLength={120} required placeholder="e.g. Request a private token quote"/></label><label>Scope or quantity<input name="quantity" required placeholder="e.g. 25,000 ZEC or one audit engagement"/></label><label>Deadline<input name="closes" type="datetime-local" min={new Date(Date.now()+3600000).toISOString().slice(0,16)} defaultValue={new Date(Date.now()+86400000).toISOString().slice(0,16)} required/></label><label>Requirements<textarea name="description" minLength={10} maxLength={3000} required rows={4} placeholder="Asset and settlement terms, procurement scope, or service deliverables…"/></label><div className="rule"><LockKeyhole/><p><b>Current beta award rule</b><br/>After the deadline, the server selects the lowest eligible offer; ties go to the earliest commitment. This rule does not score service quality, audit experience, or delivery plans. Payment verification and completion remain separate.</p></div><button className="primary full">Publish request <ChevronRight size={15}/></button></form></>:modal==='bid'?<><div className="eyebrow">SEALED OFFER · {selected?.demo?'PREVIEW SIMULATION':'DATABASE RFQ'}</div><h2>Submit your offer.</h2><p>{selected?.title} · {selected?.quantity}</p><form onSubmit={submitBid}><label>Offer amount (ZEC · testnet display)<input name="amount" type="number" min="0.00000001" step="0.00000001" required placeholder="0.0000"/></label><label>Transparent Zcash testnet recipient<input name="settlementAddress" required={!selected?.demo} pattern="(tm|t2)[a-km-zA-HJ-NP-Z1-9]{25,40}" placeholder="tm… or t2…" autoComplete="off" spellCheck={false}/></label><label>Terms or note (optional)<textarea name="note" rows={3} maxLength={1000} placeholder="Lead time, delivery terms…"/></label><div className="rule"><LockKeyhole/><p><b>Private from other bidders</b><br/>{selected?.demo?'This is a simulation only. The offer stays in this browser and is not sent to a server or blockchain. Do not use real payment details.':'This offer is stored in Veylora’s database; submitting it does not send a blockchain transaction. Other bidders cannot read it through the current policy, but the operator may access stored data. Settlement verification is a separate later step.'}</p></div><button className="primary full">Commit offer <ChevronRight size={15}/></button></form></>:modal==='settlement'?<><div className="eyebrow">TESTNET SETTLEMENT</div><h2>Submit payment evidence.</h2><p>{selected?.title} · the verifier compares the transaction against the winning offer's saved testnet recipient and amount.</p><form onSubmit={submitSettlement}><label>Transaction ID<input name="txid" required minLength={64} maxLength={64} pattern="[0-9a-fA-F]{64}" autoComplete="off" spellCheck={false} placeholder="64-character transaction ID"/></label><div className="rule"><ShieldCheck/><p><b>Three confirmations required</b><br/>Only transparent Zcash testnet outputs are currently verifiable. This page does not broadcast a transaction or verify shielded payment details.</p></div><button className="primary full">Verify payment <ChevronRight size={15}/></button></form></>:<><div className="eyebrow">BETA FEEDBACK</div><h2>Tell us what you noticed.</h2><p>Share an idea or report an issue.</p><form onSubmit={sendFeedback}><label>Your feedback<textarea required minLength={5} maxLength={3000} rows={5} value={feedback} onChange={e=>setFeedback(e.target.value)} placeholder="What happened, and what did you expect?"/></label><button className="primary full">Send feedback</button></form><a className="issue-link" href="https://github.com/Lordprolific/veylora-market/issues" target="_blank" rel="noreferrer">Or open a GitHub issue ↗</a></>}</section></div>}
+<SiteFooter featured={!isMarketplacePage} onFeedback={()=>setModal('feedback')} />
+{modal&&<div className="backdrop"><section className="modal" role="dialog" aria-modal="true" aria-label={modal==='create'?'Create HYPE request':modal==='bid'?'Try a sample HYPE offer':'Feedback'}>
+ <button className="close" aria-label="Close" disabled={publishing} onClick={()=>setModal(null)}><X/></button>
+ {modal==='create'?<>
+   <div className="eyebrow">NEW HYPE REQUEST · ELYSIUM TESTNET</div><h2>What do you need?</h2><p>Publish clear requirements and a closing time. A wallet signature verifies your account, not a payment.</p>
+   <form onSubmit={create}><label>Deal category<select name="category" defaultValue="otc" required><option value="otc">OTC &amp; token deals</option><option value="dao-procurement">DAO procurement</option><option value="web3-services">Web3 services</option></select></label>
+   <label>Request title<input name="title" minLength={5} maxLength={120} required placeholder="e.g. Request a private token quote"/></label>
+   <label>Scope or quantity<input name="quantity" maxLength={120} required placeholder="e.g. 25,000 HYPE or one audit engagement"/></label>
+   <label>Deadline<input name="closes" type="datetime-local" defaultValue={localDateTime(Date.now()+86400000)} required/></label>
+   <label>Requirements<textarea name="description" minLength={10} maxLength={3000} required rows={4} placeholder="Asset, scope, or service deliverables…"/></label>
+   <div className="rule"><LockKeyhole/><p><b>Testnet request only</b><br/>Publishing stores this request in the marketplace. Live offers and settlement are not available in this release.</p></div>
+   <button className="primary full" disabled={publishing || walletBusy} type="submit">{publishing?'Publishing…':walletVerified?'Publish HYPE request':'Verify wallet & publish'} <ChevronRight size={15}/></button></form>
+ </>:modal==='bid'?<>
+   <div className="eyebrow">HYPE OFFER · SAMPLE ONLY</div><h2>Try an offer.</h2><p>{selected?.title} · {selected?.quantity}</p>
+   <form onSubmit={submitBid}><label>Sample amount (HYPE)<input name="amount" type="number" min="0.00000001" step="0.00000001" required placeholder="0.0000"/></label>
+   <div className="rule"><LockKeyhole/><p>This simulation stays in this page. No wallet, payment details, or funds are used.</p></div>
+   <button className="primary full" type="submit">Save sample offer <ChevronRight size={15}/></button></form>
+ </>:<>
+   <div className="eyebrow">BETA FEEDBACK</div><h2>Tell us what you noticed.</h2><p>Share an idea or report an issue.</p>
+   <form onSubmit={sendFeedback}><label>Your feedback<textarea required minLength={5} maxLength={3000} rows={5} value={feedback} onChange={e=>setFeedback(e.target.value)} placeholder="What happened, and what did you expect?"/></label><button className="primary full" type="submit">Send feedback</button></form>
+   <a className="issue-link" href="https://github.com/Lordprolific/veylora-market/issues" target="_blank" rel="noreferrer">Or open a GitHub issue ↗</a>
+ </>}
+ </section></div>}
  {toast&&<div className="toast"><Check size={15}/>{toast}</div>}</div>
 }

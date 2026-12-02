@@ -11,7 +11,7 @@ const linkGroups = [
       { label: 'How it works', href: '/how-it-works' },
       { label: 'About', href: '/about' },
       { label: 'FAQ', href: '/faq' },
-      { label: 'Network Lab', href: '/testnet.html' },
+      { label: 'Legacy Zcash Lab', href: '/testnet.html' },
     ],
   },
   {
@@ -33,7 +33,18 @@ const linkGroups = [
   },
 ]
 
-export default function SiteFooter({ onFeedback }: { onFeedback?: () => void }) {
+export default function SiteFooter({ onFeedback, featured = false }: { onFeedback?: () => void; featured?: boolean }) {
+  if (!featured) return <footer className="vey-footer vey-footer-compact" id="site-footer">
+    <div className="vey-footer-compact-inner">
+      <span>© {new Date().getFullYear()} Veylora Market</span>
+      <nav aria-label="Footer navigation">
+        <a href="/contact">Support</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a>
+        {onFeedback && <button type="button" onClick={onFeedback}>Send feedback</button>}
+      </nav>
+      <ThemeControl />
+    </div>
+  </footer>
+
   return <footer className="vey-footer" id="site-footer">
     <div className="vey-footer-panel">
       <div className="vey-footer-content">
@@ -67,7 +78,7 @@ export default function SiteFooter({ onFeedback }: { onFeedback?: () => void }) 
         </div>
         <div className="vey-footer-meta">
           <span>© {new Date().getFullYear()} Veylora Market</span>
-          <span>Zcash Testnet · TAZ</span>
+          <span>Elysium Testnet · HYPE</span>
           <ThemeControl />
         </div>
       </div>

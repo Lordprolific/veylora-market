@@ -1,7 +1,7 @@
 import {
   artifactProver, buildPrivateSendIntent, buildShieldBoundIntent, buildUnshieldIntent,
   cashOutFeeLive, circuitArtifactFiles, circuitArtifactUrls, decodeNotePackage, encodeNotePackage,
-  ELYSIUM_LOG_RANGE_DEFAULT, generateReceiveKey, isReceiveTag, isSealedTicket,
+  ELYSIUM_LOG_RANGE_DEFAULT, generateReceiveKey, GloamRelayError, isReceiveTag, isSealedTicket,
   NATIVE_ASSET, notePackageToExport, openSealedTicket, POOL_STATE_ABI,
   readDepositLimit, receiptInsertsCommitment, relayIntent, relayStatus,
   sealToReceiveTag, sweepChainFromClient, sweepReceivedNote,
@@ -186,6 +186,17 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       await save()
     }
     const keep = (note: NoteExport) => { if (!j.notes.some(n => n.commitment === note.commitment)) j.notes.push(note) }
+    // Codes from our relay that guarantee the request was never submitted.
+    async function relayWithJournal(intent: GloamIntent) {
+      try { return await relay(intent) }
+      catch (error) {
+        if (error instanceof GloamRelayError && ['rejected', 'invalid_proof', 'relay_busy', 'relay_paused', 'relay_unavailable'].includes(error.code)) {
+          j.operation = null
+          await save()
+        }
+        throw error
+      }
+    }
     const finalize = async (hash: Hex) => {
       await saveHash(hash)
       const result = await receipt(hash)
@@ -242,7 +253,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       keep(intent.changeNote)
       j.operation = { kind: 'pay', input: input.nullifier, target: intent.paymentNote.commitment, ticket }
       await save()
-      await finalize(await relay(intent))
+      await finalize(await relayWithJournal(intent))
       return 'Transfer confirmed. Share the encrypted code with the recipient so they can claim it.'
     }
     if (command.type === 'receive') {
@@ -261,9 +272,9 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
           j.operation = { kind: 'receive', target: fresh.commitment, input: note.nullifier }
           await save()
         },
-        submit: async intent => { const hash = await relay(intent); await saveHash(hash); return hash },
+        submit: async intent => { const hash = await relayWithJournal(intent); await saveHash(hash); return hash },
       })
-      if (!result.final || !result.hash) throw new Error(j.operation ? 'The claim has not been verified. Refresh before continuing.' : 'This payment is not ready to claim or has already been spent.')
+      if (!result.final || !result.hash) throw new Error(j.operation ? 'The claim has not been verified. Refresh before continuing.' : 'The claim did not complete. Check the payment code and relay, then try again.')
       await finalize(result.hash)
       return 'Payment received and secured in your private balance.'
     }
@@ -277,7 +288,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     await ensureWallet()
     j.operation = { kind: 'withdraw', input: note.nullifier, amount: note.amountWei, recipient: getAddress(command.recipient) }
     await save()
-    await finalize(await relay(intent))
+    await finalize(await relayWithJournal(intent))
     return 'Public withdrawal confirmed.'
   })
   const reconcileHash = (value: string) => exclusive(async () => {
