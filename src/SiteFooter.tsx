@@ -71,7 +71,7 @@ export default function SiteFooter({ onFeedback }: { onFeedback?: () => void }) 
           <ThemeControl />
         </div>
       </div>
-      <div className="vey-footer-art">
+      <div className="vey-footer-art" data-scroll-reveal="0">
         <img src="/colosseum-footer.jpeg" alt="A gladiator stands at the center of the Colosseum" width={1106} height={808} loading="lazy" decoding="async" />
       </div>
     </div>

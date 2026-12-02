@@ -1,0 +1,200 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { ArrowDownToLine, ArrowUpRight, KeyRound, LockKeyhole, QrCode, ShieldCheck } from 'lucide-react'
+import type { Address, EIP1193Provider } from 'viem'
+import type { HypeVault, HypeVaultSnapshot, VaultCommand } from './lib/hype-vault'
+import { HYPE_RPC, HYPE_TEST_CHAIN_ID, readHypeVaultConfig } from './lib/hype-vault-config'
+import './dashboard-vault.css'
+
+type Action = 'pay' | 'receive' | 'deposit' | 'withdraw'
+const actionDescriptions: Record<Action, string> = {
+  pay: 'Send test HYPE without putting your wallet or amount next to the transfer on-chain.',
+  receive: 'Share a receive tag, then claim the encrypted payment the payer sends you.',
+  deposit: 'Move test HYPE from your connected public wallet into your private balance.',
+  withdraw: 'Move a private balance entry back to an Elysium testnet address. The destination and amount are public.',
+}
+const actions = [
+  { key: 'pay', label: 'Pay privately', icon: ArrowUpRight },
+  { key: 'receive', label: 'Receive', icon: QrCode },
+  { key: 'deposit', label: 'Add HYPE', icon: LockKeyhole },
+  { key: 'withdraw', label: 'Withdraw', icon: ArrowDownToLine },
+] as const
+const config = readHypeVaultConfig()
+const chainHex = `0x${HYPE_TEST_CHAIN_ID.toString(16)}`
+const errorCopy = (err: unknown) => err instanceof Error ? err.message.split('\n')[0].slice(0, 220) : 'Could not complete this vault action.'
+
+export default function DashboardVault() {
+  const [mode, setMode] = useState<Action>('pay')
+  const [vault, setVault] = useState<HypeVault | null>(null)
+  const [snapshot, setSnapshot] = useState<HypeVaultSnapshot | null>(null)
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const epoch = useRef(0)
+  const running = useRef(false)
+  useEffect(() => {
+    if (!config) return
+    const provider = (window as unknown as { ethereum?: EIP1193Provider }).ethereum
+    const onChange = () => {
+      epoch.current += 1
+      running.current = false
+      setBusy(false)
+      setVault(null)
+      setSnapshot(null)
+      setError('')
+      setNotice('Wallet or network changed. Reconnect to view this browser’s test vault.')
+    }
+    provider?.on?.('accountsChanged', onChange)
+    provider?.on?.('chainChanged', onChange)
+    provider?.on?.('disconnect', onChange)
+    return () => {
+      epoch.current += 1
+      provider?.removeListener?.('accountsChanged', onChange)
+      provider?.removeListener?.('chainChanged', onChange)
+      provider?.removeListener?.('disconnect', onChange)
+    }
+  }, [])
+  async function withStatus(action: (id: number) => Promise<void>) {
+    if (running.current) return
+    const id = ++epoch.current
+    running.current = true
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try { await action(id) }
+    catch (err) { if (epoch.current === id) setError(errorCopy(err)) }
+    finally { if (epoch.current === id) { running.current = false; setBusy(false) } }
+  }
+  async function connect() {
+    if (!config) return
+    const provider = (window as unknown as { ethereum?: EIP1193Provider }).ethereum
+    if (!provider) { setError('Open Veylora in an EVM wallet browser to connect. Never enter a recovery phrase here.'); return }
+    // Wallet account and chain events can fire during the switch; finish by using the
+    // account and network reported afterward, not stale data from before switching.
+    await withStatus(async id => {
+      if (await provider.request({ method: 'eth_chainId' }) !== chainHex) {
+        try { await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: chainHex }] }) }
+        catch (err) {
+          if ((err as { code?: number } | null)?.code !== 4902) throw new Error('Switch to Elysium Testnet in your wallet and reconnect.')
+          await provider.request({ method: 'wallet_addEthereumChain', params: [{
+            chainId: chainHex, chainName: 'Elysium Testnet',
+            rpcUrls: [HYPE_RPC], nativeCurrency: { name: 'Test HYPE', symbol: 'HYPE', decimals: 18 },
+          }] })
+          await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: chainHex }] })
+        }
+      }
+      const accounts = await provider.request({ method: 'eth_requestAccounts' })
+      if (await provider.request({ method: 'eth_chainId' }) !== chainHex) throw new Error('Select Elysium Testnet and reconnect.')
+      if (!accounts[0]) throw new Error('No account is connected.')
+      if (epoch.current !== id) {
+        setNotice('Wallet is ready. Connect again to open the test vault.')
+        return
+      }
+      // The lazy-loaded Circom prover expects the Node Buffer global. Set only
+      // the browser implementation, and only when a user opens a configured vault.
+      if (!('Buffer' in globalThis)) {
+        const { Buffer } = await import('buffer')
+        Object.defineProperty(globalThis, 'Buffer', { value: Buffer, configurable: true })
+      }
+      const { createHypeVault } = await import('./lib/hype-vault')
+      const client = createHypeVault(config, accounts[0] as Address, provider)
+      const next = await client.refresh()
+      if (epoch.current === id) { setVault(client); setSnapshot(next) }
+    })
+  }
+  const refresh = () => { if (vault) void withStatus(async id => {
+    const next = await vault.refresh()
+    if (epoch.current === id) setSnapshot(next)
+  }) }
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const data = new FormData(form)
+    const value = (name: string) => String(data.get(name) ?? '')
+    if (!vault) return
+    const command: VaultCommand = mode === 'receive' ? { type: 'receive', ticket: value('ticket') } :
+      mode === 'withdraw' ? { type: 'withdraw', commitment: value('note'), recipient: value('recipient') } :
+      mode === 'deposit' ? { type: 'deposit', amount: value('amount') } :
+      { type: 'pay', amount: value('amount'), recipient: value('recipient') }
+    void withStatus(async id => {
+      try {
+        const message = await vault.run(command)
+        if (epoch.current === id) { setNotice(message); form.reset() }
+      } finally {
+        const next = await vault.refresh().catch(() => null)
+        if (next && epoch.current === id) setSnapshot(next)
+      }
+    })
+  }
+  function checkHash(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const hash = String(new FormData(event.currentTarget).get('hash') ?? '').trim()
+    if (!vault) return
+    void withStatus(async id => {
+      await vault.reconcileHash(hash)
+      const next = await vault.refresh()
+      if (epoch.current === id) { setSnapshot(next); setNotice('The matching testnet transaction was verified.') }
+    })
+  }
+  function copy(value: string, label: string) {
+    if (!navigator.clipboard) { setError('Select and copy the field manually.'); return }
+    void navigator.clipboard.writeText(value).then(() => setNotice(label)).catch(() => setError('Copy was blocked. Select and copy the field manually.'))
+  }
+
+  return <section className="hype-vault" aria-labelledby="hype-vault-title">
+    <div className="hype-vault-intro">
+      <div className="hype-vault-ident"><ShieldCheck size={18} aria-hidden="true"/> Veylora Vault</div>
+      <span className="hype-vault-status">Elysium testnet</span>
+      <h2 id="hype-vault-title">Private payments</h2>
+      <p>Pay someone directly from a private test HYPE balance. No deal room required.</p>
+    </div>
+    <div className="hype-vault-split">
+      <div className="hype-vault-balance">
+        <span>Private HYPE balance</span>
+        <strong>{snapshot ? snapshot.balance : '—'} <small>HYPE</small></strong>
+        <p>{snapshot ? 'Confirmed notes held by this browser.' : 'A balance appears only after a verified testnet connection.'}</p>
+        {config && (vault
+          ? <button type="button" className="hype-vault-button" disabled={busy} onClick={refresh}>Refresh balance</button>
+          : <button type="button" className="hype-vault-button" disabled={busy} onClick={()=>void connect()}>Connect testnet wallet</button>)}
+      </div>
+      <div className="hype-vault-controls">
+        <nav className="hype-vault-actions" aria-label="Private payment actions">
+          {actions.map(({key,label,icon: Icon}) => <button key={key} type="button" aria-pressed={mode === key} disabled={busy} onClick={()=>{setMode(key);setNotice('');setError('')}}>
+            <Icon size={16} aria-hidden="true"/> {label}
+          </button>)}
+        </nav>
+        {!config ? <div className="hype-vault-state"><b>Testnet payments not enabled</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the test vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Connect on Elysium Testnet</b><p>Use a test-only wallet. No real funds or recovery phrase are needed.</p></div> : <>
+          {mode === 'receive' && <div className="hype-vault-share">
+            <label htmlFor="hype-vault-tag">Your receive tag</label>
+            <div><input id="hype-vault-tag" readOnly value={snapshot.receiveTag}/><button type="button" onClick={()=>copy(snapshot.receiveTag,'Receive tag copied.')}>Copy</button></div>
+          </div>}
+          {snapshot.pending ? <form className="hype-vault-form" onSubmit={checkHash}>
+            <p>A previous operation is awaiting verification. If it landed, enter its transaction hash. Do not retry or clear browser data while it is unresolved.</p>
+            <label>Testnet transaction hash<input name="hash" required maxLength={66} autoComplete="off"/></label>
+            <button type="submit" className="hype-vault-button" disabled={busy}>Verify transaction</button>
+          </form> : <form className="hype-vault-form" key={mode} onSubmit={submit}>
+            {mode === 'pay' && <label>Recipient’s receive tag<input name="recipient" maxLength={220} autoComplete="off" required placeholder="gloamr1.…"/></label>}
+            {(mode === 'pay' || mode === 'deposit') && <label>Amount in test HYPE<input name="amount" inputMode="decimal" maxLength={27} autoComplete="off" placeholder="0.00" required/></label>}
+            {mode === 'receive' && <label>Encrypted payment code<textarea name="ticket" rows={3} maxLength={6000} autoComplete="off" required placeholder="gloam2t.…"/></label>}
+            {mode === 'withdraw' && <>
+              <label>Private balance entry<select name="note" defaultValue="" required><option value="" disabled>Choose a full note</option>{snapshot.notes.map(n=><option key={n.commitment} value={n.commitment}>{n.amount} HYPE · {n.commitment.slice(0, 10)}</option>)}</select></label>
+              <label>Public destination address<input name="recipient" maxLength={42} autoComplete="off" required placeholder="0x…"/></label>
+              <p>Withdrawals spend the whole selected note. Current vault fee: {snapshot.feeBps / 100}%.</p>
+            </>}
+            {(mode === 'deposit' || mode === 'withdraw') && <label className="hype-vault-check"><input type="checkbox" required/>I understand the amount and wallet address will be public.</label>}
+            <button type="submit" className="hype-vault-button" disabled={busy || (mode === 'withdraw' && !snapshot.notes.length)}>
+              {mode === 'receive' ? 'Verify and claim' : mode === 'deposit' ? 'Review deposit in wallet' : mode === 'withdraw' ? 'Confirm public withdrawal' : 'Send test HYPE privately'}
+            </button>
+          </form>}
+          {mode === 'pay' && !!snapshot.outbox.length && <details open className="hype-vault-share"><summary>Encrypted claim codes</summary>
+            <p>Share only with the intended recipient. A transfer is not theirs to spend until they claim it.</p>
+            {snapshot.outbox.slice(0, 10).map(({ticket,hash}, i) => <div key={hash}><input aria-label={`Encrypted claim code ${i+1}`} readOnly value={ticket}/><button type="button" onClick={()=>copy(ticket,'Encrypted code copied.')}>Copy</button></div>)}
+          </details>}
+        </>}
+        {busy && <p role="status">Checking the vault. Proof generation may take a moment.</p>}
+        {notice && <p role="status">{notice}</p>}
+        {error && <p role="alert">{error}</p>}
+      </div>
+    </div>
+    <p className="hype-vault-footnote"><KeyRound size={15} aria-hidden="true"/> Deposits and withdrawals are public. This test vault stores spendable notes in this browser. Do not clear its site data while funds remain.</p>
+  </section>
+}

@@ -1,0 +1,231 @@
+/* Veylora's homepage system, shared by the marketplace, workspace and guides. */
+:root {
+  --vey-sans: 'Inter Tight Variable', Arial, sans-serif;
+  --vey-paper: #fff;
+  --vey-ink: #000;
+  --vey-panel: #f6f6f6;
+  --vey-line: #d7d7d7;
+  --vey-muted: #535353;
+  --vey-hover: #ececec;
+  --display: var(--vey-sans);
+  --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  color-scheme: light;
+  scroll-behavior: smooth;
+}
+:root[data-theme=dark] {
+  --vey-paper: #000;
+  --vey-ink: #fff;
+  --vey-panel: #131313;
+  --vey-line: #363636;
+  --vey-muted: #b5b5b5;
+  --vey-hover: #242424;
+  color-scheme: dark;
+}
+:root,:root[data-theme],:root[data-theme] body {
+  background:var(--vey-paper);
+  color:var(--vey-ink);
+  font-family:var(--vey-sans);
+}
+body { margin:0; min-width:320px; }
+*,*::before,*::after { box-sizing:border-box; }
+button,input,select,textarea { font-family:inherit; }
+:where(a,button,input,select,textarea,summary):focus-visible {
+  outline:2px solid currentColor;
+  outline-offset:4px;
+}
+:root[data-theme] :is(.editorial-shell,.marketplace-page,.site-shell,.info-shell,.testnet-shell,.vy-dashboard) {
+  color:var(--vey-ink);
+  background:var(--vey-paper);
+  font-family:var(--vey-sans);
+}
+:root[data-theme] :is(.marketplace-page,.site-shell) > .mercury-gradient { display:none; }
+:root[data-theme] :is(.marketplace-page,.site-shell) main { color:var(--vey-ink); }
+
+:root[data-theme] :is(.marketplace-page>header,.info-header,.testnet-header) {
+  background:var(--vey-paper);
+  border-color:var(--vey-line);
+  color:var(--vey-ink);
+  box-shadow:none;
+  backdrop-filter:none;
+}
+:root[data-theme] :is(.info-header,.marketplace-page) .brand .mark {
+  background:var(--vey-panel);
+  border:1px solid var(--vey-line);
+  border-radius:8px;
+  box-shadow:none;
+  transform:none;
+}
+:root[data-theme] :is(.info-header,.marketplace-page) .brand .mark img { filter:none; }
+:root[data-theme=dark] :is(.info-header,.marketplace-page) .brand .mark img { filter:invert(1); }
+:root[data-theme] :is(.info-header,.marketplace-page) .brand small { color:var(--vey-muted); }
+:root[data-theme] :is(.marketplace-page>header,.info-header) nav :is(a,button) { color:var(--vey-muted); }
+:root[data-theme] :is(.marketplace-page>header,.info-header) nav :is(a,button):is(:hover,.active) { color:var(--vey-ink); }
+:root[data-theme] .marketplace-page nav button.active::after { background:var(--vey-ink); }
+
+:root[data-theme] :is(.info-hero,.info-cta,.dashboard-categories,.marketplace-page .overview-cell,.marketplace-page .notice,.testnet-shell .network-status,.testnet-shell .integration-checklist) {
+  color:var(--vey-ink);
+  background:var(--vey-panel);
+  border-color:var(--vey-line);
+  box-shadow:none;
+}
+:root[data-theme] :is(.marketplace-page .market-command-center,.marketplace-page #markets,.info-layout,.info-sidebar,.info-section,.testnet-shell .testnet-header,.testnet-shell .testnet-footer) { background:var(--vey-paper); border-color:var(--vey-line); }
+:root[data-theme] :is(.marketplace-page .dashboard-panel,.marketplace-page .market,.marketplace-page .category-filters button,.marketplace-page .dashboard-category-grid button,.testnet-shell .testnet-card,.marketplace-page .modal) {
+  background:var(--vey-paper);
+  border:1px solid var(--vey-line);
+  box-shadow:none;
+  color:var(--vey-ink);
+  border-radius:12px;
+}
+:root[data-theme] :is(.info-hero,.info-cta,.testnet-shell .testnet-card,.testnet-shell .integration-checklist) { border-radius:12px; }
+:root[data-theme] :is(.marketplace-page .dashboard-panel,.marketplace-page .dashboard-category-grid button,.marketplace-page .market)::before { display:none; }
+:root[data-theme] :is(.marketplace-page .market,.marketplace-page .dashboard-category-grid button):hover { transform:none; box-shadow:none; border-color:var(--vey-muted); }
+
+:root[data-theme] :is(.marketplace-page,.info-shell,.testnet-shell) :is(h1,h2,h3) {
+  font-family:var(--vey-sans);
+  color:var(--vey-ink);
+  text-wrap:balance;
+}
+:root[data-theme] :is(.info-hero h1,.testnet-hero h1) {
+  font-size:clamp(2.9rem,7.1vw,6.5rem);
+  font-weight:300;
+  letter-spacing:-.065em;
+  line-height:.965;
+}
+:root[data-theme] :is(.marketplace-page .section-head h2,.info-content h2,.info-cta h2,.testnet-card h2,.integration-checklist h2) {
+  font-weight:400;
+  font-size:clamp(1.7rem,3.55vw,3.35rem);
+  letter-spacing:-.045em;
+  line-height:1.04;
+}
+:root[data-theme] :is(.marketplace-page .dashboard-panel h3,.marketplace-page .dashboard-categories h3,.marketplace-page .market h3) {
+  font-weight:500;
+  letter-spacing:-.035em;
+}
+:root[data-theme] :is(.info-hero,.info-content,.info-cta,.testnet-hero,.testnet-card,.integration-checklist) p {
+  color:var(--vey-muted);
+  font-size:clamp(.98rem,1.3vw,1.09rem);
+  line-height:1.65;
+}
+:root[data-theme] :is(.marketplace-page,.info-shell,.testnet-shell) :is(.eyebrow,.muted,.board-title small,.board-caption,.market .desc,.facts small,.status,.list-foot,.info-sidebar a,.info-sidebar>span,.info-section-index,.testnet-mark,.testnet-eyebrow,.testnet-hero em,.network-status small,.card-index,.network-checked,.card-footnote,.gate-state,.gate-row>span:first-child,.testnet-footer a,.back-link,.issue-link,.rule p,.modal>p)
+ { color:var(--vey-muted); }
+:root[data-theme] :is(.marketplace-page,.info-shell,.testnet-shell) :is(.board-row,.recent-request,.facts,.list-foot,.info-content ul,.gate-row,.testnet-footer,.dashboard-panel-foot)
+ { border-color:var(--vey-line); }
+:root[data-theme] :is(.marketplace-page,.info-shell,.testnet-shell) :is(.board-caption,.overview-cell,.recent-empty,.rule,.info-draft,.info-endnote,.info-sidebar a.current,.network-token,.network-refresh,.dashboard-category-grid .category-symbol) {
+  background:var(--vey-panel);
+  color:var(--vey-ink);
+  border-color:var(--vey-line);
+  box-shadow:none;
+}
+:root[data-theme] .marketplace-page :is(.overview-cell>span,.overview-cell small,.recent-disclaimer,.dashboard-panel-foot,.market small,.market .desc,.notice p) { color:var(--vey-muted); }
+:root[data-theme] :is(.info-draft,.info-endnote,.modal label,.rule b,.testnet-shell label,.testnet-shell b,.marketplace-page .board-title,.marketplace-page .market b,.marketplace-page .overview-cell>b) { color:var(--vey-ink); }
+:root[data-theme] .marketplace-page :is(.market-primary-nav,.header-menu,.market-menu-toggle) {
+  background:var(--vey-panel); color:var(--vey-ink); border-color:var(--vey-line); box-shadow:none; backdrop-filter:none;
+}
+:root[data-theme] .marketplace-page :is(.market-primary-nav .side-link,.header-menu a,.text-btn) { color:var(--vey-muted); }
+:root[data-theme] .marketplace-page :is(.market-primary-nav .side-link,.header-menu a,.category-filters button):hover {
+  background:var(--vey-hover); color:var(--vey-ink); border-color:var(--vey-muted);
+}
+:root[data-theme] :is(.marketplace-page,.info-shell,.testnet-shell) :is(.tag,.category-tag,.avatar,.asset-dot,.recent-mark,.notice>span) {
+  background:var(--vey-panel); color:var(--vey-muted); border-color:var(--vey-line); box-shadow:none;
+}
+:root[data-theme] :is(.marketplace-page,.info-shell,.testnet-shell) :is(input,textarea,select,.close) {
+  color:var(--vey-ink); background:var(--vey-paper); border-color:var(--vey-line); border-radius:6px; box-shadow:none;
+}
+:root[data-theme] :is(.marketplace-page,.info-shell,.testnet-shell) :is(input,textarea,select):focus { border-color:var(--vey-ink); }
+:root[data-theme] :is(.marketplace-page,.info-shell,.testnet-shell) :is(.quiet,.testnet-button.secondary) {
+  color:var(--vey-ink); background:var(--vey-paper); border:1px solid var(--vey-line); border-radius:7px;
+}
+:root[data-theme] :is(.marketplace-page,.info-shell,.testnet-shell) :is(.primary,.testnet-button:not(.secondary,.disabled),.category-filters button.selected) {
+  color:var(--vey-paper); background:var(--vey-ink); border-color:var(--vey-ink); border-radius:7px; box-shadow:none; transform:none;
+}
+:root[data-theme] :is(.marketplace-page,.info-shell,.testnet-shell) .primary::after { display:none; }
+:root[data-theme] :is(.marketplace-page,.info-shell,.testnet-shell) :is(.primary,.testnet-button:not(.secondary,.disabled)):hover {
+  color:var(--vey-paper); background:var(--vey-muted); border-color:var(--vey-muted);
+}
+:root[data-theme] :is(.marketplace-page,.info-shell,.testnet-shell) :is(.quiet,.testnet-button.secondary):hover {
+  color:var(--vey-ink); background:var(--vey-hover); border-color:var(--vey-muted); transform:none;
+}
+:root[data-theme] :is(.marketplace-page,.testnet-shell) :is(.status-dot,.wallet-indicator) { box-shadow:none; }
+:root[data-theme] :is(.marketplace-page,.testnet-shell) :is(.status-dot.connected,.wallet-indicator.connected) { background:var(--vey-ink); }
+:root[data-theme] .marketplace-page .backdrop { background:#0008; }
+:root[data-theme] :is(.info-shell,.testnet-shell) .theme-control { color:var(--vey-muted); }
+:root[data-theme] .testnet-shell .testnet-footer { padding-inline:0; }
+
+@media (prefers-reduced-motion:reduce) {
+  html { scroll-behavior:auto!important; }
+}
+/* Native scroll progress is decorative; content remains visible without support. */
+.vey-scroll-progress { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll(root block)) {
+    .vey-scroll-progress {
+      display: block;
+      position: fixed;
+      inset: 0 0 auto;
+      z-index: 10;
+      height: 2px;
+      background: #fff;
+      mix-blend-mode: difference;
+      pointer-events: none;
+      transform: scaleX(0);
+      transform-origin: left;
+      animation: vey-scroll-progress linear both;
+      animation-timeline: scroll(root block);
+    }
+    @keyframes vey-scroll-progress { to { transform: scaleX(1); } }
+  }
+}
+
+:root[data-theme] .market-workspace-intro { margin-bottom:clamp(1.25rem,3vw,2rem); }
+:root[data-theme] .market-workspace-intro h1 {
+  font-size:clamp(3rem,7vw,6rem);
+  font-weight:300;
+  line-height:.98;
+  letter-spacing:-.065em;
+  margin:.52rem 0 .48rem;
+}
+:root[data-theme] .marketplace-page .market-workspace-intro p {
+  color:var(--vey-muted); font-size:1rem; margin:0;
+}
+
+/* Retire the legacy blue and silver ink on editorial titles and market labels. */
+:root[data-theme] .info-hero {
+  background:var(--vey-paper);
+  border-radius:0;
+  border-bottom:1px solid var(--vey-line);
+  margin-bottom:clamp(1.8rem,4vw,3.25rem);
+}
+:root[data-theme] .info-hero h1 span { color:inherit; }
+:root[data-theme] .info-hero .eyebrow i,
+:root[data-theme] .marketplace-page .network-state i {
+  background:var(--vey-muted);
+  box-shadow:none;
+}
+:root[data-theme] .info-back,
+:root[data-theme] .marketplace-page :is(.dashboard-panel-head>svg,.board-empty>svg,.board-empty>span,.dashboard-panel-foot button,.dashboard-category-grid>button>span:last-child,.market-menu-toggle>span i) { color:var(--vey-muted); }
+:root[data-theme] .info-back:hover,
+:root[data-theme] .marketplace-page :is(.dashboard-panel-foot button,.text-btn):hover { color:var(--vey-ink); text-decoration:underline; text-underline-offset:.22em; }
+:root[data-theme] .marketplace-page .board-status { color:var(--vey-muted)!important; }
+:root[data-theme] .marketplace-page :is(.head-actions>.quiet,.head-actions>.primary,.board-empty .quiet) {
+  transition:none;
+  color:var(--vey-ink);
+  background:var(--vey-paper);
+  border-color:var(--vey-line);
+}
+:root[data-theme] .marketplace-page .head-actions>.primary {
+  color:var(--vey-paper);
+  background:var(--vey-ink);
+  border-color:var(--vey-ink);
+}
+:root[data-theme] .marketplace-page :is(.head-actions>.quiet,.board-empty .quiet):hover {
+  color:var(--vey-ink);
+  background:var(--vey-hover);
+  border-color:var(--vey-muted);
+}
+:root[data-theme] .marketplace-page .head-actions>.primary:hover {
+  color:var(--vey-paper);
+  background:var(--vey-muted);
+  border-color:var(--vey-muted);
+}
+:root[data-theme] :is(.vy-dashboard,.marketplace-page,.testnet-shell) :is(a,button,input,textarea,select):focus-visible { outline-color:var(--vey-ink); }
+.vey-home .vey-sample :is(a,button,input):focus-visible { outline-color:#fff; }

@@ -119,11 +119,11 @@ export default function SitePage() {
       </div>
       <div className="info-layout">
         <aside className="info-sidebar"><span>ON THIS SITE</span>{nav.map(item => <a key={item.href} className={item.href === path ? 'current' : ''} href={item.href}>{item.label}<ArrowUpRight size={12}/></a>)}<a className="info-support" href="https://github.com/Lordprolific/veylora-market/issues" target="_blank" rel="noreferrer"><CircleHelp size={15}/> Open support issue</a></aside>
-        <div className="info-content">{page.sections.map((section, i) => <section className="info-section" key={section.heading}><div className="info-section-index">{String(i + 1).padStart(2, '0')}</div><div><h2>{section.heading}</h2>{section.paragraphs?.map((paragraph, j) => <p key={j}>{paragraph}</p>)}{section.bullets && <ul>{section.bullets.map(bullet => <li key={bullet}><CheckCircle2 size={14}/><span>{bullet}</span></li>)}</ul>}</div></section>)}
+        <div className="info-content">{page.sections.map((section, i) => <section className="info-section" data-scroll-reveal="0" key={section.heading}><div className="info-section-index">{String(i + 1).padStart(2, '0')}</div><div><h2>{section.heading}</h2>{section.paragraphs?.map((paragraph, j) => <p key={j}>{paragraph}</p>)}{section.bullets && <ul>{section.bullets.map(bullet => <li key={bullet}><CheckCircle2 size={14}/><span>{bullet}</span></li>)}</ul>}</div></section>)}
           <div className="info-endnote"><LockKeyhole size={17}/><p>Veylora aims to make the status of a transaction clear without overstating what has been verified. This beta is not for valuable trades.</p></div>
         </div>
       </div>
-      <section className="info-cta"><div><span className="eyebrow muted"><Sparkles size={12}/> CONTINUE EXPLORING</span><h2>Know what the system<br/>can actually prove.</h2><p>Review the settlement model or return to the market.</p></div><div className="info-cta-actions"><a className="primary" href="/testnet.html">Open Network Lab <ArrowUpRight size={14}/></a><a className="quiet" href="/">Return to market</a></div></section>
+      <section className="info-cta" data-scroll-reveal="0"><div><span className="eyebrow muted"><Sparkles size={12}/> CONTINUE EXPLORING</span><h2>Know what the system<br/>can actually prove.</h2><p>Review the settlement model or return to the market.</p></div><div className="info-cta-actions"><a className="primary" href="/testnet.html">Open Network Lab <ArrowUpRight size={14}/></a><a className="quiet" href="/">Return to market</a></div></section>
     </main>
     <SiteFooter />
   </div>

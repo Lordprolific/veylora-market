@@ -1,0 +1,300 @@
+import {
+  artifactProver, buildPrivateSendIntent, buildShieldBoundIntent, buildUnshieldIntent,
+  cashOutFeeLive, circuitArtifactFiles, circuitArtifactUrls, decodeNotePackage, encodeNotePackage,
+  ELYSIUM_LOG_RANGE_DEFAULT, generateReceiveKey, isReceiveTag, isSealedTicket,
+  NATIVE_ASSET, notePackageToExport, openSealedTicket, POOL_STATE_ABI,
+  readDepositLimit, receiptInsertsCommitment, relayIntent, relayStatus,
+  sealToReceiveTag, sweepChainFromClient, sweepReceivedNote,
+  type GloamIntent, type NoteExport, type Prover,
+} from '@gloamtrade/sdk'
+import {
+  createPublicClient, createWalletClient, custom, decodeEventLog, defineChain, formatEther, getAddress,
+  http, isAddress, keccak256, parseAbi, parseEther, type Address, type EIP1193Provider, type Hex,
+} from 'viem'
+import { HYPE_RPC, HYPE_TEST_CHAIN_ID, type HypeVaultConfig } from './hype-vault-config'
+import { vaultJournal, type VaultJournal } from './hype-vault-storage'
+
+export type VaultCommand =
+  | { type: 'deposit'; amount: string }
+  | { type: 'pay'; amount: string; recipient: string }
+  | { type: 'receive'; ticket: string }
+  | { type: 'withdraw'; commitment: string; recipient: string }
+
+const chain = defineChain({
+  id: HYPE_TEST_CHAIN_ID, name: 'Elysium Testnet', testnet: true,
+  nativeCurrency: { name: 'Test HYPE', symbol: 'HYPE', decimals: 18 },
+  rpcUrls: { default: { http: [HYPE_RPC] } },
+})
+const shieldBound = parseAbi(['function shieldBound(address asset, uint256 amount, bytes32 commitment, bytes proof) payable'])
+const vaultEvents = parseAbi([
+  'event Shielded(bytes32 indexed commitment, address indexed asset, uint256 amount, uint256 leafIndex, address indexed from)',
+  'event Unshielded(bytes32 indexed nullifier, address indexed asset, address indexed to, uint256 amount)',
+  'event Transferred(bytes32 indexed nullifier, bytes32[2] newCommitments)',
+])
+const MAX_DEPOSIT = parseEther('0.1')
+function positiveAmount(value: string) {
+  if (!/^\d{1,8}(\.\d{1,18})?$/.test(value.trim())) throw new Error('Enter a positive HYPE amount with up to 18 decimal places.')
+  const amount = parseEther(value.trim())
+  if (amount <= 0n) throw new Error('Enter an amount greater than zero.')
+  return amount
+}
+function hashOk(s: string): s is Hex { return /^0x[0-9a-f]{64}$/i.test(s) }
+function safeProviderError(error: unknown) {
+  let cause: unknown = error
+  for (let i = 0; i < 6 && typeof cause === 'object' && cause !== null; i++) {
+    if ('code' in cause && cause.code === 4001) return true
+    cause = 'cause' in cause ? cause.cause : null
+  }
+  return false
+}
+
+const proverCache = new Map<string, Promise<Prover>>()
+function getProver(circuit: 'shield' | 'transfer' | 'unshield'): Promise<Prover> {
+  const prior = proverCache.get(circuit)
+  if (prior) return prior
+  const files = circuitArtifactFiles(circuit, 'production')
+  const urls = circuitArtifactUrls(circuit, HYPE_TEST_CHAIN_ID)
+  const verified = async (url: string, expected: string) => {
+    const result = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(45_000) })
+    if (!result.ok) throw new Error('A proving file could not load.')
+    const bytes = await result.arrayBuffer()
+    const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('')
+    if (digest !== expected) throw new Error('A proving file failed integrity verification.')
+    return bytes
+  }
+  const work = Promise.all([verified(urls.wasm, files.sha256.wasm), verified(urls.zkey, files.sha256.zkey)]).then(([wasm, zkey]) => {
+    return async (input: Parameters<Prover>[0]) => {
+      const w = URL.createObjectURL(new Blob([wasm], { type: 'application/wasm' }))
+      const z = URL.createObjectURL(new Blob([zkey], { type: 'application/octet-stream' }))
+      try { return await artifactProver({ wasm: w, zkey: z })(input) }
+      finally { URL.revokeObjectURL(w); URL.revokeObjectURL(z) }
+    }
+  }).catch(error => { proverCache.delete(circuit); throw error })
+  proverCache.set(circuit, work)
+  return work
+}
+
+export function createHypeVault(config: HypeVaultConfig, account: Address, provider: EIP1193Provider) {
+  const pool = getAddress(config.pool)
+  const api = createPublicClient({ chain, transport: http(HYPE_RPC, { timeout: 20_000, retryCount: 1 }), pollingInterval: 1_250 })
+  const wallet = createWalletClient({ chain, account, transport: custom(provider) })
+  const relayOptions = { url: config.relay, fetch: ((input, init) => fetch(input, {
+    ...init, credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30_000),
+  })) as typeof fetch }
+  const relayReady = async () => {
+    const state = (await relayStatus(relayOptions)).find(item => item.chainId === chain.id)
+    if (!state?.enabled || !state.relayer || state.lowBalance || state.gasHigh) throw new Error('The testnet relay is unavailable.')
+  }
+  const ensureWallet = async () => {
+    const [current] = await wallet.getAddresses()
+    if (current?.toLowerCase() !== account.toLowerCase() || await wallet.getChainId() !== chain.id) {
+      throw new Error('Select this wallet account on Elysium Testnet, then reconnect.')
+    }
+  }
+  const relay = async (intent: GloamIntent): Promise<Hex> => {
+    await ensureWallet()
+    if (intent.chainId !== chain.id || intent.exec?.poolAddress.toLowerCase() !== pool.toLowerCase()) throw new Error('Invalid test vault target.')
+    const hash = await relayIntent(intent, relayOptions)
+    if (!hashOk(hash)) throw new Error('The relay did not return a valid transaction hash.')
+    return hash
+  }
+  const id = `${chain.id}:${pool.toLowerCase()}:${account.toLowerCase()}`
+  const storage = vaultJournal(id)
+  const tree = sweepChainFromClient(api, { pool, fromBlock: config.block, chunkSize: BigInt(ELYSIUM_LOG_RANGE_DEFAULT) })
+  const check = async () => {
+    const [id, code, latest] = await Promise.all([api.getChainId(), api.getCode({ address: pool }), api.getBlockNumber()])
+    if (id !== chain.id || !code || code === '0x' || keccak256(code).toLowerCase() !== config.codeHash.toLowerCase() || config.block > latest) {
+      throw new Error('The configured test vault could not be verified. No funds moved.')
+    }
+  }
+  async function exclusive<T>(action: () => Promise<T>): Promise<T> {
+    if (!navigator.locks) throw new Error('This browser cannot safely coordinate vault activity across tabs. Use a current browser.')
+    return navigator.locks.request(`veylora-hype:${id}`, action)
+  }
+  async function getJournal(): Promise<VaultJournal> {
+    const existing = await storage.load()
+    if (existing) return existing
+    const created: VaultJournal = { version: 1, notes: [], receive: await generateReceiveKey(), operation: null, outbox: [] }
+    await storage.save(created)
+    return created
+  }
+  const state = (fn: 'isSpent' | 'commitmentSeen', value: Hex, blockNumber?: bigint) =>
+    api.readContract({ address: pool, abi: POOL_STATE_ABI, functionName: fn, args: [value], blockNumber })
+  const receipt = (hash: Hex) => api.waitForTransactionReceipt({ hash, confirmations: 2, timeout: 36_000 })
+  async function reconcile(j: VaultJournal) {
+    const p = j.operation
+    if (!p) return
+    const tx = p.hash ? await api.getTransactionReceipt({ hash: p.hash }).catch(() => null) : null
+    if (!tx || (await api.getBlockNumber()) < tx.blockNumber + 1n) return
+    if (tx.status === 'reverted') { j.operation = null; await storage.save(j); return }
+    if (!await checkOutcome(p, tx)) return
+    if (p.ticket && p.hash && !j.outbox.some(entry => entry.hash === p.hash)) j.outbox.unshift({ ticket: p.ticket, hash: p.hash })
+    j.operation = null
+    await storage.save(j)
+  }
+  async function checkOutcome(p: NonNullable<VaultJournal['operation']>, tx: Awaited<ReturnType<typeof receipt>>) {
+    return tx.logs.some(log => {
+      if (log.address.toLowerCase() !== pool.toLowerCase()) return false
+      try {
+        const event = decodeEventLog({ abi: vaultEvents, data: log.data, topics: log.topics })
+        if ((p.kind === 'pay' || p.kind === 'receive') && event.eventName === 'Transferred') {
+          return event.args.nullifier === p.input && !!p.target && receiptInsertsCommitment([log], pool, p.target)
+        }
+        if (p.kind === 'withdraw' && event.eventName === 'Unshielded') {
+          return event.args.nullifier === p.input && event.args.asset === NATIVE_ASSET &&
+            event.args.to.toLowerCase() === p.recipient?.toLowerCase() && event.args.amount.toString() === p.amount
+        }
+        if (p.kind === 'deposit' && event.eventName === 'Shielded') {
+          return event.args.commitment === p.target && event.args.asset === NATIVE_ASSET &&
+            event.args.from.toLowerCase() === account.toLowerCase() && event.args.amount.toString() === p.amount
+        }
+      } catch { return false }
+      return false
+    })
+  }
+  async function liveNotes(j: VaultJournal) {
+    const blockNumber = await api.getBlockNumber({ cacheTime: 0 })
+    const notes = await Promise.all(j.notes.filter(n => BigInt(n.amountWei) > 0n).map(async note => {
+      const [seen, spent] = await Promise.all([state('commitmentSeen', note.commitment, blockNumber), state('isSpent', note.nullifier, blockNumber)])
+      return seen && !spent ? note : null
+    }))
+    return notes.filter((n): n is NoteExport => n !== null)
+  }
+
+  const refresh = () => exclusive(async () => {
+    await check()
+    const j = await getJournal()
+    await reconcile(j)
+    const [notes, fee] = await Promise.all([liveNotes(j), cashOutFeeLive(api, pool, parseEther('1'))])
+    return {
+      receiveTag: j.receive.tag, balance: formatEther(notes.reduce((total, n) => total + BigInt(n.amountWei), 0n)),
+      notes: notes.map(n => ({ commitment: n.commitment, amount: formatEther(BigInt(n.amountWei)) })),
+      feeBps: fee.feeBps, pending: j.operation?.kind ?? null, outbox: j.outbox,
+    }
+  })
+
+  const run = (command: VaultCommand) => exclusive(async () => {
+    await check()
+    const j = await getJournal()
+    await reconcile(j)
+    if (j.operation) throw new Error('A transaction needs reconciling. Refresh before continuing; do not clear browser data.')
+    await ensureWallet()
+    const save = () => storage.save(j)
+    const saveHash = async (hash: Hex) => {
+      if (!j.operation) throw new Error('Local transaction record is missing.')
+      j.operation.hash = hash
+      await save()
+    }
+    const keep = (note: NoteExport) => { if (!j.notes.some(n => n.commitment === note.commitment)) j.notes.push(note) }
+    const finalize = async (hash: Hex) => {
+      await saveHash(hash)
+      const result = await receipt(hash)
+      if (result.status !== 'success') {
+        j.operation = null
+        await save()
+        throw new Error('The testnet transaction reverted. No balance was credited.')
+      }
+      const op = j.operation
+      if (!op || !await checkOutcome(op, result)) throw new Error('The transaction did not verify against this vault. No payment was credited.')
+      if (op.ticket && !j.outbox.some(entry => entry.hash === hash)) j.outbox.unshift({ ticket: op.ticket, hash })
+      j.operation = null
+      await save()
+    }
+    if (command.type === 'deposit') {
+      await relayReady() // Don't take deposits while the test vault has no working exit path.
+      const amount = positiveAmount(command.amount)
+      const cap = await readDepositLimit(api, pool, NATIVE_ASSET)
+      if (!cap.on || !cap.perDeposit || amount > cap.perDeposit || amount > cap.room || amount > MAX_DEPOSIT) {
+        throw new Error('That deposit exceeds the test vault capacity or the 0.1 HYPE test limit.')
+      }
+      if (await api.getBalance({ address: account }) <= amount) throw new Error('Your test wallet needs enough HYPE for the deposit and network fee.')
+      const intent = await buildShieldBoundIntent({ chainId: chain.id, poolAddress: pool, asset: NATIVE_ASSET, amountWei: amount, client: api, prover: await getProver('shield') })
+      const args = intent.exec.args as readonly [Address, bigint, Hex, Hex]
+      await api.simulateContract({ account, address: pool, abi: shieldBound, functionName: 'shieldBound', args, value: amount })
+      await ensureWallet()
+      keep({ secret: intent.note.secret, nullifier: intent.note.nullifier, commitment: intent.note.commitment, amountWei: amount.toString(), asset: NATIVE_ASSET })
+      j.operation = { kind: 'deposit', target: intent.note.commitment, amount: amount.toString() }
+      await save()
+      let hash: Hex
+      try {
+        hash = await wallet.writeContract({ address: pool, abi: shieldBound, functionName: 'shieldBound', args, value: amount })
+      } catch (error) {
+        if (safeProviderError(error)) { j.operation = null; await save(); throw new Error('Deposit cancelled in your wallet.') }
+        throw new Error('The wallet did not confirm submission. Do not retry until it has been checked.')
+      }
+      await finalize(hash)
+      return 'Deposit confirmed.'
+    }
+    await relayReady()
+    if (command.type === 'pay') {
+      const amount = positiveAmount(command.amount)
+      const tag = command.recipient.trim()
+      if (!isReceiveTag(tag)) throw new Error('Enter the recipient’s Veylora receive tag.')
+      const notes = await liveNotes(j)
+      const input = notes.filter(n => BigInt(n.amountWei) >= amount).sort((a, b) => BigInt(a.amountWei) < BigInt(b.amountWei) ? -1 : 1)[0]
+      if (!input) throw new Error('No single confirmed deposit covers this payment. Make a smaller payment.')
+      const path = await tree.pathForCommitment(input.commitment)
+      if (!path) throw new Error('The pool has not indexed this balance yet. Try refreshing.')
+      const intent = await buildPrivateSendIntent({ chainId: chain.id, poolAddress: pool, asset: NATIVE_ASSET, path,
+        secretHex: input.secret, amountInWei: BigInt(input.amountWei), amountPayWei: amount, prove: await getProver('transfer') })
+      const ticket = await sealToReceiveTag(encodeNotePackage({ ...intent.paymentNote, pool, chainId: chain.id }), tag)
+      await ensureWallet()
+      keep(intent.changeNote)
+      j.operation = { kind: 'pay', input: input.nullifier, target: intent.paymentNote.commitment, ticket }
+      await save()
+      await finalize(await relay(intent))
+      return 'Transfer confirmed. Share the encrypted code with the recipient so they can claim it.'
+    }
+    if (command.type === 'receive') {
+      const ticket = command.ticket.trim()
+      if (ticket.length > 6000 || !isSealedTicket(ticket)) throw new Error('Enter the encrypted payment code shared by the payer.')
+      const decoded = decodeNotePackage(await openSealedTicket(ticket, j.receive))
+      if (decoded.chainId !== chain.id || decoded.pool.toLowerCase() !== pool.toLowerCase() || decoded.asset.toLowerCase() !== NATIVE_ASSET) {
+        throw new Error('This payment is not for the Veylora HYPE test vault.')
+      }
+      const note = await notePackageToExport(decoded)
+      const result = await sweepReceivedNote({
+        note, poolAddress: pool, chainId: chain.id, chain: tree, prove: await getProver('transfer'),
+        beforeSubmit: async (fresh) => {
+          await ensureWallet()
+          keep(fresh)
+          j.operation = { kind: 'receive', target: fresh.commitment, input: note.nullifier }
+          await save()
+        },
+        submit: async intent => { const hash = await relay(intent); await saveHash(hash); return hash },
+      })
+      if (!result.final || !result.hash) throw new Error(j.operation ? 'The claim has not been verified. Refresh before continuing.' : 'This payment is not ready to claim or has already been spent.')
+      await finalize(result.hash)
+      return 'Payment received and secured in your private balance.'
+    }
+    if (!isAddress(command.recipient)) throw new Error('Enter a valid Elysium testnet withdrawal address.')
+    const note = (await liveNotes(j)).find(n => n.commitment === command.commitment)
+    if (!note) throw new Error('Choose an available balance entry.')
+    const path = await tree.pathForCommitment(note.commitment)
+    if (!path) throw new Error('This entry has not been indexed yet.')
+    const intent = await buildUnshieldIntent({ chainId: chain.id, poolAddress: pool, asset: NATIVE_ASSET, path,
+      secretHex: note.secret, amountWei: BigInt(note.amountWei), to: getAddress(command.recipient), prove: await getProver('unshield'), client: api })
+    await ensureWallet()
+    j.operation = { kind: 'withdraw', input: note.nullifier, amount: note.amountWei, recipient: getAddress(command.recipient) }
+    await save()
+    await finalize(await relay(intent))
+    return 'Public withdrawal confirmed.'
+  })
+  const reconcileHash = (value: string) => exclusive(async () => {
+    if (!hashOk(value)) throw new Error('Enter a valid Elysium Testnet transaction hash.')
+    await check()
+    const j = await getJournal()
+    if (!j.operation) return
+    const tx = await receipt(value)
+    if (tx.status !== 'success' || !await checkOutcome(j.operation, tx)) {
+      throw new Error('That transaction did not confirm this operation.')
+    }
+    j.operation.hash = value
+    await storage.save(j)
+    await reconcile(j)
+  })
+  return { refresh, run, reconcileHash }
+}
+
+export type HypeVault = ReturnType<typeof createHypeVault>
+export type HypeVaultSnapshot = Awaited<ReturnType<HypeVault['refresh']>>

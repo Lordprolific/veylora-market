@@ -1,6 +1,10 @@
+import '@fontsource-variable/inter-tight/wght.css'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { Analytics } from '@vercel/analytics/react'
 import SitePage from './SitePage'
 import './styles.css'
-createRoot(document.getElementById('root')!).render(<React.StrictMode><SitePage /><Analytics /></React.StrictMode>)
+import SiteMotion from './SiteMotion'
+import './site-unity.css'
+
+createRoot(document.getElementById('root')!).render(<React.StrictMode><SitePage /><SiteMotion /><Analytics /></React.StrictMode>)

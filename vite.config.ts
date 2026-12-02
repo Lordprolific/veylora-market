@@ -1,14 +1,25 @@
 import { resolve } from 'node:path'
+import { createRequire } from 'node:module'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+const require = createRequire(import.meta.url)
+
 export default defineConfig({
+  // circomlibjs is loaded only by the test vault. Its browser bundle still
+  // imports these Node-style module names; resolve the browser implementations.
+  resolve: { alias: [
+    { find: /^assert$/, replacement: require.resolve('assert/') },
+    { find: /^buffer$/, replacement: require.resolve('buffer/') },
+    { find: /^events$/, replacement: require.resolve('events/') },
+  ] },
   plugins: [react()],
   build: {
     rollupOptions: {
       input: {
         main: resolve(process.cwd(), 'index.html'),
         testnet: resolve(process.cwd(), 'testnet.html'),
+        walletDownload: resolve(process.cwd(), 'wallet-download.html'),
         howItWorks: resolve(process.cwd(), 'how-it-works/index.html'),
         about: resolve(process.cwd(), 'about/index.html'),
         privacy: resolve(process.cwd(), 'privacy/index.html'),
