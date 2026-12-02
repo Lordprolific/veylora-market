@@ -18,7 +18,14 @@ const symbol = /^[A-Z0-9][A-Z0-9._-]{1,11}$/
 const validSize = (size: string) => amount.test(size) && /[1-9]/.test(size)
 
 export function readQuoteTerms(row: Market): QuoteTerms | null {
-  if (!row.description.startsWith(prefix)) return null
+  if (!row.description.startsWith(prefix)) {
+    if (row.category !== 'otc') return null
+    const match = /^(Buy|Sell) ((?:0|[1-9]\d{0,13})(?:\.\d{1,8})?) HYPE for ([A-Z0-9][A-Z0-9._-]{1,11})$/.exec(row.title)
+    if (!match || !validSize(match[2]) || row.quantity !== match[2] + ' HYPE' || match[3] === 'HYPE') return null
+    const heading = row.title + '.'
+    return { kind: 'otc', side: match[1] === 'Buy' ? 'buy' : 'sell', asset: 'HYPE', size: match[2], quoteAsset: match[3],
+      notes: row.description === heading ? '' : row.description.startsWith(heading + '\n\n') ? row.description.slice(heading.length + 2) : row.description }
+  }
   try {
     const data = JSON.parse(row.description.slice(prefix.length))
     if (typeof data?.notes !== 'string' || data.notes.length > 1200) return null
@@ -66,7 +73,12 @@ export function parseQuoteDraft(form: FormData) {
     }
     terms = { kind: 'brief', deliverables, criteria, notes }
   }
-  const description = prefix + JSON.stringify(terms)
+  // Keep public descriptions readable on older deployments and other readers.
+  // The title and quantity carry the exact OTC side, size and pair.
+  const description = (terms.kind === 'otc'
+    ? [title + '.', terms.notes]
+    : ['Deliverables:\n' + terms.deliverables, 'Evaluation criteria:\n' + terms.criteria, terms.notes && 'Notes:\n' + terms.notes]
+  ).filter(Boolean).join('\n\n')
   if (description.length > 3000) throw new Error('Shorten the notes, deliverables or criteria before publishing.')
   return { title, description, quantity, category, closesAt: closesAt.toISOString() }
 }

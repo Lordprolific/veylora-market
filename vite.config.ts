@@ -14,6 +14,7 @@ export default defineConfig({
     { find: /^events$/, replacement: require.resolve('events/') },
   ] },
   plugins: [react()],
+  define: { __VEY_MARKET_PREVIEW__: JSON.stringify(process.env.VERCEL_ENV === 'preview') },
   build: {
     rollupOptions: {
       input: {

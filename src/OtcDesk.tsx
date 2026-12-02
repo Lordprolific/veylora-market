@@ -15,7 +15,7 @@ const shortRef = (id: string) => 'RFQ–' + id.slice(0, 8).toUpperCase()
 
 type DeskProps = {
   markets: Market[]; selectedId: string; isRefreshing: boolean; loadError: string;
-  walletVerified: boolean; walletBusy: boolean; hasSession: boolean;
+  walletVerified: boolean; walletBusy: boolean; hasSession: boolean; readOnly: boolean;
   onRefresh: () => void; onConnect: () => void; onSelect: (id: string) => void; onCreate: (category: DealCategory) => void;
 }
 
@@ -25,7 +25,7 @@ function Side({ row }: { row: Market }) {
   return <span className={'otc-side otc-' + terms.side}>{terms.side === 'buy' ? <ArrowDownLeft size={13}/> : <ArrowUpRight size={13}/>} {terms.side === 'buy' ? 'Buy' : 'Sell'}</span>
 }
 
-export default function OtcDesk({ markets, selectedId, isRefreshing, loadError, walletVerified, walletBusy, hasSession, onRefresh, onConnect, onSelect, onCreate }: DeskProps) {
+export default function OtcDesk({ markets, selectedId, isRefreshing, loadError, walletVerified, walletBusy, hasSession, readOnly, onRefresh, onConnect, onSelect, onCreate }: DeskProps) {
   const [segment, setSegment] = useState<Segment>('all')
   const [mine, setMine] = useState(false)
   const [openOnly, setOpenOnly] = useState(false)
@@ -55,9 +55,9 @@ export default function OtcDesk({ markets, selectedId, isRefreshing, loadError, 
       </div>
       <div className="otc-mast-actions">
         <a href="/dashboard" className="otc-dashboard-link">Dashboard <ArrowUpRight size={13}/></a>
-        <button className="otc-control otc-wallet" type="button" onClick={onConnect} disabled={walletBusy || walletVerified}>
+        {!readOnly && <button className="otc-control otc-wallet" type="button" onClick={onConnect} disabled={walletBusy || walletVerified}>
           <span className={'otc-dot' + (walletVerified ? ' verified' : '')}/>{walletBusy ? 'Connecting…' : walletVerified ? 'Wallet verified' : 'Connect wallet'}
-        </button>
+        </button>}
       </div>
     </div>
     <main className="otc-main">
@@ -68,7 +68,7 @@ export default function OtcDesk({ markets, selectedId, isRefreshing, loadError, 
       <div className="otc-viewbar" aria-label="Request view">
         <button type="button" aria-pressed={!mine} onClick={() => { setMine(false); onSelect('') }}>Market board</button>
         <button type="button" aria-pressed={mine} onClick={() => { setMine(true); onSelect('') }}>My desk</button>
-        <span className="otc-env"><span className="otc-dot"/> TEST ASSETS ONLY</span>
+        <span className="otc-env"><span className="otc-dot"/> {readOnly ? 'READ-ONLY PREVIEW' : 'TEST ASSETS ONLY'}</span>
       </div>
       <div className={'otc-grid' + (selectedId ? ' otc-room-open' : '')}>
         <section className="otc-board" aria-labelledby="desk-board-title">
@@ -85,7 +85,8 @@ export default function OtcDesk({ markets, selectedId, isRefreshing, loadError, 
             </div>
           </div>
           {loadError && <div className="otc-warning" role="status">{loadError}</div>}
-          {mine && !hasSession ? <div className="otc-empty"><LockKeyhole size={20}/><h3>Connect to open your desk</h3><p>See requests created with your wallet-linked Veylora account.</p><button type="button" className="otc-control" onClick={onConnect} disabled={walletBusy}>Connect wallet</button></div>
+          {mine && readOnly ? <div className="otc-empty"><LockKeyhole size={20}/><h3>My Desk is read-only in preview</h3><p>Wallet sign-in is disabled. You can still browse the request board and review both request forms.</p></div>
+            : mine && !hasSession ? <div className="otc-empty"><LockKeyhole size={20}/><h3>Connect to open your desk</h3><p>See requests created with your wallet-linked Veylora account.</p><button type="button" className="otc-control" onClick={onConnect} disabled={walletBusy}>Connect wallet</button></div>
             : rows.length ? <div className="otc-table-wrap"><table className="otc-table"><caption className="otc-sr">Elysium Testnet requests</caption>
               <thead><tr><th scope="col">Request / asset</th><th scope="col">Side</th><th scope="col">Size / scope</th><th scope="col">Deadline</th><th scope="col">Status</th></tr></thead>
               <tbody>{rows.map(row => {
@@ -133,8 +134,8 @@ function DealRoom({ row, now, onClose, titleRef }: { row: Market; now: number; o
   </div>
 }
 
-export function QuoteTicket({ initialCategory, deadline, busy, verified, message, onClose, onSubmit }: {
-  initialCategory: DealCategory; deadline: string; busy: boolean; verified: boolean; message: string; onClose: () => void;
+export function QuoteTicket({ initialCategory, deadline, busy, verified, readOnly, message, onClose, onSubmit }: {
+  initialCategory: DealCategory; deadline: string; busy: boolean; verified: boolean; readOnly: boolean; message: string; onClose: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
   const [category, setCategory] = useState<DealCategory>(initialCategory)
@@ -158,7 +159,7 @@ export function QuoteTicket({ initialCategory, deadline, busy, verified, message
       <label>Public notes <small>Optional</small><textarea name="notes" rows={2} maxLength={1200} placeholder="Only include terms you want published."/></label>
       <div className="otc-visibility"><LockKeyhole size={16}/><div><strong>Public request. No payment.</strong><p>All fields above are visible on the marketplace. Do not include private information. A wallet signature verifies your account; it does not send HYPE.</p></div></div>
       {message && <p className="otc-warning" role="status">{message}</p>}
-      <button type="submit" className="otc-create" disabled={busy}>{busy ? 'Publishing…' : verified ? 'Publish testnet request' : 'Verify wallet & publish'} <ChevronRight size={16}/></button>
+      <button type="submit" className="otc-create" disabled={busy || readOnly}>{readOnly ? 'Publishing disabled in preview' : busy ? 'Publishing…' : verified ? 'Publish testnet request' : 'Verify wallet & publish'} <ChevronRight size={16}/></button>
     </form>
   </dialog>
 }

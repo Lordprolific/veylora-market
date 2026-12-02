@@ -11,6 +11,9 @@ import SiteFooter from './SiteFooter'
 import OtcDesk, { QuoteTicket } from './OtcDesk'
 import { categoryLabels, parseQuoteDraft, type DealCategory, type Market } from './lib/otc-terms'
 
+declare const __VEY_MARKET_PREVIEW__: boolean
+const readOnlyPreview = __VEY_MARKET_PREVIEW__
+
 const categoryLabel=(category:string)=>categoryLabels[category as DealCategory]??categoryLabels.otc
 const demos:Market[] = [
  {id:'demo-1',title:'Request a private token quote',description:'Compare private offers for a token transaction. Define the asset, target size, acceptable price range and settlement terms.',quantity:'25,000 HYPE · illustrative',currency:'HYPE',closesAt:new Date(Date.now()+19*3600000).toISOString(),owner:'James',demo:true,status:'Open',bids:3,category:'otc'},
@@ -35,7 +38,7 @@ export default function App() {
 function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
  const [db] = useState<SupabaseClient | null>(() => {
   const url = import.meta.env.VITE_SUPABASE_URL, key = import.meta.env.VITE_SUPABASE_ANON_KEY
-  return url && key ? createClient(url, key) : null
+  return url && key ? createClient(url, key, readOnlyPreview ? { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } } : undefined) : null
  })
  const [userId, setUserId] = useState<string | null>(null)
  const [linkedAddress, setLinkedAddress] = useState<string | null>(null)
@@ -86,7 +89,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
  }, [isMarketplacePage])
 
  useEffect(() => {
-  if (!db) return
+  if (!db || readOnlyPreview) return
   let live = true
   async function fromSession(session: Session | null) {
    if (!live) return
@@ -101,7 +104,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
  }, [db, isMarketplacePage])
 
  useEffect(() => {
-  if (!isMarketplacePage) return
+  if (!isMarketplacePage || readOnlyPreview) return
   let live = true
   let generation = 0
   let remove = () => {}
@@ -132,6 +135,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
  }, [isMarketplacePage])
 
  async function connectWallet() {
+  if (readOnlyPreview) return
   if (!db) { notify('Marketplace account services are not configured.'); return }
   if (connectInProgress.current) return
   connectInProgress.current = true
@@ -182,7 +186,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
 
  async function create(event: FormEvent<HTMLFormElement>) {
   event.preventDefault()
-  if (writeInProgress.current) return
+  if (readOnlyPreview || writeInProgress.current) return
   if (!db) { notify('Marketplace account services are not configured.'); return }
   let draft: ReturnType<typeof parseQuoteDraft>
   try { draft = parseQuoteDraft(new FormData(event.currentTarget)) }
@@ -228,6 +232,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
 
  async function sendFeedback(event: FormEvent) {
   event.preventDefault()
+  if (readOnlyPreview) return
   if (!db || !userId) { notify('Connect a marketplace account or use GitHub Issues for tracked feedback.'); return }
   const result = await db.from('feedback').insert({ user_id: userId, category: 'idea', message: feedback })
   if (result.error) { notify('Could not save feedback. Use GitHub Issues instead.'); return }
@@ -236,13 +241,13 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
  return <div className={isMarketplacePage ? 'otc-site' : 'shell editorial-shell'}>
  {isMarketplacePage
   ? <OtcDesk markets={markets.filter(row => !row.demo && row.currency === 'HYPE')} selectedId={selectedId}
-    isRefreshing={refreshing} loadError={loadError} walletVerified={walletVerified} walletBusy={walletBusy} hasSession={Boolean(userId)}
+    isRefreshing={refreshing} loadError={loadError} readOnly={readOnlyPreview} walletVerified={walletVerified} walletBusy={walletBusy} hasSession={Boolean(userId)}
     onRefresh={() => void refreshMarkets()} onConnect={() => void connectWallet()} onSelect={selectRequest} onCreate={openCreate}/>
   : <><div className="mercury-gradient" aria-hidden="true"><span/><span/><span/><span/></div>
     <header><a className="brand" href="/"><span className="mark"><img src="/veylora-mark.svg" alt=""/></span><span><b>VEYLORA</b><small>ELYSIUM TESTNET</small></span></a><nav className="editorial-nav"><a href="/how-it-works">How it works</a><a href="#requests">Open requests</a><a href="/dashboard">Dashboard</a></nav></header>
     <main><Homepage markets={markets} categoryLabel={category => category === 'otc' ? 'OTC & token deals' : categoryLabel(category)}/></main></>}
- <SiteFooter featured={!isMarketplacePage} onFeedback={() => setModal('feedback')}/>
- {modal === 'create' && <QuoteTicket initialCategory={createCategory} deadline={localDateTime(Date.now()+86400000)} busy={publishing || walletBusy} verified={walletVerified}
+ <SiteFooter featured={!isMarketplacePage} onFeedback={readOnlyPreview ? undefined : () => setModal('feedback')}/>
+ {modal === 'create' && <QuoteTicket initialCategory={createCategory} deadline={localDateTime(Date.now()+86400000)} busy={publishing || walletBusy} verified={walletVerified} readOnly={readOnlyPreview}
    message={toast} onClose={() => setModal(null)} onSubmit={create}/>}
 {modal && modal !== 'create' && <div className="backdrop"><section className="modal" role="dialog" aria-modal="true" aria-label={modal==='bid'?'Try a sample HYPE offer':'Feedback'}>
  <button className="close" aria-label="Close" disabled={publishing} onClick={()=>setModal(null)}><X/></button>
