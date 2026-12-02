@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { Activity, ArrowUpRight, ChevronRight, CircleAlert, FileText, LayoutGrid, LockKeyhole, RefreshCw, Search, Wallet } from 'lucide-react'
 import DashboardVault from './DashboardVault'
+import { readHypeVaultConfig } from './lib/hype-vault-config'
 import { linkedElysiumWallet } from './lib/elysium-market-auth'
 import './dashboard.css'
 
@@ -9,9 +10,10 @@ type MarketRow = { id: string; title: string; quantity: string; status: string; 
 type BidRow = { id: string; market_id: string; amount: string; committed_at: string }
 type OfferMarket = Pick<MarketRow, 'id' | 'title' | 'currency' | 'status'> & { winner_bid_id: string | null }
 type RecordRow = { id: string; title: string; time: string; description: string; status: string; amount: string; href: string }
+const vaultEnabled = readHypeVaultConfig() !== null
 const sections = [
   { id: 'overview', name: 'Overview', icon: LayoutGrid, title: 'Your workspace', description: 'Manage Elysium Testnet HYPE requests and the next step for each deal.' },
-  { id: 'vault', name: 'Vault', icon: Wallet, title: 'Vault', description: 'Manage private payments separately from your marketplace requests.' },
+  { id: 'vault', name: 'Vault', icon: Wallet, title: 'Vault', description: vaultEnabled ? 'Manage private payments separately from your marketplace requests.' : 'Preview the Testnet Vault. Sending and receiving are not enabled yet.' },
   { id: 'deals', name: 'Deal Rooms', icon: FileText, title: 'Deal Rooms', description: 'Find the requests you opened, the offers you made, and their settlement status.' },
   { id: 'activity', name: 'Activity', icon: Activity, title: 'Activity', description: 'A record of HYPE requests and offers from your marketplace account.' },
 ] as const
@@ -172,7 +174,7 @@ export default function Dashboard() {
       <div className="vy-dash-top"><span>Veylora <ChevronRight size={13} aria-hidden="true"/> {currentSection.name}</span><span className="vy-dash-badge">Elysium Testnet · HYPE</span></div>
       <div className="vy-dash-heading">
         <div><h1>{currentSection.title}</h1><p>{currentSection.description}</p></div>
-        {section !== 'vault' && <a className="vy-dash-button vy-dash-primary" href="#vault"><LockKeyhole size={16} aria-hidden="true"/> Pay privately</a>}
+        {section !== 'vault' && <a className="vy-dash-button vy-dash-primary" href="#vault"><LockKeyhole size={16} aria-hidden="true"/> {vaultEnabled ? 'Pay privately' : 'Preview Vault'}</a>}
       </div>
       {vaultVisited && <div id="vault" className="vy-dash-vault" hidden={section !== 'vault'}><DashboardVault /></div>}
       {section !== 'vault' && <div id={section}>
@@ -186,9 +188,9 @@ export default function Dashboard() {
               </li>)}</ul> : <p>{error ? 'Refresh before relying on your action list.' : 'No pending actions on your loaded requests.'}</p>}
           </section>
           <section className="vy-dash-panel vy-dash-balance" data-scroll-reveal="0" aria-labelledby="dash-private">
-            <div className="vy-dash-kicker"><LockKeyhole size={13} aria-hidden="true"/> PRIVATE PAYMENTS</div><h2 id="dash-private">Private balance</h2>
-            <p>Open your Vault to check your balance, receive, or make a private payment. No balance is shown until the Vault can verify it.</p>
-            <a className="vy-dash-button" href="#vault">Open Vault <ArrowUpRight size={15} aria-hidden="true"/></a>
+            <div className="vy-dash-kicker"><LockKeyhole size={13} aria-hidden="true"/> PRIVATE PAYMENTS</div><h2 id="dash-private">{vaultEnabled ? 'Private balance' : 'Private payments preview'}</h2>
+            <p>{vaultEnabled ? 'Open your Vault to view your verified balance, receive, or make a private payment.' : 'You can explore the Vault now. Deposits, payments, and withdrawals stay off until the public test passes.'}</p>
+            <a className="vy-dash-button" href="#vault">{vaultEnabled ? 'Open Vault' : 'Explore the Vault'} <ArrowUpRight size={15} aria-hidden="true"/></a>
           </section>
         </div>}
 

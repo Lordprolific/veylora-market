@@ -2,6 +2,12 @@
 
 The dashboard Vault is independent of marketplace wallet sign-in and RFQ settlement. It defaults to read-only, never selects mainnet, and does not send money when the configuration is missing. The wallet and settlement path in the current marketplace remains unchanged.
 
+## Tester rollout
+
+- The dashboard and marketplace can ship before the public vault rehearsal. Invite testers to browse and publish HYPE quote requests and report UI or wallet-connection issues. Distinguish the Vault preview from enabled payments. Do not present HYPE offers or RFQ settlement as available.
+- Wait for the project lead's go-ahead before starting on-chain rehearsal. If the public rehearsal passes, invite testers to the verified payment flow and collect wallet/network, device/browser, expected vs. observed result and public transaction hash where applicable. Never collect secrets, seed phrases, notes or payment codes.
+- Plan on 7–9 days of testnet feedback before the mainnet decision. This is a target, not a date commitment. Open critical findings, missing private payment recovery or relay readiness, or missing deployment review block mainnet. This release does not turn it on.
+
 ## Deployment gate
 
 - Use Elysium testnet (99801) and disposable funded wallets only. Do not use mainnet keys or assets.
