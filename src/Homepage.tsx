@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import '@fontsource-variable/inter-tight/wght.css'
 import './homepage.css'
 import HypeReveal from './HypeReveal'
@@ -38,53 +38,10 @@ function SampleRequest({ index }: { index: number }) {
   </div>
 }
 
-function useScrollMotion() {
-  const root = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!root.current || !('IntersectionObserver' in window)) return
-    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const animations = new Set<Animation>()
-    const observer = new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue
-        observer.unobserve(entry.target)
-        if (preference.matches || typeof entry.target.animate !== 'function') continue
-        const order = Number(entry.target.getAttribute('data-scroll-reveal') || 0)
-        const animation = entry.target.animate(
-          [{ opacity: 0.76, transform: 'translateY(16px)' }, { opacity: 1, transform: 'translateY(0)' }],
-          { duration: 580, delay: order * 65, easing: 'cubic-bezier(.2,.75,.25,1)', fill: 'none' },
-        )
-        animations.add(animation)
-        const forget = () => animations.delete(animation)
-        animation.onfinish = forget
-        animation.oncancel = forget
-      }
-    }, { rootMargin: '0px 0px -32px', threshold: 0 })
-    // Deep links and restored scroll positions should never animate content already in view.
-    for (const item of root.current.querySelectorAll('[data-scroll-reveal]')) {
-      if (item.getBoundingClientRect().top >= window.innerHeight) observer.observe(item)
-    }
-    const stopMotion = () => {
-      if (preference.matches) for (const animation of animations) animation.cancel()
-    }
-    preference.addEventListener?.('change', stopMotion)
-    return () => {
-      observer.disconnect()
-      preference.removeEventListener?.('change', stopMotion)
-      for (const animation of animations) animation.cancel()
-    }
-  }, [])
-
-  return root
-}
-
 export default function Homepage({markets, categoryLabel}: {markets: Listing[]; categoryLabel: (category:string)=>string}) {
   const [index,setIndex]=useState(0)
-  const motionRoot = useScrollMotion()
   const open=markets.filter(m=>!m.demo && m.status.toLowerCase()==='open' && Date.parse(m.closesAt)>Date.now()).slice(0,5)
-  return <div className="vey-home" ref={motionRoot}>
-    <div className="vey-scroll-progress" aria-hidden="true" />
+  return <div className="vey-home">
     <section className="vey-intro"><div><h1>Bid privately,<br/>trade globally</h1><p>Request a quote, receive sealed offers, and award the work.</p><div className="vey-actions"><a className="vey-solid" href="/marketplace">Enter marketplace</a><a href="#sample">Try a sample request</a></div></div><div className="vey-monogram" aria-hidden="true"><img src="/veylora-mark.svg" alt=""/></div><HypeReveal/></section>
     <section id="sample" className="vey-sample"><div data-scroll-reveal="0"><h2>Inside a<br/>sealed request</h2><p>Choose a brief. Make a sample offer as a supplier, then switch to the buyer’s view to follow the same request.</p><div className="brief-types">{briefs.map((b,i)=><button key={b.name} aria-pressed={index===i} onClick={()=>setIndex(i)}>{b.name}</button>)}</div><p className="privacy-note">Competing suppliers cannot read your offer. Platform operators can access stored bids.</p></div><SampleRequest key={index} index={index}/></section>
     <section className="vey-split"><div data-scroll-reveal="0"><h2>From award<br/>to payment</h2><p>Follow the winning quote through four distinct steps.</p><a href="/testnet.html">Read the settlement guide</a></div><ol className="vey-stages">{stages.map(([title,body], position)=><li key={title} data-scroll-reveal={position}><h3>{title}</h3><p>{body}</p></li>)}</ol></section>

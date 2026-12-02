@@ -1,0 +1,26 @@
+// The production build stays read-only until a specific Veylora testnet deployment
+// and relay are both verified. Never infer a pool from the chain or default to mainnet.
+export const HYPE_TEST_CHAIN_ID = 99801
+export const HYPE_RPC = 'https://testnet-rpc.elysium.kinetiq.xyz'
+
+export type HypeVaultConfig = {
+  pool: `0x${string}`
+  codeHash: `0x${string}`
+  block: bigint
+  relay: string
+}
+
+export function readHypeVaultConfig(env = import.meta.env): HypeVaultConfig | null {
+  if (env.VITE_HYPE_VAULT_ENABLED !== 'true') return null
+  const pool = String(env.VITE_HYPE_VAULT_ADDRESS ?? '')
+  const codeHash = String(env.VITE_HYPE_VAULT_CODE_HASH ?? '')
+  const block = String(env.VITE_HYPE_VAULT_BLOCK ?? '')
+  const relay = String(env.VITE_HYPE_RELAY_URL ?? '')
+  if (!/^0x[\da-f]{40}$/i.test(pool) || /^0x0+$/i.test(pool) ||
+    !/^0x[\da-f]{64}$/i.test(codeHash) || /^0x0+$/i.test(codeHash) || !/^[1-9]\d{0,12}$/.test(block)) return null
+  try {
+    const url = new URL(relay)
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return null
+    return { pool: pool as HypeVaultConfig['pool'], codeHash: codeHash as HypeVaultConfig['codeHash'], block: BigInt(block), relay: url.href }
+  } catch { return null }
+}

@@ -1,82 +1,199 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { Activity, ArrowDownLeft, ArrowUpRight, BriefcaseBusiness, ChevronRight, CircleDollarSign, FileText, LayoutDashboard, LockKeyhole, RefreshCw, Search, ShieldCheck, Wallet, Zap } from 'lucide-react'
+import { Activity, ArrowUpRight, ChevronRight, CircleAlert, FileText, LayoutGrid, LockKeyhole, RefreshCw, Search, Wallet } from 'lucide-react'
+import DashboardVault from './DashboardVault'
 import './dashboard.css'
 
-type MarketRow = { id:string; title:string; quantity:string; status:string; closes_at:string; created_at:string; owner_id:string; is_demo:boolean; category:string }
-type BidRow = { id:string; market_id:string; amount:number; created_at:string; bidder_id:string }
-type Section = 'Overview'|'My Requests'|'My Offers'|'Positions'|'Funds & Settlement'|'Activity'
-const nav: {name:Section; icon:typeof LayoutDashboard}[] = [
- {name:'Overview',icon:LayoutDashboard},{name:'My Requests',icon:FileText},{name:'My Offers',icon:ArrowUpRight},{name:'Positions',icon:BriefcaseBusiness},{name:'Funds & Settlement',icon:Wallet},{name:'Activity',icon:Activity}
-]
-const dateLabel=(value?:string)=>value?new Date(value).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'—'
-export default function Dashboard(){
- const [db,setDb]=useState<SupabaseClient|null>(null),[section,setSection]=useState<Section>('Overview'),[markets,setMarkets]=useState<MarketRow[]>([]),[bids,setBids]=useState<BidRow[]>([]),[userId,setUserId]=useState<string|null>(null),[identity,setIdentity]=useState(''),[verified,setVerified]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[query,setQuery]=useState('')
- const load=async(client:SupabaseClient)=>{
-  setLoading(true);setError('')
-  try{
-   const sessionResult=await client.auth.getSession()
-   const session=sessionResult.data.session
-   if(!session?.access_token){setUserId(null);setIdentity('');setVerified(false);setMarkets([]);setBids([]);return}
-   const userResult=await client.auth.getUser()
-   if(userResult.error)throw userResult.error
-   const user=userResult.data.user
-   if(!user){setUserId(null);return}
-   setUserId(user.id)
-   const statusResponse=await fetch('/api/auth/wallet/status',{headers:{authorization:'Bearer '+session.access_token,accept:'application/json'},cache:'no-store'})
-   const status=await statusResponse.json() as {ok?:boolean;verified?:boolean;identity?:{identity_address:string;network:string}|null}
-   const isVerified=!!(status.ok&&status.verified&&status.identity?.network==='testnet')
-   setVerified(isVerified);setIdentity(isVerified&&status.identity?status.identity.identity_address:'')
-   const [owned,submitted]=await Promise.all([
-    client.from('markets').select('id,title,quantity,status,closes_at,created_at,owner_id,is_demo,category').eq('owner_id',user.id).order('created_at',{ascending:false}).limit(100),
-    client.from('bids').select('id,market_id,amount,created_at,bidder_id').eq('bidder_id',user.id).order('created_at',{ascending:false}).limit(100)
-   ])
-   if(owned.error)throw owned.error
-   if(submitted.error)throw submitted.error
-   setMarkets((owned.data??[]) as MarketRow[]);setBids((submitted.data??[]) as BidRow[])
-  }catch(e){setError(e instanceof Error?e.message:'Unable to load account data.');}
-  finally{setLoading(false)}
- }
- useEffect(()=>{const url=import.meta.env.VITE_SUPABASE_URL,key=import.meta.env.VITE_SUPABASE_ANON_KEY;if(!url||!key){setError('Account services are not configured.');setLoading(false);return}const client=createClient(url,key);setDb(client);void load(client);const {data}=client.auth.onAuthStateChange(()=>{void load(client)});return()=>data.subscription.unsubscribe()},[])
- const filteredMarkets=useMemo(()=>markets.filter(m=>(m.title+' '+m.quantity+' '+m.status).toLowerCase().includes(query.toLowerCase())),[markets,query])
- const filteredBids=useMemo(()=>bids.filter(b=>{const m=markets.find(x=>x.id===b.market_id);return (m?.title||'Request').toLowerCase().includes(query.toLowerCase())}),[bids,markets,query])
- const awarded=markets.filter(m=>['awarded','settlement_submitted','settlement_confirmed','completed'].includes(m.status))
- const open=markets.filter(m=>m.status==='open'&&new Date(m.closes_at).getTime()>Date.now())
- const displayName=identity?'Wallet '+identity.slice(0,7)+'…'+identity.slice(-5):'Your workspace'
- return <div className="vy-dashboard">
-  <aside className="vy-dash-sidebar">
-   <a className="vy-dash-brand" href="/" aria-label="Veylora home"><img src="/veylora-mark.svg" alt=""/><span><b>VEYLORA</b><small>MARKET WORKSPACE</small></span></a>
-   <div className="vy-dash-label">WORKSPACE</div>
-   <nav>{nav.map(item=>{const Icon=item.icon;return <button key={item.name} className={section===item.name?'active':''} onClick={()=>setSection(item.name)}><Icon size={16}/><span>{item.name}</span>{section===item.name&&<i/>}</button>})}</nav>
-   <div className="vy-dash-side-bottom"><div className="vy-dash-network"><span/><div><b>TESTNET ENVIRONMENT</b><small>Zcash · Testnet only</small></div></div><a href="/marketplace"><Search size={15}/> Explore markets <ChevronRight size={14}/></a><a href="/"><ArrowDownLeft size={15}/> Back to homepage</a></div>
-  </aside>
-  <main className="vy-dash-main">
-   <header className="vy-dash-top"><div className="vy-dash-breadcrumb"><span>Veylora</span><ChevronRight size={13}/><b>{section}</b></div><div className="vy-dash-top-actions"><span className={'vy-dash-wallet-state '+(verified?'is-verified':'') }><i/>{verified?'Wallet verified':'Wallet not verified'}</span><a href="/marketplace" className="vy-dash-explore">Explore markets <ArrowUpRight size={14}/></a></div></header>
-   <section className="vy-dash-content">
-    <div className="vy-dash-heading"><div><div className="vy-dash-eyebrow"><span/> PERSONAL MARKET WORKSPACE</div><h1>{section==='Overview'?'Your market, at a glance':section}</h1><p>{section==='Overview'?'Requests, offers and market outcomes in one considered workspace.':section==='Funds & Settlement'?'Review wallet verification and settlement status without confusing testnet data with real funds.':section==='Positions'?'Track awarded requests and their settlement progress.':section==='My Requests'?'Manage the requests you have published to the marketplace.':section==='My Offers'?'Review offers submitted from this account.':'A clear timeline of your requests and offers.'}</p></div><button className="vy-dash-refresh" onClick={()=>db&&void load(db)} disabled={loading}><RefreshCw size={14} className={loading?'vy-spin':''}/> Refresh</button></div>
-    {!userId?<div className="vy-dash-connect"><div className="vy-dash-connect-orb"><LockKeyhole size={24}/></div><div className="vy-dash-eyebrow">ACCOUNT ACCESS</div><h2>Connect to your workspace</h2><p>Your requests, offers and positions are tied to your verified Veylora account. Open the marketplace to connect and verify your Veylora Wallet, then return here.</p><a className="vy-dash-primary" href="/marketplace">Open marketplace <ArrowUpRight size={15}/></a><small>Guest visitors can explore sample markets, but account data is not shown without a session.</small></div>:<>
-     <div className="vy-dash-welcome"><div><span>WELCOME BACK</span><h2>{displayName}</h2><p>{verified?'Your testnet wallet identity is verified for this session.':'Connect and verify your wallet in the marketplace to unlock supported account actions.'}</p></div><div className="vy-dash-welcome-mark"><img src="/veylora-mark.svg" alt=""/></div><div className="vy-dash-welcome-glow"/></div>
-     {error&&<div className="vy-dash-error"><ShieldCheck size={16}/>{error}</div>}
-     <div className="vy-dash-stats">
-      <article><div className="vy-dash-stat-icon"><FileText size={17}/></div><span>YOUR REQUESTS</span><strong>{loading?'—':markets.length}</strong><small>{open.length} open and accepting offers</small></article>
-      <article><div className="vy-dash-stat-icon"><ArrowUpRight size={17}/></div><span>YOUR OFFERS</span><strong>{loading?'—':bids.length}</strong><small>Submitted from this account</small></article>
-      <article><div className="vy-dash-stat-icon"><BriefcaseBusiness size={17}/></div><span>AWARDED POSITIONS</span><strong>{loading?'—':awarded.length}</strong><small>Settlement tracked separately</small></article>
-      <article><div className="vy-dash-stat-icon"><CircleDollarSign size={17}/></div><span>VERIFIED FUNDS</span><strong>—</strong><small>Balance source not yet connected</small></article>
-     </div>
-     <div className="vy-dash-section-head"><div><h2>{section==='Overview'?'Your latest activity':section==='My Requests'?'Requests you created':section==='My Offers'?'Offers you submitted':section==='Positions'?'Awarded positions':section==='Funds & Settlement'?'Funds & settlement':'Account activity'}</h2><p>{section==='Overview'?'Your own database records, not sample activity.':'Showing records available to this signed-in account.'}</p></div><div className="vy-dash-search"><Search size={14}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search your records"/></div></div>
-     {section==='Funds & Settlement'?<div className="vy-dash-funds"><div className="vy-dash-fund-card"><Wallet size={20}/><div><b>Wallet identity</b><p>{verified?'Verified testnet identity':'Not verified'}</p><small>{verified?identity:'Connect and verify in Explore Markets.'}</small></div><span className={verified?'good':''}>{verified?'VERIFIED':'ACTION NEEDED'}</span></div><div className="vy-dash-fund-card"><ShieldCheck size={20}/><div><b>Settlement evidence</b><p>Tracked per awarded request</p><small>Only supported transparent Zcash testnet outputs can currently be verified.</small></div><span>TESTNET</span></div><div className="vy-dash-fund-note"><LockKeyhole size={16}/><p><b>No invented balance.</b> A verified wallet identity does not prove a spendable balance or funds committed to a deal. A reliable balance source must be configured before we can show a number here.</p></div></div>
-     :section==='My Offers'?<Records empty="No offers found for this account yet." loading={loading} rows={filteredBids.map(b=>({id:b.id,title:markets.find(m=>m.id===b.market_id)?.title||'Request',meta:'Submitted '+dateLabel(b.created_at),status:'Offer submitted',amount:Number(b.amount).toLocaleString(undefined,{maximumFractionDigits:8})+' TAZ'}))}/>
-     :section==='Positions'?<Records empty="No awarded positions are linked to your requests yet." loading={loading} rows={awarded.filter(m=>(m.title+' '+m.status).toLowerCase().includes(query.toLowerCase())).map(m=>({id:m.id,title:m.title,meta:'Updated from request record · '+dateLabel(m.created_at),status:m.status.split('_').join(' '),amount:m.quantity}))}/>
-     :section==='My Requests'?<Records empty="You have not published any requests yet." loading={loading} rows={filteredMarkets.map(m=>({id:m.id,title:m.title,meta:m.category+' · closes '+dateLabel(m.closes_at),status:m.status,amount:m.quantity}))}/>
-     :<Records empty={section==='Activity'?'No account activity is available yet.':'Your requests and offers will appear here as you use Veylora.'} loading={loading} rows={[...filteredMarkets.map(m=>({id:'m-'+m.id,title:m.title,meta:'Request · '+dateLabel(m.created_at),status:m.status,amount:m.quantity})),...filteredBids.map(b=>({id:'b-'+b.id,title:markets.find(m=>m.id===b.market_id)?.title||'Offer submitted',meta:'Offer · '+dateLabel(b.created_at),status:'Submitted',amount:Number(b.amount).toLocaleString(undefined,{maximumFractionDigits:8})+' TAZ'}))].sort((a,b)=>b.meta.localeCompare(a.meta)).slice(0,8)}/>}
-     <div className="vy-dash-footer-note"><Zap size={14}/><span>Veylora keeps market outcomes, submitted payments, network confirmation and trade completion as separate states.</span><a href="/how-it-works">How it works <ArrowUpRight size={12}/></a></div>
-    </>}
-   </section>
-  </main>
- </div>
+type MarketRow = { id: string; title: string; quantity: string; status: string; closes_at: string; created_at: string; currency: string; category: string }
+type BidRow = { id: string; market_id: string; amount: number; committed_at: string }
+type OfferMarket = Pick<MarketRow, 'id' | 'title' | 'currency' | 'status'> & { winner_bid_id: string | null }
+type RecordRow = { id: string; title: string; time: string; description: string; status: string; amount: string; href: string }
+const sections = [
+  { id: 'overview', name: 'Overview', icon: LayoutGrid, title: 'Your workspace', description: 'Pick up a deal where you left it, or start a private payment.' },
+  { id: 'vault', name: 'Vault', icon: Wallet, title: 'Vault', description: 'Manage private payments separately from your marketplace requests.' },
+  { id: 'deals', name: 'Deal Rooms', icon: FileText, title: 'Deal Rooms', description: 'Find the requests you opened, the offers you made, and their settlement status.' },
+  { id: 'activity', name: 'Activity', icon: Activity, title: 'Activity', description: 'A record of requests and offers from your marketplace account.' },
+] as const
+type Section = typeof sections[number]['id']
+const dealViews = ['Requests', 'Offers', 'Settlement'] as const
+type DealView = typeof dealViews[number]
+const settlementStates = new Set(['awarded', 'settlement_submitted', 'settlement_confirmed', 'completed'])
+const dateLabel = (value: string) => new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+const statusLabel = (value: string) => value.replace(/_/g, ' ')
+const marketLink = (id: string, title?: string) => title ? `/marketplace?search=${encodeURIComponent(title)}#request-${encodeURIComponent(id)}` : '/marketplace#markets'
+const categories: Record<string, string> = { otc: 'OTC & token deals', 'dao-procurement': 'DAO procurement', 'web3-services': 'Web3 services' }
+function readSection(): Section {
+  const hash = window.location.hash.slice(1)
+  return sections.find(item => item.id === hash)?.id ?? 'overview'
 }
-function Records({rows,loading,empty}:{rows:{id:string;title:string;meta:string;status:string;amount:string}[];loading:boolean;empty:string}){
- if(loading)return <div className="vy-dash-records"><div className="vy-dash-skeleton"/><div className="vy-dash-skeleton"/><div className="vy-dash-skeleton"/></div>
- if(!rows.length)return <div className="vy-dash-empty"><div><FileText size={20}/></div><b>{empty}</b><p>When you take an action in the marketplace, your account records will appear here.</p><a href="/marketplace">Explore markets <ArrowUpRight size={13}/></a></div>
- return <div className="vy-dash-records">{rows.map(r=><article key={r.id}><div className="vy-dash-record-icon"><FileText size={16}/></div><div className="vy-dash-record-main"><b>{r.title}</b><small>{r.meta}</small></div><span className="vy-dash-record-status">{r.status}</span><strong>{r.amount}</strong><a href="/marketplace" aria-label={'Open marketplace for '+r.title}><ArrowUpRight size={15}/></a></article>)}</div>
+
+export default function Dashboard() {
+  const [section, setSection] = useState(readSection)
+  const [vaultVisited, setVaultVisited] = useState(() => readSection() === 'vault')
+  const [dealView, setDealView] = useState<DealView>('Requests')
+  const [db] = useState(() => {
+    const url = import.meta.env.VITE_SUPABASE_URL, key = import.meta.env.VITE_SUPABASE_ANON_KEY
+    return url && key ? createClient(url, key) : null
+  })
+  const [markets, setMarkets] = useState<MarketRow[]>([])
+  const [bids, setBids] = useState<BidRow[]>([])
+  const [offerMarkets, setOfferMarkets] = useState<OfferMarket[]>([])
+  const [userId, setUserId] = useState<string | null>(null)
+  const [verified, setVerified] = useState(false)
+  const [loading, setLoading] = useState(!!db)
+  const [error, setError] = useState(db ? '' : 'Marketplace account services are not configured.')
+  const [query, setQuery] = useState('')
+  const request = useRef(0)
+  const stateOwner = useRef<string | null>(null)
+
+  async function load(client: SupabaseClient) {
+    const id = ++request.current
+    const current = () => id === request.current
+    setLoading(true)
+    setError('')
+    try {
+      const { data: { session }, error: sessionError } = await client.auth.getSession()
+      if (!current()) return
+      if (sessionError) throw sessionError
+      const nextOwner = session?.user.id ?? null
+      if (stateOwner.current !== nextOwner) {
+        stateOwner.current = nextOwner
+        setMarkets([]); setBids([]); setOfferMarkets([]); setVerified(false)
+      }
+      setUserId(nextOwner)
+      if (!session?.access_token || !nextOwner) return
+      const [owned, submitted, walletStatus] = await Promise.all([
+        client.from('markets').select('id,title,quantity,status,closes_at,created_at,currency,category').eq('owner_id', nextOwner).eq('is_demo', false).order('created_at', { ascending: false }).limit(100),
+        client.from('bids').select('id,market_id,amount,committed_at').eq('bidder_id', nextOwner).order('committed_at', { ascending: false }).limit(100),
+        fetch('/api/auth/wallet/status', { headers: { authorization: 'Bearer ' + session.access_token, accept: 'application/json' }, cache: 'no-store' })
+          .then(async response => response.ok ? await response.json() as { ok?: boolean; verified?: boolean } : null).catch(() => null),
+      ])
+      if (!current()) return
+      setVerified(Boolean(walletStatus?.ok && walletStatus.verified))
+      if (owned.error || submitted.error) throw new Error('Unable to load marketplace records. Refresh to try again.')
+      const ownBids = (submitted.data ?? []) as BidRow[]
+      setMarkets((owned.data ?? []) as MarketRow[])
+      setBids(ownBids)
+      if (!ownBids.length) { setOfferMarkets([]); return }
+      const references = await client.from('markets').select('id,title,currency,status,winner_bid_id').in('id', [...new Set(ownBids.map(bid => bid.market_id))])
+      if (current()) setOfferMarkets(references.error ? [] : (references.data ?? []) as OfferMarket[])
+    } catch (failure) {
+      if (current()) setError(failure instanceof Error ? failure.message : 'Unable to load account data.')
+    } finally {
+      if (current()) setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!db) return
+    let timer: number | undefined
+    void load(db)
+    const { data } = db.auth.onAuthStateChange((event, session) => {
+      // Supabase holds its auth lock during this callback. Reload only after it returns.
+      if (event === 'INITIAL_SESSION') return
+      const nextOwner = session?.user.id ?? null
+      if (nextOwner !== stateOwner.current) {
+        request.current++
+        stateOwner.current = nextOwner
+        setUserId(nextOwner); setMarkets([]); setBids([]); setOfferMarkets([]); setVerified(false)
+      }
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => void load(db), 0)
+    })
+    return () => { request.current++; window.clearTimeout(timer); data.subscription.unsubscribe() }
+  }, [db])
+
+  useEffect(() => {
+    function update() {
+      const next = readSection()
+      setSection(next)
+      if (next === 'vault') setVaultVisited(true)
+      setQuery('')
+    }
+    window.addEventListener('hashchange', update)
+    return () => window.removeEventListener('hashchange', update)
+  }, [])
+
+  const currentSection = sections.find(item => item.id === section) ?? sections[0]
+  const due = useMemo(() => markets.flatMap(market => {
+    const state = market.status.toLowerCase()
+    const action = state === 'open' && Date.parse(market.closes_at) <= Date.now() ? 'Review for award' :
+      state === 'awarded' ? 'Review payment' : state === 'settlement_submitted' ? 'Check confirmation' :
+      state === 'settlement_confirmed' ? 'Review completion' : ''
+    return action ? [{ market, action }] : []
+  }), [markets])
+  const requestRows: RecordRow[] = markets.map(market => ({
+    id: market.id, title: market.title, time: market.created_at, description: (categories[market.category] ?? 'Request') + ' · Closes ' + dateLabel(market.closes_at),
+    status: market.status === 'open' && Date.parse(market.closes_at) <= Date.now() ? 'Deadline passed' : statusLabel(market.status), amount: market.quantity,
+    href: marketLink(market.id, market.title),
+  }))
+  const marketsById = new Map(offerMarkets.map(market => [market.id, market]))
+  const offerRows: RecordRow[] = bids.map(bid => {
+    const market = marketsById.get(bid.market_id)
+    return { id: bid.id, title: market?.title ?? 'Offer submitted', time: bid.committed_at, description: 'Offer · ' + dateLabel(bid.committed_at),
+      status: market?.winner_bid_id === bid.id ? 'Selected' : 'Submitted', amount: Number(bid.amount).toLocaleString(undefined, { maximumFractionDigits: 8 }) + (market?.currency ? ' ' + market.currency : ''), href: marketLink(bid.market_id, market?.title) }
+  })
+  const activity = [...requestRows.map(row => ({ ...row, description: 'Request · ' + dateLabel(row.time) })), ...offerRows].sort((a, b) => Date.parse(b.time) - Date.parse(a.time))
+  const queryText = query.trim().toLowerCase()
+  const matches = (rows: RecordRow[]) => rows.filter(row => `${row.title} ${row.description} ${row.status}`.toLowerCase().includes(queryText))
+  const sellerSettlements = bids.flatMap((bid, index) => {
+    const market = marketsById.get(bid.market_id)
+    return market?.winner_bid_id === bid.id && settlementStates.has(market.status) ?
+      [{ ...offerRows[index], description: 'Selected offer · ' + dateLabel(bid.committed_at), status: statusLabel(market.status) }] : []
+  })
+  const settlementRows = [...requestRows.filter((_, index) => settlementStates.has(markets[index].status)), ...sellerSettlements]
+  const dealRows = dealView === 'Requests' ? requestRows : dealView === 'Offers' ? offerRows : settlementRows
+
+  return <div className="vy-dashboard">
+    <aside className="vy-dash-sidebar">
+      <a className="vy-dash-brand" href="/" aria-label="Veylora home"><img src="/veylora-mark.svg" alt="" width={29} height={29}/><span>Veylora Market</span></a>
+      <nav className="vy-dash-nav" aria-label="Dashboard">
+        {sections.map(({ id, name, icon: Icon }) => <a key={id} href={'#' + id} aria-current={section === id ? 'page' : undefined}><Icon size={17} aria-hidden="true"/><span>{name}</span></a>)}
+      </nav>
+      <a className="vy-dash-explore" href="/marketplace">Explore marketplace <ArrowUpRight size={15} aria-hidden="true"/></a>
+    </aside>
+
+    <main className="vy-dash-main">
+      <div className="vy-dash-top"><span>Veylora <ChevronRight size={13} aria-hidden="true"/> {currentSection.name}</span><span className="vy-dash-badge">Testnet workspace</span></div>
+      <div className="vy-dash-heading">
+        <div><h1>{currentSection.title}</h1><p>{currentSection.description}</p></div>
+        {section !== 'vault' && <a className="vy-dash-button vy-dash-primary" href="#vault"><LockKeyhole size={16} aria-hidden="true"/> Pay privately</a>}
+      </div>
+      {vaultVisited && <div id="vault" className="vy-dash-vault" hidden={section !== 'vault'}><DashboardVault /></div>}
+      {section !== 'vault' && <div id={section}>
+        {error && <div className="vy-dash-notice" role="status"><CircleAlert size={18} aria-hidden="true"/>{error}</div>}
+        {section === 'overview' && <div className="vy-dash-overview">
+          <section className="vy-dash-panel" aria-labelledby="dash-action">
+            <div className="vy-dash-kicker">NEXT STEPS</div><h2 id="dash-action">Needs your action</h2>
+            {loading ? <p role="status">Checking for updates…</p> : !userId ? <><p>Connect in the marketplace to see the requests and settlements that need your attention.</p><a className="vy-dash-button" href="/marketplace">Open marketplace <ArrowUpRight size={15} aria-hidden="true"/></a></> :
+              due.length ? <ul className="vy-dash-action-list">{due.slice(0, 5).map(({ market, action }) => <li key={market.id}>
+                <a href={marketLink(market.id, market.title)}><span><b>{action}</b><small>{market.title}</small></span><ArrowUpRight size={16} aria-hidden="true"/></a>
+              </li>)}</ul> : <p>{error ? 'Refresh before relying on your action list.' : 'No pending actions on your loaded requests.'}</p>}
+          </section>
+          <section className="vy-dash-panel vy-dash-balance" data-scroll-reveal="0" aria-labelledby="dash-private">
+            <div className="vy-dash-kicker"><LockKeyhole size={13} aria-hidden="true"/> PRIVATE PAYMENTS</div><h2 id="dash-private">Private balance</h2>
+            <p>Open your Vault to check your balance, receive, or make a private payment. No balance is shown until the Vault can verify it.</p>
+            <a className="vy-dash-button" href="#vault">Open Vault <ArrowUpRight size={15} aria-hidden="true"/></a>
+          </section>
+        </div>}
+
+        {(section === 'deals' || section === 'activity' || (section === 'overview' && (userId || loading))) && <section className="vy-dash-record-panel" data-scroll-reveal="0" aria-label={section === 'deals' ? 'Deal records' : 'Account activity'}>
+          <div className="vy-dash-section-head"><div><h2>{section === 'activity' ? 'Account activity' : section === 'deals' ? 'Your records' : 'Recent activity'}</h2><p>{section === 'deals' ? (verified ? 'Marketplace wallet verified.' : 'Verify your marketplace wallet to take deal actions.') : 'Only activity from your marketplace account.'}</p></div>
+            {userId && <button type="button" className="vy-dash-button" disabled={!db || loading} onClick={() => db && void load(db)}><RefreshCw size={15} aria-hidden="true"/> Refresh</button>}
+          </div>
+          {section === 'deals' && <div className="vy-dash-filters" role="group" aria-label="Deal records">{dealViews.map(view => <button type="button" key={view} aria-pressed={dealView === view} onClick={() => { setDealView(view); setQuery('') }}>{view}</button>)}</div>}
+          {userId && section !== 'overview' && <label className="vy-dash-search"><Search size={16} aria-hidden="true"/><input aria-label="Search your records" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search your records"/></label>}
+          {loading || userId ? <Records loading={loading} rows={section === 'deals' ? matches(dealRows) : matches(activity).slice(0, section === 'overview' ? 5 : 100)} empty={error ? 'Records could not be confirmed.' : queryText ? 'No matching records.' : section === 'deals' ? 'No ' + dealView.toLowerCase() + ' records yet.' : 'No account activity yet.'}/>
+            : <div className="vy-dash-empty"><LockKeyhole size={20} aria-hidden="true"/><div><b>Connect to view account records</b><p>Your requests, offers, and settlements are only shown for your marketplace session.</p></div><a className="vy-dash-button" href="/marketplace">Open marketplace <ArrowUpRight size={15} aria-hidden="true"/></a></div>}
+        </section>}
+      </div>}
+      <p className="vy-dash-footnote"><LockKeyhole size={14} aria-hidden="true"/> Testnet only. A submitted payment is not a confirmed settlement.</p>
+    </main>
+  </div>
+}
+
+function Records({ rows, loading, empty }: { rows: RecordRow[]; loading: boolean; empty: string }) {
+  if (loading) return <div className="vy-dash-empty" role="status">Loading your records…</div>
+  if (!rows.length) return <div className="vy-dash-empty"><FileText size={19} aria-hidden="true"/><b>{empty}</b></div>
+  return <ul className="vy-dash-records">{rows.map(row => <li key={row.id}><a href={row.href}><div className="vy-dash-record-title"><b>{row.title}</b><small>{row.description}</small></div><span className="vy-dash-badge">{row.status}</span><span className="vy-dash-record-amount">{row.amount}</span><ArrowUpRight size={16} aria-hidden="true"/></a></li>)}</ul>
 }

@@ -57,25 +57,3 @@
   .shell.editorial-shell > header { gap:12px; padding-inline:4vw; flex-wrap:wrap; height:auto; min-height:64px; padding-block:10px }
   .editorial-shell .editorial-nav { display:flex; gap:12px; font-size:.88rem }
 }
-
-/* Native scroll progress is decorative; content remains visible without support. */
-.vey-scroll-progress { display: none; }
-@media (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: scroll(root block)) {
-    .vey-scroll-progress {
-      display: block;
-      position: fixed;
-      inset: 0 0 auto;
-      z-index: 10;
-      height: 2px;
-      background: #fff;
-      mix-blend-mode: difference;
-      pointer-events: none;
-      transform: scaleX(0);
-      transform-origin: left;
-      animation: vey-scroll-progress linear both;
-      animation-timeline: scroll(root block);
-    }
-    @keyframes vey-scroll-progress { to { transform: scaleX(1); } }
-  }
-}
