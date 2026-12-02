@@ -1,7 +1,7 @@
 import { preferredScroll } from './SiteMotion'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
-import { connectElysiumMarket, linkedElysiumWallet, marketWalletProvider, readMarketWallet } from './lib/elysium-market-auth'
+import { connectElysiumMarket, linkedElysiumWallet, preferredMarketWallet, readMarketWallet, watchMarketWallets, type Provider } from './lib/elysium-market-auth'
 import { Activity, ArrowLeftRight, ArrowUpRight, Check, ChevronRight, Clock3, FileText, LockKeyhole, Plus, Radio, ShieldCheck, X } from 'lucide-react'
 import './styles.css'
 import SitePage from './SitePage'
@@ -45,6 +45,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
  const [publishing, setPublishing] = useState(false)
  const writeInProgress = useRef(false)
  const connectInProgress = useRef(false)
+ const selectedProvider = useRef<Provider | undefined>(undefined)
  const authGeneration = useRef(0)
  const readGeneration = useRef(0)
  const notifyTimer = useRef<number | undefined>(undefined)
@@ -91,20 +92,33 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
 
  useEffect(() => {
   if (!isMarketplacePage || archive) return
-  const provider = marketWalletProvider()
-  if (!provider) return
   let live = true
   let generation = 0
-  const sync = () => {
-   const current = ++generation
-   void readMarketWallet(provider).catch(() => null).then(address => {
-    if (live && current === generation) setWalletAddress(address)
-   })
-  }
-  sync()
-  provider.on?.('accountsChanged', sync)
-  provider.on?.('chainChanged', sync)
-  return () => { live = false; provider.removeListener?.('accountsChanged', sync); provider.removeListener?.('chainChanged', sync) }
+  let remove = () => {}
+  const stop = watchMarketWallets(wallets => {
+   const provider = preferredMarketWallet(wallets)?.provider
+   if (provider === selectedProvider.current || !provider) return
+   remove()
+   selectedProvider.current = provider
+   const sync = () => {
+    const current = ++generation
+    setWalletAddress(null)
+    void readMarketWallet(provider).catch(() => null).then(address => {
+     if (live && current === generation) setWalletAddress(address)
+    })
+   }
+   const disconnect = () => { generation++; setWalletAddress(null) }
+   sync()
+   provider.on?.('accountsChanged', sync)
+   provider.on?.('chainChanged', sync)
+   provider.on?.('disconnect', disconnect)
+   remove = () => {
+    provider.removeListener?.('accountsChanged', sync)
+    provider.removeListener?.('chainChanged', sync)
+    provider.removeListener?.('disconnect', disconnect)
+   }
+  })
+  return () => { live = false; stop(); remove(); selectedProvider.current = undefined }
  }, [archive, isMarketplacePage])
 
  async function connectWallet() {
@@ -113,7 +127,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
   connectInProgress.current = true
   setWalletBusy(true)
   try {
-   const verified = await connectElysiumMarket(db)
+   const verified = await connectElysiumMarket(db, selectedProvider.current)
    authGeneration.current++
    setUserId(verified.session.user.id); setWalletAddress(verified.address); setLinkedAddress(verified.address)
    notify('Elysium Testnet wallet verified. You can now publish HYPE requests.')
@@ -177,7 +191,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
   setPublishing(true)
   try {
    let session = (await db.auth.getSession()).data.session
-   const provider = marketWalletProvider()
+   const provider = selectedProvider.current
    const signer = provider ? await readMarketWallet(provider) : null
    if (!session || !signer || signer !== linkedAddress || await linkedElysiumWallet(session.access_token) !== signer) {
     const verified = await connectWallet()

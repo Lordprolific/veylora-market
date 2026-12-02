@@ -3,7 +3,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { Activity, ArrowUpRight, ChevronRight, CircleAlert, FileText, LayoutGrid, LockKeyhole, RefreshCw, Search, Wallet } from 'lucide-react'
 import DashboardVault from './DashboardVault'
 import { readHypeVaultConfig } from './lib/hype-vault-config'
-import { linkedElysiumWallet } from './lib/elysium-market-auth'
+import { connectElysiumMarket, linkedElysiumWallet, preferredMarketWallet, readMarketWallet, rememberMarketWallet, watchMarketWallets, type MarketWallet } from './lib/elysium-market-auth'
 import './dashboard.css'
 
 type MarketRow = { id: string; title: string; quantity: string; status: string; closes_at: string; created_at: string; currency: string; category: string }
@@ -44,7 +44,16 @@ export default function Dashboard() {
   const [bids, setBids] = useState<BidRow[]>([])
   const [offerMarkets, setOfferMarkets] = useState<OfferMarket[]>([])
   const [userId, setUserId] = useState<string | null>(null)
-  const [verified, setVerified] = useState(false)
+  const [linkedAddress, setLinkedAddress] = useState<string | null>(null)
+  const [activeAddress, setActiveAddress] = useState<string | null>(null)
+  const [wallets, setWallets] = useState<MarketWallet[]>([])
+  const [walletChoice, setWalletChoice] = useState('')
+  const [walletBusy, setWalletBusy] = useState(false)
+  const [walletMessage, setWalletMessage] = useState('')
+  const connecting = useRef(false)
+  const selectedWallet = wallets.find(wallet => wallet.id === walletChoice) ?? preferredMarketWallet(wallets)
+  const provider = selectedWallet?.provider
+  const verified = Boolean(linkedAddress && linkedAddress === activeAddress)
   const [loading, setLoading] = useState(!!db)
   const [error, setError] = useState(db ? '' : 'Marketplace account services are not configured.')
   const [query, setQuery] = useState('')
@@ -63,7 +72,7 @@ export default function Dashboard() {
       const nextOwner = session?.user.id ?? null
       if (stateOwner.current !== nextOwner) {
         stateOwner.current = nextOwner
-        setMarkets([]); setBids([]); setOfferMarkets([]); setVerified(false)
+        setMarkets([]); setBids([]); setOfferMarkets([]); setLinkedAddress(null)
       }
       setUserId(nextOwner)
       if (!session?.access_token || !nextOwner) return
@@ -75,7 +84,7 @@ export default function Dashboard() {
         linkedElysiumWallet(session.access_token).catch(() => null),
       ])
       if (!current()) return
-      setVerified(Boolean(wallet))
+      setLinkedAddress(wallet)
       if (owned.error || archive.error || submitted.error) throw new Error('Unable to load marketplace records. Refresh to try again.')
       const ownBids = (submitted.data ?? []) as BidRow[]
       setMarkets([...(owned.data ?? []), ...(archive.data ?? [])] as MarketRow[])
@@ -101,13 +110,61 @@ export default function Dashboard() {
       if (nextOwner !== stateOwner.current) {
         request.current++
         stateOwner.current = nextOwner
-        setUserId(nextOwner); setMarkets([]); setBids([]); setOfferMarkets([]); setVerified(false)
+        setUserId(nextOwner); setMarkets([]); setBids([]); setOfferMarkets([]); setLinkedAddress(null)
       }
       window.clearTimeout(timer)
       timer = window.setTimeout(() => void load(db), 0)
     })
     return () => { request.current++; window.clearTimeout(timer); data.subscription.unsubscribe() }
   }, [db])
+
+  useEffect(() => watchMarketWallets(setWallets), [])
+  useEffect(() => {
+    setActiveAddress(null)
+    if (!provider) return
+    let live = true
+    let generation = 0
+    const sync = () => {
+      const current = ++generation
+      setActiveAddress(null)
+      void readMarketWallet(provider).catch(() => null).then(address => {
+        if (live && current === generation) setActiveAddress(address)
+      })
+    }
+    const disconnect = () => { generation++; setActiveAddress(null) }
+    sync()
+    provider.on?.('accountsChanged', sync)
+    provider.on?.('chainChanged', sync)
+    provider.on?.('disconnect', disconnect)
+    return () => {
+      live = false
+      provider.removeListener?.('accountsChanged', sync)
+      provider.removeListener?.('chainChanged', sync)
+      provider.removeListener?.('disconnect', disconnect)
+    }
+  }, [provider])
+
+  async function connectWallet() {
+    if (connecting.current) return
+    if (!selectedWallet) { setWalletMessage('Open Veylora in your wallet’s built-in browser, or install an EVM wallet extension, then reload.'); return }
+    if (!db) { setWalletMessage('Veylora account services are unavailable. Please try again.'); return }
+    connecting.current = true
+    setWalletBusy(true)
+    setWalletMessage('')
+    try {
+      const result = await connectElysiumMarket(db, selectedWallet.provider)
+      rememberMarketWallet(selectedWallet)
+      setWalletChoice(selectedWallet.id)
+      setActiveAddress(result.address)
+      await load(db)
+    } catch (failure) {
+      const rejected = (failure as { code?: number })?.code === 4001
+      setWalletMessage(rejected ? 'The wallet request was cancelled. You can try again.' : failure instanceof Error ? failure.message : 'Could not connect to Elysium Testnet. Check your wallet and try again.')
+    } finally {
+      connecting.current = false
+      setWalletBusy(false)
+    }
+  }
 
   useEffect(() => {
     function update() {
@@ -176,13 +233,28 @@ export default function Dashboard() {
         <div><h1>{currentSection.title}</h1><p>{currentSection.description}</p></div>
         {section !== 'vault' && <a className="vy-dash-button vy-dash-primary" href="#vault"><LockKeyhole size={16} aria-hidden="true"/> {vaultEnabled ? 'Pay privately' : 'Preview Vault'}</a>}
       </div>
+      <section className="vy-dash-panel vy-dash-wallet" aria-labelledby="dash-wallet-title">
+        <div><div className="vy-dash-kicker"><Wallet size={15} aria-hidden="true"/> ELYSIUM TESTNET · 99801</div>
+          <h2 id="dash-wallet-title">Your wallet</h2>
+          <p>{verified && activeAddress ? `Verified · ${activeAddress.slice(0, 6)}…${activeAddress.slice(-4)}` : 'Connect an EVM wallet to verify your Veylora account. Sign-in does not send HYPE.'}</p>
+        </div>
+        <div className="vy-dash-wallet-actions">
+          {wallets.length > 1 && <label><span>Wallet</span><select aria-label="Choose EVM wallet" value={selectedWallet?.id ?? ''} disabled={walletBusy} onChange={event => { setActiveAddress(null); setWalletChoice(event.target.value); setWalletMessage('') }}>
+            {wallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
+          </select></label>}
+          <button type="button" className="vy-dash-button" onClick={() => void connectWallet()} disabled={walletBusy || verified}>
+            <Wallet size={16} aria-hidden="true"/>{walletBusy ? 'Connecting…' : verified ? 'Wallet verified' : 'Connect wallet'}
+          </button>
+        </div>
+        {walletMessage && <p className="vy-dash-wallet-message" role="status">{walletMessage}</p>}
+      </section>
       {vaultVisited && <div id="vault" className="vy-dash-vault" hidden={section !== 'vault'}><DashboardVault /></div>}
       {section !== 'vault' && <div id={section}>
         {error && <div className="vy-dash-notice" role="status"><CircleAlert size={18} aria-hidden="true"/>{error}</div>}
         {section === 'overview' && <div className="vy-dash-overview">
           <section className="vy-dash-panel" aria-labelledby="dash-action">
             <div className="vy-dash-kicker">NEXT STEPS</div><h2 id="dash-action">Needs your action</h2>
-            {loading ? <p role="status">Checking for updates…</p> : !userId ? <><p>Connect an Elysium Testnet wallet in the marketplace to publish and manage HYPE requests.</p><a className="vy-dash-button" href="/marketplace?action=create">Publish HYPE request <ArrowUpRight size={15} aria-hidden="true"/></a></> :
+            {loading ? <p role="status">Checking for updates…</p> : !userId ? <><p>Connect your wallet above to publish and manage test HYPE requests.</p><a className="vy-dash-button" href="/marketplace?action=create">Publish HYPE request <ArrowUpRight size={15} aria-hidden="true"/></a></> :
               due.length ? <ul className="vy-dash-action-list">{due.slice(0, 5).map(market => <li key={market.id}>
                 <a href={marketLink(market.id, market.currency)}><span><b>Review closed request</b><small>{market.title}</small></span><ArrowUpRight size={16} aria-hidden="true"/></a>
               </li>)}</ul> : <p>{error ? 'Refresh before relying on your action list.' : 'No pending actions on your loaded requests.'}</p>}
