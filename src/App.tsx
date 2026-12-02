@@ -1,7 +1,7 @@
 import { preferredScroll } from './SiteMotion'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
-import { connectElysiumMarket, linkedElysiumWallet, marketWalletProvider, readMarketWallet } from './lib/elysium-market-auth'
+import { connectElysiumMarket, linkedElysiumWallet, preferredMarketWallet, readMarketWallet, watchMarketWallets, type Provider } from './lib/elysium-market-auth'
 import { Activity, ArrowLeftRight, ArrowUpRight, Check, ChevronRight, Clock3, FileText, LockKeyhole, Plus, Radio, ShieldCheck, X } from 'lucide-react'
 import './styles.css'
 import SitePage from './SitePage'
@@ -33,7 +33,6 @@ export default function App() {
 }
 
 function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
- const [archive] = useState(() => isMarketplacePage && new URLSearchParams(location.search).get('network') === 'zcash')
  const [db] = useState<SupabaseClient | null>(() => {
   const url = import.meta.env.VITE_SUPABASE_URL, key = import.meta.env.VITE_SUPABASE_ANON_KEY
   return url && key ? createClient(url, key) : null
@@ -45,10 +44,11 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
  const [publishing, setPublishing] = useState(false)
  const writeInProgress = useRef(false)
  const connectInProgress = useRef(false)
+ const selectedProvider = useRef<Provider | undefined>(undefined)
  const authGeneration = useRef(0)
  const readGeneration = useRef(0)
  const notifyTimer = useRef<number | undefined>(undefined)
- const [markets, setMarkets] = useState<Market[]>(() => archive ? [] : demos)
+ const [markets, setMarkets] = useState<Market[]>(() => demos)
  const [bids, setBids] = useState<Bid[]>([])
  const [search, setSearch] = useState(() => new URLSearchParams(location.search).get('search') || '')
  const [tab, setTab] = useState('Discover')
@@ -68,11 +68,11 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
  }
  useEffect(() => () => window.clearTimeout(notifyTimer.current), [])
  useEffect(() => {
-  if (!isMarketplacePage || archive) return
+  if (!isMarketplacePage) return
   const params = new URLSearchParams(location.search)
   if (params.get('action') === 'create') setModal('create')
   else if (params.get('sample') === 'offer') { setSelected(demos[0]); setModal('bid') }
- }, [archive, isMarketplacePage])
+ }, [isMarketplacePage])
 
  useEffect(() => {
   if (!db) return
@@ -81,31 +81,44 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
    if (!live) return
    const seq = ++authGeneration.current
    setUserId(session?.user.id ?? null)
-   if (!session || archive || !isMarketplacePage) { setLinkedAddress(null); return }
+   if (!session || !isMarketplacePage) { setLinkedAddress(null); return }
    const address = await linkedElysiumWallet(session.access_token).catch(() => null)
    if (live && seq === authGeneration.current) setLinkedAddress(address)
   }
   const { data } = db.auth.onAuthStateChange((_event, session) => { void fromSession(session) })
   return () => { live = false; data.subscription.unsubscribe() }
- }, [db, archive, isMarketplacePage])
+ }, [db, isMarketplacePage])
 
  useEffect(() => {
-  if (!isMarketplacePage || archive) return
-  const provider = marketWalletProvider()
-  if (!provider) return
+  if (!isMarketplacePage) return
   let live = true
   let generation = 0
-  const sync = () => {
-   const current = ++generation
-   void readMarketWallet(provider).catch(() => null).then(address => {
-    if (live && current === generation) setWalletAddress(address)
-   })
-  }
-  sync()
-  provider.on?.('accountsChanged', sync)
-  provider.on?.('chainChanged', sync)
-  return () => { live = false; provider.removeListener?.('accountsChanged', sync); provider.removeListener?.('chainChanged', sync) }
- }, [archive, isMarketplacePage])
+  let remove = () => {}
+  const stop = watchMarketWallets(wallets => {
+   const provider = preferredMarketWallet(wallets)?.provider
+   if (provider === selectedProvider.current || !provider) return
+   remove()
+   selectedProvider.current = provider
+   const sync = () => {
+    const current = ++generation
+    setWalletAddress(null)
+    void readMarketWallet(provider).catch(() => null).then(address => {
+     if (live && current === generation) setWalletAddress(address)
+    })
+   }
+   const disconnect = () => { generation++; setWalletAddress(null) }
+   sync()
+   provider.on?.('accountsChanged', sync)
+   provider.on?.('chainChanged', sync)
+   provider.on?.('disconnect', disconnect)
+   remove = () => {
+    provider.removeListener?.('accountsChanged', sync)
+    provider.removeListener?.('chainChanged', sync)
+    provider.removeListener?.('disconnect', disconnect)
+   }
+  })
+  return () => { live = false; stop(); remove(); selectedProvider.current = undefined }
+ }, [isMarketplacePage])
 
  async function connectWallet() {
   if (!db) { notify('Marketplace account services are not configured.'); return }
@@ -113,7 +126,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
   connectInProgress.current = true
   setWalletBusy(true)
   try {
-   const verified = await connectElysiumMarket(db)
+   const verified = await connectElysiumMarket(db, selectedProvider.current)
    authGeneration.current++
    setUserId(verified.session.user.id); setWalletAddress(verified.address); setLinkedAddress(verified.address)
    notify('Elysium Testnet wallet verified. You can now publish HYPE requests.')
@@ -128,7 +141,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
   const generation = ++readGeneration.current
   setRefreshing(true)
   try {
-   const currency = archive ? 'TAZ' : 'HYPE'
+   const currency = 'HYPE'
    const activeId = location.hash.startsWith('#request-') ? location.hash.slice(9) : ''
    const query = db.from('markets').select('id,title,description,quantity,category,currency,closes_at,owner_id,status,created_at').eq('currency', currency).eq('is_demo', false)
    const rows = /^[0-9a-f-]{36}$/i.test(activeId)
@@ -141,7 +154,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
     closesAt: m.closes_at, owner: m.owner_id === userId ? 'You' : 'Member', demo: false,
     status: m.status, bids: 0, category: (m.category || 'otc') as DealCategory, createdAt: m.created_at,
    }))
-   setMarkets(live.concat(archive ? [] : demos))
+   setMarkets(live.concat(demos))
    if (showToast) notify(live.length ? 'Loaded ' + live.length + ' ' + currency + ' request(s).' : 'No ' + currency + ' requests found.')
   } catch {
    if (showToast && generation === readGeneration.current) notify('Could not refresh marketplace records. Please try again.')
@@ -149,7 +162,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
    if (generation === readGeneration.current) setRefreshing(false)
   }
  }
- useEffect(() => { void refreshMarkets(false); return () => { readGeneration.current++ } }, [db, userId, archive])
+ useEffect(() => { void refreshMarkets(false); return () => { readGeneration.current++ } }, [db, userId])
  useEffect(() => {
   if (isMarketplacePage && location.hash.startsWith('#request-')) document.getElementById(location.hash.slice(1))?.scrollIntoView()
  }, [isMarketplacePage, markets])
@@ -162,7 +175,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
 
  async function create(event: FormEvent) {
   event.preventDefault()
-  if (!db || archive || writeInProgress.current) return
+  if (!db || writeInProgress.current) return
   const f = new FormData(event.currentTarget as HTMLFormElement)
   const title = String(f.get('title') ?? '').trim(), description = String(f.get('description') ?? '').trim(), quantity = String(f.get('quantity') ?? '').trim()
   const category = String(f.get('category')) as DealCategory
@@ -177,7 +190,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
   setPublishing(true)
   try {
    let session = (await db.auth.getSession()).data.session
-   const provider = marketWalletProvider()
+   const provider = selectedProvider.current
    const signer = provider ? await readMarketWallet(provider) : null
    if (!session || !signer || signer !== linkedAddress || await linkedElysiumWallet(session.access_token) !== signer) {
     const verified = await connectWallet()
@@ -202,7 +215,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
 
  function submitBid(event: FormEvent) {
   event.preventDefault()
-  if (!selected?.demo || archive) return
+  if (!selected?.demo) return
   const f = new FormData(event.currentTarget as HTMLFormElement), amount = Number(f.get('amount'))
   if (!Number.isFinite(amount) || amount <= 0 || Date.parse(selected.closesAt) <= Date.now()) {
    notify('Enter a positive sample amount for an open request.'); return
@@ -221,13 +234,11 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
   setFeedback(''); setModal(null); notify('Feedback saved.')
  }
  return <div className={isMarketplacePage ? 'shell dashboard-shell marketplace-page' : 'shell editorial-shell'}><div className="mercury-gradient" aria-hidden="true"><span/><span/><span/><span/></div>
- <header><a className="brand" href="/"><span className="mark"><img src="/veylora-mark.svg" alt="" /></span><span><b>VEYLORA</b><small>{archive ? 'ZCASH ARCHIVE' : 'ELYSIUM TESTNET'}</small></span></a>{isMarketplacePage ? <><nav><button className={tab==='Discover'?'active':''} onClick={()=>setTab('Discover')}>Discover</button><button className={tab==='My activity'?'active':''} onClick={()=>setTab('My activity')}>My activity</button><button onClick={()=>setModal('feedback')}>Feedback</button><button className="header-menu-toggle" onClick={()=>setMenuOpen(v=>!v)} aria-expanded={menuOpen}>Menu <ChevronRight size={12}/></button></nav><div className="head-actions">
-  {archive ? <a className="primary" href="/marketplace">Active HYPE market <ArrowUpRight size={15}/></a> : <>
+ <header><a className="brand" href="/"><span className="mark"><img src="/veylora-mark.svg" alt="" /></span><span><b>VEYLORA</b><small>ELYSIUM TESTNET</small></span></a>{isMarketplacePage ? <><nav><button className={tab==='Discover'?'active':''} onClick={()=>setTab('Discover')}>Discover</button><button className={tab==='My activity'?'active':''} onClick={()=>setTab('My activity')}>My activity</button><button onClick={()=>setModal('feedback')}>Feedback</button><button className="header-menu-toggle" onClick={()=>setMenuOpen(v=>!v)} aria-expanded={menuOpen}>Menu <ChevronRight size={12}/></button></nav><div className="head-actions">
     <button className="quiet wallet-connect" onClick={()=>void connectWallet()} disabled={walletBusy} title={walletVerified ? 'Elysium Testnet wallet verified' : 'Connect and verify an Elysium Testnet wallet'}>
       <span className={walletVerified ? 'wallet-indicator connected' : 'wallet-indicator'}/>{walletBusy ? 'Connecting…' : walletVerified ? 'Wallet verified' : 'Connect Elysium'}
     </button>
     <button className="primary" onClick={()=>setModal('create')}><Plus size={15}/> Create RFQ</button>
-  </>}
  </div></> : <nav className="editorial-nav"><a href="/how-it-works">How it works</a><a href="#requests">Open requests</a><a href="/dashboard">Dashboard</a></nav>}{isMarketplacePage && menuOpen&&<div className="header-menu"><a href="/how-it-works">How it works</a><a href="/about">About Veylora</a><a href="/faq">FAQ</a><a href="/contact">Contact &amp; Support</a></div>}</header>
  <main>
 
@@ -243,7 +254,6 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
    <div className="side-divider"/>
    <button className="side-link" onClick={()=>{setMenuOpen(false);setTab('My activity');document.getElementById('markets')?.scrollIntoView({behavior:preferredScroll()})}}><LockKeyhole size={15}/> My Offers</button>
    <button className="side-link" onClick={()=>{setMenuOpen(false);setTab('My activity');document.getElementById('markets')?.scrollIntoView({behavior:preferredScroll()})}}><FileText size={15}/> My Deals</button>
-   <a className="side-link" href={archive ? "/marketplace" : "/marketplace?network=zcash"}><Radio size={15}/> {archive ? "Active HYPE market" : "TAZ archive"}</a>
    <div className="side-divider"/>
    <a className="side-link" href="/how-it-works" onClick={()=>setMenuOpen(false)}><FileText size={15}/> How it works</a>
    <a className="side-link" href="/about" onClick={()=>setMenuOpen(false)}><Activity size={15}/> About Veylora</a>
@@ -253,12 +263,11 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
   </div>
   <div className="market-dashboard">
    <div className="market-workspace-intro">
-    <span className="eyebrow">{archive ? 'LEGACY / ZCASH TESTNET' : 'ELYSIUM TESTNET / HYPE'}</span>
-    <h1>{archive ? 'TAZ archive' : 'Marketplace'}</h1>
-    <p>{archive ? 'Historical Zcash testnet requests are read-only and retain their original TAZ denomination.' : 'Publish and browse testnet HYPE requests across OTC, DAO procurement, and Web3 services.'}</p>
-    <p><a className="text-btn" href={archive ? '/marketplace' : '/marketplace?network=zcash'}>{archive ? '← Return to active HYPE requests' : 'View historical TAZ records →'}</a></p>
+    <span className="eyebrow">ELYSIUM TESTNET / HYPE</span>
+    <h1>Marketplace</h1>
+    <p>Publish and browse testnet HYPE requests across OTC, DAO procurement, and Web3 services.</p>
    </div>
-   {!archive && <><div className="dashboard-overview" data-scroll-reveal="0">
+   <div className="dashboard-overview" data-scroll-reveal="0">
     <div className="overview-cell"><span>DATABASE REQUESTS</span><b>{active.length}</b><small>Saved marketplace records</small></div>
     <div className="overview-cell"><span>OPEN REQUESTS</span><b>{active.filter(m=>m.status==='open' && Date.parse(m.closesAt)>Date.now()).length}</b><small>Open in the database</small></div>
     <div className="overview-cell"><span>HYPE OFFERS</span><b>Paused</b><small>Until the private settlement workflow is ready</small></div>
@@ -283,30 +292,30 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
     <button onClick={()=>{setCategoryFilter('otc');document.getElementById('markets')?.scrollIntoView({behavior:preferredScroll()})}}><span className="category-symbol"><ArrowLeftRight size={20}/></span><b>OTC &amp; Token Deals</b><small>Compare token requests and offers.</small><span>Explore <ArrowUpRight size={13}/></span></button>
     <button onClick={()=>{setCategoryFilter('dao-procurement');document.getElementById('markets')?.scrollIntoView({behavior:preferredScroll()})}}><span className="category-symbol"><ShieldCheck size={20}/></span><b>DAO Procurement</b><small>Source services and infrastructure.</small><span>Explore <ArrowUpRight size={13}/></span></button>
     <button onClick={()=>{setCategoryFilter('web3-services');document.getElementById('markets')?.scrollIntoView({behavior:preferredScroll()})}}><span className="category-symbol"><FileText size={20}/></span><b>Web3 Services</b><small>Find builders, auditors and providers.</small><span>Explore <ArrowUpRight size={13}/></span></button>
-   </div></section></>}
+   </div></section>
   </div>
  </section>
  <section id="markets" className="markets" data-scroll-reveal="0">
-  <div className="section-head"><div><div className="eyebrow muted">{archive ? 'READ-ONLY RECORDS' : 'ELYSIUM TESTNET'}</div>
-    <h2>{archive ? 'Historical TAZ requests' : tab === 'Discover' ? 'HYPE requests' : 'Your HYPE requests'} <sup>{String(filtered.length).padStart(2,'0')}</sup></h2>
-    <p>{archive ? 'Original Zcash testnet requests, never converted to HYPE.' : 'Saved requests and clearly labelled samples. Publishing a request does not send funds.'}</p></div>
+  <div className="section-head"><div><div className="eyebrow muted">ELYSIUM TESTNET</div>
+    <h2>{tab === 'Discover' ? 'HYPE requests' : 'Your HYPE requests'} <sup>{String(filtered.length).padStart(2,'0')}</sup></h2>
+    <p>Saved requests and clearly labelled samples. Publishing a request does not send funds.</p></div>
     <div className="market-tools"><input className="search" aria-label="Search requests" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search requests"/><button className="quiet refresh-markets" onClick={()=>void refreshMarkets()} disabled={refreshing}>{refreshing?'Refreshing…':'Refresh markets'}</button></div>
   </div>
   <div className="category-filters" aria-label="Filter requests by category">{(['all', 'otc', 'dao-procurement', 'web3-services'] as const).map(kind =>
     <button key={kind} className={categoryFilter===kind?'selected':''} aria-pressed={categoryFilter===kind} onClick={()=>setCategoryFilter(kind)}>{kind==='all'?'All deals':categoryLabel(kind)}</button>)}</div>
-  <div className="notice"><Radio size={18}/><div><b>{archive ? 'Historical record' : 'Testnet only'}</b><p>{archive ? 'No new requests, offers or payments are accepted in the archive.' : 'HYPE requests can be published by a verified Elysium wallet. Live offers and private settlement are not enabled in this release. Do not send mainnet funds.'}</p></div><span>{archive ? 'TAZ / ARCHIVE' : 'HYPE / BETA'}</span></div>
+  <div className="notice"><Radio size={18}/><div><b>Testnet only</b><p>HYPE requests can be published by a verified Elysium wallet. Live offers and private settlement are not enabled in this release. Do not send mainnet funds.</p></div><span>HYPE / BETA</span></div>
   <div className="grid">{filtered.map(m=><article className="market" id={'request-'+m.id} key={m.id}>
-    <div className="market-top"><span className="tag">{m.demo?'HYPE SAMPLE':archive?'TAZ ARCHIVE':'HYPE RFQ'}</span><span className="category-tag">{categoryLabel(m.category)}</span><span className="status">{(m.status==='open'||m.status==='Open') ? Date.parse(m.closesAt)<=Date.now()?'Deadline passed':'Open' : m.status.replace(/_/g,' ')}</span></div>
+    <div className="market-top"><span className="tag">{m.demo?'HYPE SAMPLE':'HYPE RFQ'}</span><span className="category-tag">{categoryLabel(m.category)}</span><span className="status">{(m.status==='open'||m.status==='Open') ? Date.parse(m.closesAt)<=Date.now()?'Deadline passed':'Open' : m.status.replace(/_/g,' ')}</span></div>
     <div className="owner"><span className="avatar">{initials(m.owner)}</span><div><b>{m.owner}</b><small>Request owner</small></div></div>
     <h3>{m.title}</h3><p className="desc">{m.description}</p>
-    <div className="facts"><div><small>ORIGINAL SCOPE / SIZE</small><b>{m.quantity}</b></div><div><small>{archive?'CLOSED / SCHEDULED':'REQUEST CLOSE'}</small><b><Clock3 size={13}/> {archive ? new Date(m.closesAt).toLocaleDateString() : left(m.closesAt)}</b></div></div>
+    <div className="facts"><div><small>ORIGINAL SCOPE / SIZE</small><b>{m.quantity}</b></div><div><small>REQUEST CLOSE</small><b><Clock3 size={13}/> {left(m.closesAt)}</b></div></div>
     <div className="card-foot">
-      <span><LockKeyhole size={13}/> {m.demo ? m.bids+' browser-only offers' : archive ? 'Read-only · TAZ' : 'HYPE · Elysium Testnet'}</span>
+      <span><LockKeyhole size={13}/> {m.demo ? m.bids+' browser-only offers' : 'HYPE · Elysium Testnet'}</span>
       {m.demo && (bids.some(b=>b.marketId===m.id) ? <span><Check size={14}/> Sample offer saved</span> : <button className="primary" disabled={Date.parse(m.closesAt)<=Date.now()} onClick={()=>{setSelected(m);setModal('bid')}}>Try offer preview <ArrowUpRight size={14}/></button>)}
     </div>
   </article>)}</div>
-  {!filtered.length&&<div className="empty"><h3>{archive?'No matching historical requests':'No matching HYPE requests'}</h3><button className="quiet" onClick={()=>{setSearch('');setCategoryFilter('all');setTab('Discover')}}>Reset filters</button></div>}
-  <div className="list-foot">{archive ? 'LEGACY ZCASH TESTNET' : 'LABELLED SAMPLES ARE NOT LIVE OFFERS'} <span>{filtered.length} REQUESTS</span></div>
+  {!filtered.length&&<div className="empty"><h3>No matching HYPE requests</h3><button className="quiet" onClick={()=>{setSearch('');setCategoryFilter('all');setTab('Discover')}}>Reset filters</button></div>}
+  <div className="list-foot">LABELLED SAMPLES ARE NOT LIVE OFFERS <span>{filtered.length} REQUESTS</span></div>
  </section></>}
 </main>
 <SiteFooter featured={!isMarketplacePage} onFeedback={()=>setModal('feedback')} />

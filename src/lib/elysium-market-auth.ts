@@ -8,7 +8,7 @@ const chain = {
   nativeCurrency: { name: 'HYPE', symbol: 'HYPE', decimals: 18 },
   rpcUrls: ['https://testnet-rpc.elysium.kinetiq.xyz'],
 }
-type Provider = {
+export type Provider = {
   request(args: { method: string; params?: unknown[] }): Promise<unknown>
   on?(name: string, listener: () => void): void
   removeListener?(name: string, listener: () => void): void
@@ -19,8 +19,68 @@ type WalletResponse = {
   identity?: { identity_address: string; network: string } | null;
 }
 
+type InjectedProvider = Provider & { providers?: unknown[]; isRabby?: boolean; isMetaMask?: boolean; isOkxWallet?: boolean; isCoinbaseWallet?: boolean }
+export type MarketWallet = { id: string; name: string; provider: Provider }
+const preferenceKey = 'veylora:evm-wallet'
+const isProvider = (value: unknown): value is InjectedProvider =>
+  typeof value === 'object' && value !== null && typeof (value as Provider).request === 'function'
+
+function legacyWallets(): MarketWallet[] {
+  const host = window as Window & { ethereum?: InjectedProvider; okxwallet?: unknown }
+  const okx = host.okxwallet && (host.okxwallet as { ethereum?: unknown }).ethereum || host.okxwallet
+  const items = [...(Array.isArray(host.ethereum?.providers) ? host.ethereum.providers : []), host.ethereum].filter(p => p !== okx)
+  return [okx, ...items].filter(isProvider).map((provider, i) => {
+    const label = provider === okx || provider.isOkxWallet ? ['com.okex.wallet', 'OKX Wallet']
+      : provider.isRabby ? ['io.rabby', 'Rabby'] : provider.isCoinbaseWallet ? ['com.coinbase.wallet', 'Coinbase Wallet']
+      : provider.isMetaMask ? ['io.metamask', 'MetaMask'] : ['browser-' + i, 'Browser wallet' + (i > 0 ? ' ' + (i + 1) : '')]
+    return { id: 'legacy:' + label[0] + ':' + i, name: label[1], provider }
+  })
+}
+
+export function preferredMarketWallet(wallets: MarketWallet[]) {
+  let saved: string | null = null
+  try { saved = window.localStorage.getItem(preferenceKey) } catch {}
+  return wallets.find(wallet => wallet.id === saved) ?? wallets.find(wallet => saved?.startsWith('eip6963:') && wallet.id.slice(0, wallet.id.lastIndexOf(':')) === saved.slice(0, saved.lastIndexOf(':'))) ?? wallets.find(wallet => wallet.provider === marketWalletProvider()) ?? wallets[0]
+}
+
+export function rememberMarketWallet(wallet: MarketWallet) {
+  try { window.localStorage.setItem(preferenceKey, wallet.id) } catch {}
+}
+
 export function marketWalletProvider() {
-  return (window as Window & { ethereum?: Provider }).ethereum
+  const provider = (window as Window & { ethereum?: Provider }).ethereum
+  return isProvider(provider) ? provider : legacyWallets()[0]?.provider
+}
+
+export function watchMarketWallets(onChange: (wallets: MarketWallet[]) => void) {
+  const announced = new Map<string, MarketWallet>()
+  const update = () => {
+    const seen = new Set<Provider>()
+    onChange([...announced.values(), ...legacyWallets()].filter(({ provider }) => {
+      if (seen.has(provider)) return false
+      seen.add(provider)
+      return true
+    }))
+  }
+  const accept = (event: Event) => {
+    const detail = (event as CustomEvent<{ info?: { uuid?: string; rdns?: string; name?: string }; provider?: unknown }>).detail
+    if (!isProvider(detail?.provider) || typeof detail.info?.uuid !== 'string' ||
+      typeof detail.info.name !== 'string' || !detail.info.name.trim() || announced.has(detail.info.uuid)) return
+    const id = typeof detail.info.rdns === 'string' ? detail.info.rdns.slice(0, 100) : ''
+    // Treat provider metadata as display text only. Do not render wallet-supplied icon URLs.
+    announced.set(detail.info.uuid, { id: 'eip6963:' + id + ':' + detail.info.uuid, name: detail.info.name.trim().slice(0, 60), provider: detail.provider })
+    update()
+  }
+  window.addEventListener('eip6963:announceProvider', accept)
+  window.addEventListener('ethereum#initialized', update)
+  window.dispatchEvent(new Event('eip6963:requestProvider'))
+  update()
+  const timer = window.setTimeout(update, 800)
+  return () => {
+    window.clearTimeout(timer)
+    window.removeEventListener('eip6963:announceProvider', accept)
+    window.removeEventListener('ethereum#initialized', update)
+  }
 }
 
 export async function readMarketWallet(provider: Provider): Promise<string | null> {
@@ -47,17 +107,20 @@ export async function linkedElysiumWallet(token: string) {
     ? result.identity.identity_address.toLowerCase() : null
 }
 
-export async function connectElysiumMarket(client: SupabaseClient) {
-  const provider = marketWalletProvider()
+export async function connectElysiumMarket(client: SupabaseClient, provider = marketWalletProvider()) {
   if (!provider) throw new Error('Open Veylora in an Ethereum-compatible wallet browser or enable a browser wallet.')
   await provider.request({ method: 'eth_requestAccounts' })
   const selected = await provider.request({ method: 'eth_chainId' })
   if (typeof selected !== 'string' || selected.toLowerCase() !== ELYSIUM_CHAIN_ID) {
     try { await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: ELYSIUM_CHAIN_ID }] }) }
     catch (error) {
-      if ((error as { code?: number })?.code !== 4902) throw error
+      const failure = error as { code?: number; data?: { originalError?: { code?: number } } }
+      if (failure?.code !== 4902 && failure?.data?.originalError?.code !== 4902) throw error
       await provider.request({ method: 'wallet_addEthereumChain', params: [chain] })
-      await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: ELYSIUM_CHAIN_ID }] })
+      const afterAdd = await provider.request({ method: 'eth_chainId' })
+      if (typeof afterAdd !== 'string' || afterAdd.toLowerCase() !== ELYSIUM_CHAIN_ID) {
+        await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: ELYSIUM_CHAIN_ID }] })
+      }
     }
   }
   const address = await readMarketWallet(provider)

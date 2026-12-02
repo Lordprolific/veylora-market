@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { recoverMessageAddress, type Hex } from 'viem'
-import { allowRequest, clientKey } from '../../server/zcash-rpc.js'
+import { allowRequest, clientKey } from '../../server/rate-limit.js'
 import { authenticatedUser, bearerToken, sendJson, serviceClient, SupabaseConfigurationError, SupabaseRequestError } from '../../server/supabase.js'
 
 type Request = { method?: string; body?: unknown; headers?: Record<string, string | string[] | undefined> }
