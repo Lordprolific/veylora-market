@@ -32,7 +32,8 @@ export default async function handler(req: Request, res: Response) {
       .maybeSingle()
     if (challengeResult.error) throw new Error('Could not load the wallet sign-in challenge.')
     const challenge = challengeResult.data
-    if (!challenge || new Date(challenge.expires_at).getTime() <= Date.now()) {
+    if (!challenge || new Date(challenge.expires_at).getTime() <= Date.now() ||
+      challenge.message.split('\n')[1] !== 'This signature proves control of a Noir Wallet identity. It does not authorize a payment.') {
       return sendJson(res, 401, { ok: false, error: 'Wallet sign-in challenge expired or was already used. Try connecting again.' })
     }
     const verified = verifyMessageSignature({

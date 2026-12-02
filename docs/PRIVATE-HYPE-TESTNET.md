@@ -9,6 +9,14 @@ The dashboard Vault is independent of marketplace wallet sign-in and RFQ settlem
 - Operate a dedicated, funded testnet relay with restricted send permissions. The Gloam-format relay must report health with GET and accept only the exact pool's transfer/unshield calls for chain 99801. Reject unknown calls, impose request and gas caps, simulate writes, and serialize nonce use. Keep its signer in a server-side secret store. Never fall back to the sender's wallet for a private send. A separate withdrawal recovery path is required before accepting real funds.
 - Set the VITE_HYPE_* fields in an isolated preview. They contain no private keys. Set the vault runtime code hash to Keccak-256 of verified bytecode. Keep the public build disabled until the following evidence exists.
 
+## Rehearse or deploy the guarded vault
+
+Use the Gloam source checkout pinned by `scripts/deploy-hype-test-vault.mjs`. The script compiles upstream contracts with pinned Solidity, verifies the three final circuit artifact hashes, and configures only native test HYPE. It uses a 0.1 HYPE maximum per deposit and a 10 HYPE vault cap; it does not set a withdrawal fee. It waits for receipts and verifies the guard, ownership, verifier addresses, caps and pool code before printing a public manifest.
+
+- Local rehearsal: start Anvil on loopback port 4778 with chain ID 99801. Run `GLOAM_SOURCE_DIR=/path/to/gloam node scripts/deploy-hype-test-vault.mjs --local`. This uses the first local unlocked account, not a real key.
+- Public testnet: supply a funded, test-only `HYPE_TESTNET_DEPLOYER_KEY` securely in the process environment, and use `--broadcast-testnet` instead of `--local`. It only targets the hardcoded Kinetiq testnet RPC and refuses any other chain. Never commit, paste into chat, or include a signer in the manifest. An optional `HYPE_GUARD_CONTROLLER` is offered control; the target must accept it before treating the handoff as complete.
+- Relay: run one instance of `node scripts/hype-testnet-relay.mjs` behind HTTPS with `HYPE_VAULT_ADDRESS`, `HYPE_VAULT_CODE_HASH`, exact site/preview origins in `HYPE_RELAY_ORIGINS`, and a separately funded test-only `HYPE_RELAY_KEY`. Its endpoint path is `/rpc`. `--local` instead uses a separate unlocked account on local Anvil. Never scale this single-process relay across replicas: nonce serialization, short rate windows, and the submission cache are in memory. Review ambiguous broadcasts before restarting. An origin check is not client authentication; use network-level usage controls for a public testnet relay.
+
 ## Walkthrough
 
 1. With two wallets in separate browser profiles, connect explicitly on Elysium testnet. On another network, the app must refuse to send.

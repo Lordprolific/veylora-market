@@ -228,3 +228,44 @@
   .vey-footer-tagline::after { display: none; }
   .vey-footer-meta .theme-control { margin-inline-start: 0; }
 }
+
+/* Product and secondary routes end with utility links, not the homepage mural. */
+.vey-footer.vey-footer-compact {
+  border-top: 1px solid var(--footer-rule);
+  padding: 16px clamp(16px, 5vw, 66px);
+}
+.vey-footer-compact .vey-footer-compact-inner {
+  width: min(100%, 1480px);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 20px;
+  row-gap: 10px;
+  color: var(--footer-muted);
+  font-size: 12px;
+}
+.vey-footer-compact .vey-footer-compact-inner nav {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 4px 15px;
+  margin: 0;
+}
+.vey-footer-compact nav a,.vey-footer-compact nav button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  color: var(--footer-ink);
+  background: none;
+}
+.vey-footer-compact nav a:hover,.vey-footer-compact nav button:hover { text-decoration: underline; }
+@media (max-width: 560px) {
+  .vey-footer-compact .vey-footer-compact-inner { justify-content: flex-start; }
+  .vey-footer-compact .vey-footer-compact-inner nav { flex-basis: 100%; }
+}
