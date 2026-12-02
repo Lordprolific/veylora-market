@@ -32,7 +32,7 @@ export default async function handler(req: Request, res: Response) {
     const id = randomBytes(16).toString('hex')
     const message = [
       'Veylora Market wallet sign-in',
-      'This signature proves control of a Noir Wallet identity. It does not authorize a payment.',
+      'Elysium Testnet (99801) wallet authentication only.',
       'Origin: ' + parsedOrigin.origin,
       'Account: ' + user.id,
       'Challenge: ' + id,

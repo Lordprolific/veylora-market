@@ -17,7 +17,7 @@ const stages = [
 const questions = [
   ['Who can read my offer?', 'Competing suppliers cannot see your quote through the marketplace. The platform operator can access stored offer data.'],
   ['Can I change an offer?', 'Review the amount and recipient before submitting. The current marketplace has no edit control for a committed offer.'],
-  ['What wallet do I need?', 'You can explore the sample without a wallet. For live requests, the current beta uses Veylora Wallet on Zcash testnet.'],
+  ['What wallet do I need?', 'You can explore the sample without a wallet. For live requests, connect an EVM wallet on Elysium Testnet.'],
 ]
 type Listing = { id: string; title: string; closesAt: string; status: string; demo: boolean; category: string }
 

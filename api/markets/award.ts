@@ -1,5 +1,6 @@
-import { allowRequest, clientKey } from '../../server/zcash-rpc'
-import { authenticatedUser, bearerToken, hasVerifiedTestnetWallet, sendJson, serviceClient, SupabaseConfigurationError, SupabaseRequestError } from '../../server/supabase'
+import { readCloakAddress } from '../../src/lib/private-hype.js'
+import { allowRequest, clientKey } from '../../server/zcash-rpc.js'
+import { authenticatedUser, bearerToken, hasVerifiedElysiumWallet, sendJson, serviceClient, SupabaseConfigurationError, SupabaseRequestError } from '../../server/supabase.js'
 
 type Request = { method?: string; body?: unknown; headers?: Record<string, string | string[] | undefined> }
 type Response = { status: (code: number) => { json: (body: unknown) => unknown } }
@@ -17,8 +18,8 @@ export default async function handler(req: Request, res: Response) {
   try {
     const db = serviceClient()
     const user = await authenticatedUser(db, token)
-    if (!(await hasVerifiedTestnetWallet(db, user.id))) return sendJson(res, 403, { ok: false, error: 'A verified Zcash testnet wallet is required for market operations.' })
-    const marketResult = await db.from('markets').select('id,owner_id,closes_at,status,winner_bid_id').eq('id', marketId).maybeSingle()
+    if (!(await hasVerifiedElysiumWallet(db, user.id))) return sendJson(res, 403, { ok: false, error: 'A verified Elysium testnet wallet is required for market operations.' })
+    const marketResult = await db.from('markets').select('id,owner_id,closes_at,status,winner_bid_id').eq('id', marketId).eq('currency','HYPE').maybeSingle()
     if (marketResult.error) throw new Error('Could not load the market record.')
     const market = marketResult.data
     if (!market) return sendJson(res, 404, { ok: false, error: 'Market not found.' })
@@ -26,9 +27,22 @@ export default async function handler(req: Request, res: Response) {
     if (market.status !== 'open') return sendJson(res, 409, { ok: false, error: 'This market is no longer open.', status: market.status, winnerBidId: market.winner_bid_id })
     if (new Date(market.closes_at).getTime() > Date.now()) return sendJson(res, 409, { ok: false, error: 'The market deadline has not passed yet.' })
 
-    const bidsResult = await db.from('bids').select('id,amount,committed_at,settlement_address').eq('market_id', marketId).not('settlement_address', 'is', null).order('amount', { ascending: true }).order('committed_at', { ascending: true }).limit(1)
-    if (bidsResult.error) throw new Error('Could not evaluate eligible offers.')
-    const winner = bidsResult.data?.[0] ?? null
+    // Page through results because historical rows may use a different receiving protocol.
+    let winner: { id: string; amount: string } | null = null
+    const pageSize = 100
+    for (let offset = 0; !winner; offset += pageSize) {
+      const { data, error } = await db.from('bids').select('id,amount::text,private_recipient')
+        .eq('market_id', marketId).lt('committed_at', market.closes_at).not('private_recipient', 'is', null)
+        .order('amount', { ascending: true }).order('committed_at', { ascending: true })
+        .order('id', { ascending: true }).range(offset, offset + pageSize - 1)
+      if (error) throw new Error('Could not evaluate eligible offers.')
+      for (const bid of data) {
+        try { readCloakAddress(bid.private_recipient) } catch { continue }
+        winner = bid
+        break
+      }
+      if (data.length < pageSize) break
+    }
     const nextStatus = winner ? 'awarded' : 'closed'
     const update = await db.from('markets').update({ status: nextStatus, winner_bid_id: winner?.id ?? null }).eq('id', marketId).eq('status', 'open').select('id,status,winner_bid_id').maybeSingle()
     if (update.error) throw new Error('Market state could not be committed.')
