@@ -21,6 +21,7 @@
 }
 
 .vey-footer-art {
+  display: block;
   overflow: hidden;
   aspect-ratio: 1106 / 650;
 }
@@ -39,6 +40,7 @@
 }
 
 .vey-footer-content {
+  display: block;
   width: min(100%, 1512px);
   margin-inline: auto;
   padding-inline: clamp(18px, 6vw, 96px);
