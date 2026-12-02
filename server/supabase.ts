@@ -32,6 +32,15 @@ export async function hasVerifiedTestnetWallet(client: SupabaseClient, userId: s
   return result.data?.network === 'testnet'
 }
 
+export async function hasVerifiedElysiumWallet(client: SupabaseClient, userId: string): Promise<boolean> {
+  const result = await client.from('elysium_identities')
+    .select('user_id')
+    .eq('user_id', userId)
+    .maybeSingle()
+  if (result.error) throw new Error('Could not verify the linked Elysium testnet wallet.')
+  return Boolean(result.data)
+}
+
 export function sendJson(res: { status: (code: number) => { json: (body: unknown) => unknown } }, code: number, body: unknown) {
   return res.status(code).json(body)
 }

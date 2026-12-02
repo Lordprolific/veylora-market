@@ -16,7 +16,7 @@ export default async function handler(req: Request, res: Response) {
     const db = serviceClient()
     const user = await authenticatedUser(db, token)
     if (!(await hasVerifiedTestnetWallet(db, user.id))) return sendJson(res, 403, { ok: false, error: 'A verified Zcash testnet wallet is required to confirm completion.' })
-    const marketResult = await db.from('markets').select('id,owner_id,status').eq('id', marketId).maybeSingle()
+    const marketResult = await db.from('markets').select('id,owner_id,status').eq('currency', 'TAZ').eq('id', marketId).maybeSingle()
     if (marketResult.error) throw new Error('Could not load the market.')
     const market = marketResult.data
     if (!market) return sendJson(res, 404, { ok: false, error: 'Market not found.' })

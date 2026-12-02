@@ -1,5 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "redirects": [
+    { "source": "/wallet-download.html", "destination": "/testnet.html", "permanent": false }
+  ],
   "rewrites": [
     { "source": "/marketplace", "destination": "/index.html" },
     { "source": "/marketplace/", "destination": "/index.html" },
