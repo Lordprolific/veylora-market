@@ -18,8 +18,6 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(process.cwd(), 'index.html'),
-        testnet: resolve(process.cwd(), 'testnet.html'),
-        walletDownload: resolve(process.cwd(), 'wallet-download.html'),
         howItWorks: resolve(process.cwd(), 'how-it-works/index.html'),
         about: resolve(process.cwd(), 'about/index.html'),
         privacy: resolve(process.cwd(), 'privacy/index.html'),
