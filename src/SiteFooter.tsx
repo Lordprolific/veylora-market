@@ -34,7 +34,7 @@ const linkGroups = [
 ]
 
 export default function SiteFooter({ onFeedback }: { onFeedback?: () => void }) {
-  return <footer className="vey-footer">
+  return <footer className="vey-footer" id="site-footer">
     <div className="vey-footer-art">
       <img src="/colosseum-footer.jpeg" alt="A gladiator stands at the center of the Colosseum" width={1106} height={808} loading="lazy" decoding="async" />
     </div>
@@ -46,18 +46,24 @@ export default function SiteFooter({ onFeedback }: { onFeedback?: () => void }) 
             <img src="/veylora-mark.svg" alt="" width={28} height={28} />
             Veylora Market
           </a>
-          <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })}>
+          <button type="button" className="vey-footer-pill" onClick={() => window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })}>
             Back to top <ArrowUp size={14} aria-hidden="true" />
           </button>
         </div>
         <nav aria-label="Footer navigation">
           {linkGroups.map(group => <div className="vey-footer-group" key={group.title}>
             <h2>{group.title}</h2>
-            {group.links.map(({ label, href }) => <a key={href} href={href}>
-              {label} {href.startsWith('https://') && <ArrowUpRight size={12} aria-hidden="true" />}
-            </a>)}
-            {group.title === 'Connect' && onFeedback &&
-              <button type="button" onClick={onFeedback}>Send feedback</button>}
+            <div className="vey-footer-pills">
+              {group.links.map(({ label, href }) => <a
+                key={href}
+                href={href}
+                className={href === '/marketplace' ? 'vey-footer-pill vey-footer-pill-primary' : 'vey-footer-pill'}
+              >
+                {label} {href.startsWith('https://') && <ArrowUpRight size={12} aria-hidden="true" />}
+              </a>)}
+              {group.title === 'Connect' && onFeedback &&
+                <button type="button" className="vey-footer-pill" onClick={onFeedback}>Send feedback</button>}
+            </div>
           </div>)}
         </nav>
       </div>
