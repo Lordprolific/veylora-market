@@ -123,7 +123,7 @@ export default function SitePage() {
           <div className="info-endnote"><LockKeyhole size={17}/><p>Veylora aims to make the status of a transaction clear without overstating what has been verified. This beta is not for valuable trades.</p></div>
         </div>
       </div>
-      <section className="info-cta" data-scroll-reveal="0"><div><span className="eyebrow muted"><Sparkles size={12}/> CONTINUE EXPLORING</span><h2>Know what the system<br/>can actually prove.</h2><p>Review the settlement model or return to the market.</p></div><div className="info-cta-actions"><a className="primary" href="/testnet.html">Open Network Lab <ArrowUpRight size={14}/></a><a className="quiet" href="/">Return to market</a></div></section>
+      <section className="info-cta" data-scroll-reveal="0"><div><span className="eyebrow muted"><Sparkles size={12}/> CONTINUE EXPLORING</span><h2>Know what the system<br/>can actually prove.</h2><p>Review the settlement model or return to the market.</p></div><div className="info-cta-actions"><a className="primary" href="/dashboard">Open Elysium dashboard <ArrowUpRight size={14}/></a><a className="quiet" href="/">Return to market</a></div></section>
     </main>
     <SiteFooter />
   </div>
