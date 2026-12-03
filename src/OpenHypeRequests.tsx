@@ -24,7 +24,12 @@ export default function OpenHypeRequests({ listings, categoryLabel }: {
 
   useEffect(() => {
     const section = sectionRef.current
-    if (!section || !('IntersectionObserver' in window)) return
+    if (!section) return
+    // The hash may be parsed before the client-rendered section exists.
+    if (window.location.hash === '#requests' && section.getBoundingClientRect().top >= window.innerHeight) {
+      section.scrollIntoView({ block: 'start', behavior: 'instant' })
+    }
+    if (!('IntersectionObserver' in window)) return
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return
       setEntered(true)
