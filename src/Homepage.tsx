@@ -2,6 +2,7 @@ import { useState } from 'react'
 import '@fontsource-variable/inter-tight/wght.css'
 import './homepage.css'
 import HypeReveal from './HypeReveal'
+import OpenHypeRequests, { type Listing } from './OpenHypeRequests'
 
 const briefs = [
   { name: 'DAO procurement', title: 'Commission a treasury audit', scope: 'Review two treasury contracts and deliver a written risk assessment before the next governance vote.', deadline: 'Five days to quote' },
@@ -19,7 +20,6 @@ const questions = [
   ['Can I change an offer?', 'Review the amount and recipient before submitting. The current marketplace has no edit control for a committed offer.'],
   ['What wallet do I need?', 'You can explore the sample without a wallet. To publish a testnet HYPE request, verify an Ethereum-compatible wallet on Elysium Testnet (99801).'],
 ]
-type Listing = { id: string; title: string; closesAt: string; status: string; demo: boolean; category: string; currency: string }
 
 function SampleRequest({ index }: { index: number }) {
   const [supplier, setSupplier] = useState(true)
@@ -45,7 +45,7 @@ export default function Homepage({markets, categoryLabel}: {markets: Listing[]; 
     <section className="vey-intro"><div><h1>Bid privately,<br/>trade globally</h1><p>Publish testnet HYPE requests and explore the planned private deal workflow.</p><div className="vey-actions"><a className="vey-solid" href="/marketplace">Enter marketplace</a><a href="#sample">Try a sample request</a></div></div><div className="vey-monogram" aria-hidden="true"><img src="/veylora-mark.svg" alt=""/></div><HypeReveal/></section>
     <section id="sample" className="vey-sample"><div data-scroll-reveal="0"><h2>Inside a<br/>sealed request</h2><p>Choose a brief. Make a sample offer as a supplier, then switch to the buyer’s view to follow the same request.</p><div className="brief-types">{briefs.map((b,i)=><button key={b.name} aria-pressed={index===i} onClick={()=>setIndex(i)}>{b.name}</button>)}</div><p className="privacy-note">Competing suppliers cannot read your offer. Platform operators can access stored bids.</p></div><SampleRequest key={index} index={index}/></section>
     <section className="vey-split"><div data-scroll-reveal="0"><h2>From award<br/>to payment</h2><p>A preview of the four planned steps. Live HYPE offers and RFQ settlement are not enabled.</p><a href="/how-it-works">Read how HYPE requests work</a></div><ol className="vey-stages">{stages.map(([title,body], position)=><li key={title} data-scroll-reveal={position}><h3>{title}</h3><p>{body}</p></li>)}</ol></section>
-    <section id="requests" className="vey-split"><div data-scroll-reveal="0"><h2>Open HYPE requests</h2><p>Browse testnet briefs from the Elysium marketplace.</p></div><div className="vey-listings" data-scroll-reveal="1">{open.length ? open.map(m=><a key={m.id} href={'/marketplace#request-'+encodeURIComponent(m.id)}><small>{categoryLabel(m.category)}</small><h3>{m.title}</h3><span>Closes {new Date(m.closesAt).toLocaleString()}</span></a>) : <div><h3>No live requests to display</h3><p>Explore a sample brief or publish the first request for your team.</p><a href="#sample">Explore a sample brief</a></div>}</div></section>
+    <OpenHypeRequests listings={open} categoryLabel={categoryLabel} />
     <section className="vey-split"><h2 data-scroll-reveal="0">Before your<br/>first bid</h2><div className="vey-questions" data-scroll-reveal="1">{questions.map(([q,a])=><details key={q}><summary>{q}</summary><p>{a}</p></details>)}<div className="vey-actions"><a className="vey-solid" href="/marketplace?action=create">Create a request</a><a href="/marketplace#markets">Browse requests</a></div></div></section>
   </div>
 }
