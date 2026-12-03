@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import '@fontsource-variable/inter-tight/wght.css'
 import './homepage.css'
+import PrivatePaymentIllustration from './PrivatePaymentIllustration'
 import HypeReveal from './HypeReveal'
 import OpenHypeRequests, { type Listing } from './OpenHypeRequests'
 
@@ -44,7 +45,7 @@ export default function Homepage({markets, categoryLabel}: {markets: Listing[]; 
   return <div className="vey-home">
     <section className="vey-intro"><div><h1>Bid privately,<br/>trade globally</h1><p>Publish testnet HYPE requests and explore the planned private deal workflow.</p><div className="vey-actions"><a className="vey-solid" href="/marketplace">Enter marketplace</a><a href="#sample">Try a sample request</a></div></div><div className="vey-monogram" aria-hidden="true"><img src="/veylora-mark.svg" alt=""/></div><HypeReveal/></section>
     <section id="sample" className="vey-sample"><div data-scroll-reveal="0"><h2>Inside a<br/>sealed request</h2><p>Choose a brief. Make a sample offer as a supplier, then switch to the buyer’s view to follow the same request.</p><div className="brief-types">{briefs.map((b,i)=><button key={b.name} aria-pressed={index===i} onClick={()=>setIndex(i)}>{b.name}</button>)}</div><p className="privacy-note">Competing suppliers cannot read your offer. Platform operators can access stored bids.</p></div><SampleRequest key={index} index={index}/></section>
-    <section className="vey-split"><div data-scroll-reveal="0"><h2>From award<br/>to payment</h2><p>A preview of the four planned steps. Live HYPE offers and RFQ settlement are not enabled.</p><a href="/how-it-works">Read how HYPE requests work</a></div><ol className="vey-stages">{stages.map(([title,body], position)=><li key={title} data-scroll-reveal={position}><h3>{title}</h3><p>{body}</p></li>)}</ol></section>
+    <section className="vey-split vey-award"><div data-scroll-reveal="0"><h2>From award<br/>to payment</h2><p>A preview of the four planned steps. Live HYPE offers and RFQ settlement are not enabled.</p><a href="/how-it-works">Read how HYPE requests work</a></div><ol className="vey-stages">{stages.map(([title,body], position)=><li key={title} data-scroll-reveal={position}><h3>{title}</h3><p>{body}</p></li>)}</ol><PrivatePaymentIllustration/></section>
     <OpenHypeRequests listings={open} categoryLabel={categoryLabel} />
     <section className="vey-split"><h2 data-scroll-reveal="0">Before your<br/>first bid</h2><div className="vey-questions" data-scroll-reveal="1">{questions.map(([q,a])=><details key={q}><summary>{q}</summary><p>{a}</p></details>)}<div className="vey-actions"><a className="vey-solid" href="/marketplace?action=create">Create a request</a><a href="/marketplace#markets">Browse requests</a></div></div></section>
   </div>
