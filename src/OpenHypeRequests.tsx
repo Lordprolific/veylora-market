@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { ArrowDownRight, ArrowLeft, ArrowRight, Radio } from 'lucide-react'
-import { preferredScroll } from './SiteMotion'
+import { useEffect, useRef, useState, type FocusEvent, type PointerEvent } from 'react'
+import { ArrowDownRight, ArrowRight, Pause, Play, Radio } from 'lucide-react'
 import './open-hype-requests.css'
 
 export type Listing = {
@@ -18,73 +17,103 @@ export default function OpenHypeRequests({ listings, categoryLabel }: {
   categoryLabel: (category: string) => string
 }) {
   const sectionRef = useRef<HTMLElement>(null)
+  const windowRef = useRef<HTMLDivElement>(null)
   const railRef = useRef<HTMLUListElement>(null)
-  const [entered, setEntered] = useState(false)
-  const [edges, setEdges] = useState({ start: true, end: true })
+  const [inView, setInView] = useState(false)
+  const [paused, setPaused] = useState(false)
+  const [holding, setHolding] = useState(false)
+  const [keyboard, setKeyboard] = useState(false)
 
   useEffect(() => {
     const section = sectionRef.current
     if (!section) return
-    // The hash may be parsed before the client-rendered section exists.
     if (window.location.hash === '#requests' && section.getBoundingClientRect().top >= window.innerHeight) {
       section.scrollIntoView({ block: 'start', behavior: 'instant' })
     }
-    if (!('IntersectionObserver' in window)) return
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return
-      setEntered(true)
-      observer.disconnect()
-    }, { threshold: 0.23 })
+    if (!('IntersectionObserver' in window)) {
+      setInView(true)
+      return
+    }
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting))
     observer.observe(section)
     return () => observer.disconnect()
   }, [])
 
   const count = listings.length
   useEffect(() => {
+    const viewport = windowRef.current
     const rail = railRef.current
-    if (!rail) return
-    const sync = () => {
-      const next = {
-        start: rail.scrollLeft <= 1,
-        end: rail.scrollLeft >= rail.scrollWidth - rail.clientWidth - 1,
-      }
-      setEdges(previous => previous.start === next.start && previous.end === next.end ? previous : next)
+    if (!viewport || !rail) return
+    const measure = () => {
+      const width = viewport.clientWidth
+      const first = rail.firstElementChild as HTMLElement | null
+      const last = rail.lastElementChild as HTMLElement | null
+      const span = first && last ? last.offsetLeft - first.offsetLeft + last.offsetWidth : 0
+      if (!width || !span) return
+      const speed = width < 640 ? 44 : 56
+      const initial = count === 1 ? (width - span) / 2 : width * 0.07
+      viewport.style.setProperty('--req-enter', width + 'px')
+      viewport.style.setProperty('--req-exit', -span + 'px')
+      viewport.style.setProperty('--req-duration', (width + span) / speed + 's')
+      viewport.style.setProperty('--req-delay', -(width - initial) / speed + 's')
+      viewport.dataset.ready = 'true'
     }
-    sync()
-    rail.addEventListener('scroll', sync, { passive: true })
-    const resize = new ResizeObserver(sync)
+    measure()
+    if (!('ResizeObserver' in window)) return
+    const resize = new ResizeObserver(measure)
+    resize.observe(viewport)
     resize.observe(rail)
-    return () => {
-      rail.removeEventListener('scroll', sync)
-      resize.disconnect()
-    }
+    return () => resize.disconnect()
   }, [count])
 
-  function step(direction: -1 | 1) {
-    const rail = railRef.current
-    if (!rail || (direction === -1 ? edges.start : edges.end)) return
-    const first = rail.children[0] as HTMLElement | undefined
-    const second = rail.children[1] as HTMLElement | undefined
-    if (first && second) rail.scrollBy({ left: direction * (second.offsetLeft - first.offsetLeft), behavior: preferredScroll() })
+  function focusCard(event: FocusEvent<HTMLDivElement>) {
+    const target = event.target
+    if (!target.matches(':focus-visible')) return
+    setKeyboard(true)
+    requestAnimationFrame(() => {
+      if (document.activeElement === target) target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+    })
+  }
+
+  function releaseFocus(event: FocusEvent<HTMLDivElement>) {
+    if (!event.currentTarget.contains(event.relatedTarget)) {
+      event.currentTarget.scrollLeft = 0
+      setKeyboard(false)
+    }
+  }
+
+  function holdOnTouch(event: PointerEvent<HTMLDivElement>) {
+    if (event.pointerType === 'touch') setHolding(true)
   }
 
   return (
-    <section id="requests" className="vey-requests" ref={sectionRef} aria-labelledby="vey-requests-title" data-entered={entered}>
+    <section id="requests" className="vey-requests" ref={sectionRef} aria-labelledby="vey-requests-title">
       <div className="vey-requests-head">
         <div>
           <h2 id="vey-requests-title">Open HYPE requests</h2>
           <p>Browse testnet briefs from the Elysium marketplace.</p>
         </div>
-        {(!edges.start || !edges.end) && (
-          <div className="vey-requests-controls" aria-label="Scroll requests" role="group">
-            <button type="button" aria-label="Previous requests" aria-controls="vey-requests-rail" aria-disabled={edges.start} onClick={() => step(-1)}><ArrowLeft size={19} aria-hidden="true" /></button>
-            <button type="button" aria-label="Next requests" aria-controls="vey-requests-rail" aria-disabled={edges.end} onClick={() => step(1)}><ArrowRight size={19} aria-hidden="true" /></button>
-          </div>
+        {count > 0 && (
+          <button className="vey-requests-toggle" type="button" aria-label={paused ? 'Play request motion' : 'Pause request motion'} onClick={() => setPaused(value => !value)}>
+            {paused ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
+            <span>{paused ? 'Play' : 'Pause'}</span>
+          </button>
         )}
       </div>
-      <div className="vey-requests-track">
-        {count ? (
-          <ul id="vey-requests-rail" className="vey-requests-rail" role="list" ref={railRef}>
+      {count ? (
+        <div
+          className="vey-requests-window"
+          ref={windowRef}
+          data-in-view={inView}
+          data-paused={paused || holding}
+          data-keyboard={keyboard}
+          onPointerDown={holdOnTouch}
+          onPointerUp={() => setHolding(false)}
+          onPointerCancel={() => setHolding(false)}
+          onFocusCapture={focusCard}
+          onBlurCapture={releaseFocus}
+        >
+          <ul className="vey-requests-rail" role="list" ref={railRef}>
             {listings.map(listing => (
               <li key={listing.id}>
                 <a className="vey-request-panel" href={'/marketplace#request-' + encodeURIComponent(listing.id)}>
@@ -95,7 +124,9 @@ export default function OpenHypeRequests({ listings, categoryLabel }: {
               </li>
             ))}
           </ul>
-        ) : (
+        </div>
+      ) : (
+        <div className="vey-requests-empty-track">
           <div className="vey-request-panel vey-request-empty">
             <div className="vey-request-orbit" aria-hidden="true"><Radio size={24} strokeWidth={1.5} /></div>
             <div>
@@ -104,8 +135,8 @@ export default function OpenHypeRequests({ listings, categoryLabel }: {
               <a href="#sample">Explore a sample brief <ArrowRight size={16} aria-hidden="true" /></a>
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </section>
   )
 }
