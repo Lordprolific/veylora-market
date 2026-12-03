@@ -31,7 +31,7 @@ function readSelectedId() {
 export default function App() {
  const route = window.location.pathname.replace(/\/$/, '') || '/'
  if (route === '/dashboard') return <><Dashboard /><SiteFooter /></>
- if (route !== '/' && route !== '/index.html' && route !== '/marketplace') return <div className="shell site-shell"><SitePage /></div>
+ if (route !== '/' && route !== '/index.html' && route !== '/explore' && route !== '/marketplace') return <div className="shell site-shell"><SitePage /></div>
  return <MarketApp isMarketplacePage={route === '/marketplace'} />
 }
 
