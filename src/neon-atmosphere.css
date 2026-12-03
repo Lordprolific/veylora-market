@@ -5,12 +5,12 @@
   --vey-neon-violet: 153 77 255;
 }
 
-:root[data-theme=dark] :is(.vey-intro,.otc-main,.vy-dashboard,.info-hero) {
+:root[data-theme=dark] :is(.otc-main,.vy-dashboard,.info-hero) {
   position:relative;
   isolation:isolate;
 }
 
-:root[data-theme=dark] :is(.vey-intro,.otc-main,.vy-dashboard,.info-hero)::before {
+:root[data-theme=dark] :is(.otc-main,.vy-dashboard,.info-hero)::before {
   content:'';
   position:absolute;
   z-index:-1;
@@ -22,26 +22,34 @@
     radial-gradient(ellipse var(--vey-cyan-shape,48% 60%) at var(--vey-cyan-pos,97% 65%),rgb(var(--vey-neon-cyan) / var(--vey-neon-strength,.15)),transparent 84%);
 }
 
-:root[data-theme=dark] .vey-home .vey-intro {
-  --vey-neon-strength:.36;
-  --vey-violet-pos:103% 13%;
-  --vey-blue-pos:74% 48%;
-  --vey-cyan-pos:104% 87%;
-  --vey-violet-shape:56% 86%;
-  --vey-blue-shape:56% 100%;
-  --vey-cyan-shape:51% 79%;
-  background:#060711;
+/* One horizon for the entire homepage. Sections never paint their own stage. */
+:root[data-theme=dark] .vey-home {
+  position:relative;
+  isolation:isolate;
+  overflow:clip;
+  background:
+    radial-gradient(ellipse 65vw 39rem at 105% 8rem,rgb(var(--vey-neon-violet) / .32),transparent 78%),
+    radial-gradient(ellipse 65vw 38rem at 76% 25rem,rgb(var(--vey-neon-blue) / .31),transparent 83%),
+    radial-gradient(ellipse 62vw 47rem at 106% 39rem,rgb(var(--vey-neon-cyan) / .26),transparent 79%),
+    radial-gradient(ellipse 70vw 55rem at -8% 38%,rgb(var(--vey-neon-blue) / .21),transparent 81%),
+    radial-gradient(ellipse 75vw 58rem at 103% 67%,rgb(var(--vey-neon-violet) / .18),transparent 77%),
+    radial-gradient(ellipse 68vw 50rem at 1% 86%,rgb(var(--vey-neon-cyan) / .12),transparent 78%),
+    linear-gradient(180deg,#060711 0%,#080a16 43%,#050610 84%,#06070d 100%);
 }
 
-:root[data-theme=dark] .vey-intro::after {
+:root[data-theme=dark] .vey-home::before {
   content:'';
   position:absolute;
   z-index:-1;
   pointer-events:none;
-  inset:-13% -5% -12% 27%;
-  background:url('/vey-aurora.svg') right center / 100% 112% no-repeat;
-  opacity:.73;
-  transform-origin:75% 55%;
+  top:-3rem;
+  left:27%;
+  right:-5%;
+  height:clamp(37rem,94vh,66rem);
+  background:url('/vey-aurora.svg') right center / 100% 105% no-repeat;
+  mask-image:linear-gradient(to bottom, transparent 0%, #000 12%, #000 69%, transparent 97%);
+  opacity:.76;
+  transform-origin:75% 48%;
   animation:vey-aurora-drift 13s cubic-bezier(.45,0,.55,1) 2 alternate both;
 }
 
@@ -49,19 +57,14 @@
   filter:invert(1) drop-shadow(0 0 32px rgb(90 145 255 / .30)) drop-shadow(0 0 60px rgb(132 76 252 / .23));
 }
 
-:root[data-theme=dark] .vey-home .vey-sample {
-  background:radial-gradient(ellipse at 0% 45%,#17214d 0%,transparent 62%),radial-gradient(ellipse at 100% 100%,#27163c 0%,transparent 53%),#080a14;
-  border-color:#27304a;
+:root[data-theme=dark] .vey-home :is(.vey-intro,.vey-sample,.vey-split) {
+  background:transparent;
+  border-width:0;
 }
 
-:root[data-theme=dark] .vey-home .vey-split {
-  background:radial-gradient(ellipse at 100% 60%,#111b34 0%,transparent 58%),#050710;
-  border-color:#222941;
+:root[data-theme=dark] .shell.editorial-shell > header {
+  background:#060711;
 }
-:root[data-theme=dark] .vey-home .vey-split:nth-of-type(even) {
-  background:radial-gradient(ellipse at 0% 70%,#15112e 0%,transparent 56%),#050710;
-}
-
 :root[data-theme=dark] .otc-page { background:#060811; }
 :root[data-theme=dark] .otc-main {
   --vey-neon-strength:.32;
@@ -95,22 +98,27 @@
 }
 
 @media (max-width:740px) {
-  :root[data-theme=dark] .vey-home .vey-intro {
-    --vey-neon-strength:.29;
-    --vey-violet-pos:95% 38%;
-    --vey-blue-pos:67% 68%;
-    --vey-cyan-pos:103% 89%;
-    --vey-blue-shape:84% 57%;
-    --vey-cyan-shape:81% 39%;
+  :root[data-theme=dark] .vey-home {
+    background:
+      radial-gradient(ellipse 101vw 38rem at 114% 17rem,rgb(var(--vey-neon-violet) / .25),transparent 80%),
+      radial-gradient(ellipse 101vw 45rem at 72% 32rem,rgb(var(--vey-neon-blue) / .26),transparent 82%),
+      radial-gradient(ellipse 100vw 43rem at 108% 45rem,rgb(var(--vey-neon-cyan) / .19),transparent 82%),
+      radial-gradient(ellipse 105vw 66rem at -18% 42%,rgb(var(--vey-neon-blue) / .15),transparent 83%),
+      radial-gradient(ellipse 107vw 62rem at 113% 69%,rgb(var(--vey-neon-violet) / .17),transparent 81%),
+      radial-gradient(ellipse 98vw 48rem at -9% 89%,rgb(var(--vey-neon-cyan) / .13),transparent 78%),
+      linear-gradient(180deg,#060711,#080a16 45%,#050610 84%,#06070d);
   }
-  :root[data-theme=dark] .vey-intro::after {
-    inset:31% -30% -9% -10%;
-    opacity:.63;
+  :root[data-theme=dark] .vey-home::before {
+    top:clamp(14rem,32vh,21rem);
+    left:-10%;
+    right:-30%;
+    height:clamp(29rem,67vh,42rem);
+    opacity:.68;
     background-size:100% 100%;
   }
   :root[data-theme=dark] .otc-main { --vey-neon-strength:.29; }
 }
 
 @media (prefers-reduced-motion:reduce) {
-  :root[data-theme=dark] .vey-intro::after { animation:none; }
+  :root[data-theme=dark] .vey-home::before { animation:none; }
 }
