@@ -45,9 +45,7 @@
 .vey-stages { margin:0; padding-left:2rem; list-style:decimal-leading-zero }
 .vey-stages li { border-top:1px solid var(--rule); padding:1rem 0 1rem .5rem }
 .vey-stages li::marker { font-variant-numeric:tabular-nums; color:var(--subtle) }
-.vey-listings>a,.vey-listings>div,.vey-questions details { display:block; border-top:1px solid var(--rule); padding:1rem 0 }
-.vey-listings>a { text-decoration:none }
-.vey-listings>a:hover h3 { text-decoration:underline }
+.vey-questions details { display:block; border-top:1px solid var(--rule); padding:1rem 0 }
 .vey-questions summary { cursor:pointer; font-size:1.18rem }
 .vey-home :focus-visible,.editorial-nav :focus-visible { outline:2px solid currentColor; outline-offset:4px }
 @media(max-width:740px){
