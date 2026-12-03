@@ -1,0 +1,51 @@
+:root { color-scheme:dark; font-family:'Inter Tight Variable',Inter,sans-serif; background:#101119; color:#f6f6fc; font-synthesis:none }
+*,*::before,*::after { box-sizing:border-box }
+body { margin:0; min-width:0 }
+button,select { font:inherit }
+button:focus-visible,select:focus-visible,a:focus-visible { outline:2px solid #c3bdfe; outline-offset:4px }
+button { cursor:pointer }
+a { color:inherit }
+.bridge-shell { min-height:100vh; background:radial-gradient(ellipse at 78% 1%,#29243e 0,transparent 56%) }
+.bridge-header { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:68px; padding:12px max(5vw,calc((100vw - 1160px)/2)); border-bottom:1px solid #fff2 }
+.bridge-brand { display:inline-flex; align-items:center; gap:9px; text-decoration:none; font-size:.98rem; font-weight:560 }
+.bridge-brand img { filter:invert(1); display:block }
+.bridge-chip,.bridge-mono,.bridge-footer { font:500 .68rem/1.25 ui-monospace,monospace; letter-spacing:.1em }
+.bridge-chip { color:#d7d2ff; padding:7px 8px; border:1px solid #c2b8ff55; border-radius:3px; white-space:nowrap }
+.bridge-main { max-width:1128px; margin:auto; padding:clamp(42px,7vw,95px) clamp(16px,5vw,45px) 24px }
+.bridge-lead { margin-bottom:clamp(28px,5vw,48px) }
+.bridge-accent { color:#c2b9fa }
+.bridge-lead h1 { margin:10px 0 12px; font-size:clamp(3.3rem,9vw,7rem); line-height:.93; font-weight:330; letter-spacing:-.068em }
+.bridge-lead p { margin:16px 0 14px; max-width:48ch; color:#ddddec; font-size:clamp(1.05rem,2.3vw,1.32rem); line-height:1.5 }
+.bridge-footnote { color:#c5bfd9; display:flex; align-items:center; gap:8px; font-size:.83rem; line-height:1.4 }
+.bridge-footnote svg { flex:none }
+.bridge-grid { display:grid; grid-template-columns:1.05fr .95fr; gap:clamp(17px,3.5vw,36px); align-items:start }
+.bridge-ticket,.bridge-visibility { min-width:0; padding:clamp(17px,3.4vw,34px); border:1px solid #8b83a75c; border-radius:9px; background:#171824 }
+.bridge-visibility { background:#12131d }
+.bridge-ticket-head { display:flex; justify-content:space-between; align-items:center }
+.bridge-reset,.bridge-back { background:transparent; border:1px solid #8b83a769; border-radius:4px; min-height:37px; color:#e6dfff; display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:7px 10px }
+.bridge-grid h2 { margin:7px 0 19px; font-size:clamp(1.5rem,3.5vw,2.2rem); letter-spacing:-.037em; line-height:1.08; font-weight:470 }
+.bridge-visibility h2 { margin-top:16px }
+.bridge-options { display:grid; gap:6px; margin:0 0 14px; color:#e1deec; font-size:.85rem }
+.bridge-options select { width:100%; min-height:44px; padding:8px 10px; border:1px solid #9186aa80; border-radius:4px; color:#faf9fe; background:#252538 }
+.bridge-details,.bridge-record { margin:0; padding:0 }
+.bridge-details > div:not(.bridge-step-arrow),.bridge-record > div { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center; gap:10px; border-block-start:1px solid #fff2; padding:11px 0 }
+.bridge-details dt,.bridge-record dt { color:#c0bdd1; font-size:.88rem }
+.bridge-details dd,.bridge-record dd { margin:0; text-align:right; font-variant-numeric:tabular-nums }
+.bridge-details strong { font-weight:550; font-size:clamp(1.05rem,2vw,1.34rem); letter-spacing:-.02em }
+.bridge-details small { display:block; margin-top:4px; font-size:.72rem; color:#c2bcd8 }
+.bridge-step-arrow { display:flex; justify-content:center; color:#c6baff; margin:-7px 0 -7px }
+.bridge-step-arrow svg { padding:2px; width:22px; height:22px; border-radius:50%; border:1px solid #fff3; background:#171824; z-index:1 }
+.bridge-primary { min-height:46px; width:100%; margin-top:12px; border:0; border-radius:4px; background:#e5defa; color:#1d1532; padding:9px 12px; display:flex; align-items:center; justify-content:space-between; gap:10px; font-weight:620; text-align:left }
+.bridge-primary:hover { background:#f2ebff }
+.bridge-actions .bridge-back { margin-top:12px }
+.bridge-segments { display:grid; grid-template-columns:1fr 1fr; gap:3px; border:1px solid #fff3; border-radius:4px; padding:3px; margin-bottom:15px }
+.bridge-segments button { min-height:36px; padding:5px 6px; background:transparent; color:#e5e0f2; border:0; border-radius:2px; font-size:.84rem }
+.bridge-segments button[aria-pressed=true] { background:#35324d; color:#fff }
+.bridge-record dd { font-size:.88rem; overflow-wrap:anywhere }
+.bridge-hint { margin:13px 0 0; color:#c2bed0; font-size:.81rem; line-height:1.5 }
+.bridge-done { display:flex; gap:8px; align-items:center; margin:12px 0 5px; color:#d0f3e3; font-size:.85rem }
+.bridge-sealed { display:inline-flex; gap:5px; align-items:center; color:#d6cefc }
+.bridge-footer { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; margin-top:42px; border-top:1px solid #fff2; padding-top:17px; color:#c2b9d2 }
+.bridge-footer a { display:inline-flex; gap:5px; align-items:center; font-family:'Inter Tight Variable',Inter,sans-serif; font-size:.85rem; letter-spacing:normal }
+@media (max-width:690px) { .bridge-grid { grid-template-columns:1fr } }
+@media (max-width:365px) { .bridge-chip { font-size:.59rem } .bridge-brand { font-size:.9rem } }
