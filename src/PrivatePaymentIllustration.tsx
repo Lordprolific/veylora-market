@@ -3,18 +3,22 @@ import { Check, LockKeyhole, ReceiptText } from 'lucide-react'
 import './private-payment-illustration.css'
 
 export default function PrivatePaymentIllustration() {
+  const figure = useRef<HTMLElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(false)
   const [paused, setPaused] = useState(false)
 
   useEffect(() => {
+    if (window.location.hash === '#private-payments' && figure.current && figure.current.getBoundingClientRect().top >= window.innerHeight) {
+      figure.current.scrollIntoView({ block: 'start', behavior: 'instant' })
+    }
     if (!stage.current || !('IntersectionObserver' in window)) return
     const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: 0.15 })
     observer.observe(stage.current)
     return () => observer.disconnect()
   }, [])
 
-  return <figure className="private-pay" id="private-payments" aria-labelledby="private-pay-title" aria-describedby="private-pay-caption">
+  return <figure ref={figure} className="private-pay" id="private-payments" aria-labelledby="private-pay-title" aria-describedby="private-pay-caption">
     <div className="private-pay-heading">
       <div><span className="private-pay-kicker">VAULT CONCEPT</span>
         <h3 id="private-pay-title">Private payments</h3>
