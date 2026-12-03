@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="620" viewBox="0 0 820 620" fill="none">
+  <defs>
+    <linearGradient id="spectrum" x1="53" y1="580" x2="785" y2="38" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#31edfa" stop-opacity="0"/><stop offset=".24" stop-color="#31edfa" stop-opacity=".92"/>
+      <stop offset=".49" stop-color="#5288ff"/><stop offset=".72" stop-color="#a463ff"/>
+      <stop offset="1" stop-color="#a463ff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="scatter" x="-25%" y="-30%" width="150%" height="160%">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+    <path id="trace" d="M-35 527C88 606 178 537 252 449C356 326 347 208 505 201C600 197 728 265 819 145"/>
+  </defs>
+  <g stroke="url(#spectrum)">
+    <use href="#trace" stroke-width="14" opacity=".55" filter="url(#scatter)"/>
+    <use href="#trace" stroke-width="1.4" opacity=".9"/>
+    <path d="M-35 491C92 569 166 530 246 428C342 306 359 192 503 185C620 179 736 232 833 113" stroke-width=".75" opacity=".49"/>
+    <path d="M-35 554C90 637 204 559 277 465C376 339 375 247 510 231C617 218 752 287 843 149" stroke-width=".8" opacity=".40"/>
+    <path d="M-35 568C118 654 207 583 291 486C391 362 400 260 517 254C624 248 764 302 855 172" stroke-width=".65" opacity=".26"/>
+    <path d="M-35 473C96 537 177 501 237 412C327 283 356 158 501 164C623 170 733 206 825 104" stroke-width=".55" opacity=".28"/>
+  </g>
+</svg>

@@ -1,0 +1,116 @@
+/* Stage lighting stays behind content. Workspace panels remain uninterrupted. */
+:root {
+  --vey-neon-cyan: 48 226 248;
+  --vey-neon-blue: 51 108 255;
+  --vey-neon-violet: 153 77 255;
+}
+
+:root[data-theme=dark] :is(.vey-intro,.otc-main,.vy-dashboard,.info-hero) {
+  position:relative;
+  isolation:isolate;
+}
+
+:root[data-theme=dark] :is(.vey-intro,.otc-main,.vy-dashboard,.info-hero)::before {
+  content:'';
+  position:absolute;
+  z-index:-1;
+  inset:0;
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse var(--vey-violet-shape,44% 60%) at var(--vey-violet-pos,90% 6%),rgb(var(--vey-neon-violet) / var(--vey-neon-strength,.18)),transparent 76%),
+    radial-gradient(ellipse var(--vey-blue-shape,46% 65%) at var(--vey-blue-pos,59% 15%),rgb(var(--vey-neon-blue) / var(--vey-neon-strength,.2)),transparent 77%),
+    radial-gradient(ellipse var(--vey-cyan-shape,48% 60%) at var(--vey-cyan-pos,97% 65%),rgb(var(--vey-neon-cyan) / var(--vey-neon-strength,.15)),transparent 84%);
+}
+
+:root[data-theme=dark] .vey-home .vey-intro {
+  --vey-neon-strength:.36;
+  --vey-violet-pos:103% 13%;
+  --vey-blue-pos:74% 48%;
+  --vey-cyan-pos:104% 87%;
+  --vey-violet-shape:56% 86%;
+  --vey-blue-shape:56% 100%;
+  --vey-cyan-shape:51% 79%;
+  background:#060711;
+}
+
+:root[data-theme=dark] .vey-intro::after {
+  content:'';
+  position:absolute;
+  z-index:-1;
+  pointer-events:none;
+  inset:-13% -5% -12% 27%;
+  background:url('/vey-aurora.svg') right center / 100% 112% no-repeat;
+  opacity:.73;
+  transform-origin:75% 55%;
+  animation:vey-aurora-drift 13s cubic-bezier(.45,0,.55,1) 2 alternate both;
+}
+
+:root[data-theme=dark] .vey-monogram img {
+  filter:invert(1) drop-shadow(0 0 32px rgb(90 145 255 / .30)) drop-shadow(0 0 60px rgb(132 76 252 / .23));
+}
+
+:root[data-theme=dark] .vey-home .vey-sample {
+  background:radial-gradient(ellipse at 0% 45%,#17214d 0%,transparent 62%),radial-gradient(ellipse at 100% 100%,#27163c 0%,transparent 53%),#080a14;
+  border-color:#27304a;
+}
+
+:root[data-theme=dark] .vey-home .vey-split {
+  background:radial-gradient(ellipse at 100% 60%,#111b34 0%,transparent 58%),#050710;
+  border-color:#222941;
+}
+:root[data-theme=dark] .vey-home .vey-split:nth-of-type(even) {
+  background:radial-gradient(ellipse at 0% 70%,#15112e 0%,transparent 56%),#050710;
+}
+
+:root[data-theme=dark] .otc-page { background:#060811; }
+:root[data-theme=dark] .otc-main {
+  --vey-neon-strength:.32;
+  --vey-violet-pos:73% 0%;
+  --vey-blue-pos:44% 2%;
+  --vey-cyan-pos:100% 9%;
+  --vey-blue-shape:55% 50%;
+  --vey-cyan-shape:53% 53%;
+}
+
+:root[data-theme=dark] .vy-dashboard {
+  --vey-neon-strength:.26;
+  --vey-violet-pos:62% 0%;
+  --vey-blue-pos:36% 0%;
+  --vey-cyan-pos:100% 23%;
+  background:#070912;
+}
+:root[data-theme=dark] .info-hero {
+  --vey-neon-strength:.28;
+  --vey-violet-pos:64% 0%;
+  --vey-blue-pos:83% 48%;
+  --vey-cyan-pos:99% 72%;
+  background:#080a15;
+}
+
+:root[data-theme=dark] :is(.otc-board,.otc-room) { border-color:#273048; }
+
+@keyframes vey-aurora-drift {
+  from { transform:translate3d(-2%,4%,0) rotate(-4deg) scale(1.04); }
+  to { transform:translate3d(4%,-5%,0) rotate(5deg) scale(1.1); opacity:.95; }
+}
+
+@media (max-width:740px) {
+  :root[data-theme=dark] .vey-home .vey-intro {
+    --vey-neon-strength:.29;
+    --vey-violet-pos:95% 38%;
+    --vey-blue-pos:67% 68%;
+    --vey-cyan-pos:103% 89%;
+    --vey-blue-shape:84% 57%;
+    --vey-cyan-shape:81% 39%;
+  }
+  :root[data-theme=dark] .vey-intro::after {
+    inset:31% -30% -9% -10%;
+    opacity:.63;
+    background-size:100% 100%;
+  }
+  :root[data-theme=dark] .otc-main { --vey-neon-strength:.29; }
+}
+
+@media (prefers-reduced-motion:reduce) {
+  :root[data-theme=dark] .vey-intro::after { animation:none; }
+}
