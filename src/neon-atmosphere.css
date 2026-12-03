@@ -1,0 +1,124 @@
+/* Stage lighting stays behind content. Workspace panels remain uninterrupted. */
+:root {
+  --vey-neon-cyan: 48 226 248;
+  --vey-neon-blue: 51 108 255;
+  --vey-neon-violet: 153 77 255;
+}
+
+:root[data-theme=dark] :is(.otc-main,.vy-dashboard,.info-hero) {
+  position:relative;
+  isolation:isolate;
+}
+
+:root[data-theme=dark] :is(.otc-main,.vy-dashboard,.info-hero)::before {
+  content:'';
+  position:absolute;
+  z-index:-1;
+  inset:0;
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse var(--vey-violet-shape,44% 60%) at var(--vey-violet-pos,90% 6%),rgb(var(--vey-neon-violet) / var(--vey-neon-strength,.18)),transparent 76%),
+    radial-gradient(ellipse var(--vey-blue-shape,46% 65%) at var(--vey-blue-pos,59% 15%),rgb(var(--vey-neon-blue) / var(--vey-neon-strength,.2)),transparent 77%),
+    radial-gradient(ellipse var(--vey-cyan-shape,48% 60%) at var(--vey-cyan-pos,97% 65%),rgb(var(--vey-neon-cyan) / var(--vey-neon-strength,.15)),transparent 84%);
+}
+
+/* One horizon for the entire homepage. Sections never paint their own stage. */
+:root[data-theme=dark] .vey-home {
+  position:relative;
+  isolation:isolate;
+  overflow:clip;
+  background:
+    radial-gradient(ellipse 65vw 39rem at 105% 8rem,rgb(var(--vey-neon-violet) / .32),transparent 78%),
+    radial-gradient(ellipse 65vw 38rem at 76% 25rem,rgb(var(--vey-neon-blue) / .31),transparent 83%),
+    radial-gradient(ellipse 62vw 47rem at 106% 39rem,rgb(var(--vey-neon-cyan) / .26),transparent 79%),
+    radial-gradient(ellipse 70vw 55rem at -8% 38%,rgb(var(--vey-neon-blue) / .21),transparent 81%),
+    radial-gradient(ellipse 75vw 58rem at 103% 67%,rgb(var(--vey-neon-violet) / .18),transparent 77%),
+    radial-gradient(ellipse 68vw 50rem at 1% 86%,rgb(var(--vey-neon-cyan) / .12),transparent 78%),
+    linear-gradient(180deg,#060711 0%,#080a16 43%,#050610 84%,#06070d 100%);
+}
+
+:root[data-theme=dark] .vey-home::before {
+  content:'';
+  position:absolute;
+  z-index:-1;
+  pointer-events:none;
+  top:-3rem;
+  left:27%;
+  right:-5%;
+  height:clamp(37rem,94vh,66rem);
+  background:url('/vey-aurora.svg') right center / 100% 105% no-repeat;
+  mask-image:linear-gradient(to bottom, transparent 0%, #000 12%, #000 69%, transparent 97%);
+  opacity:.76;
+  transform-origin:75% 48%;
+  animation:vey-aurora-drift 13s cubic-bezier(.45,0,.55,1) 2 alternate both;
+}
+
+:root[data-theme=dark] .vey-monogram img {
+  filter:invert(1) drop-shadow(0 0 32px rgb(90 145 255 / .30)) drop-shadow(0 0 60px rgb(132 76 252 / .23));
+}
+
+:root[data-theme=dark] .vey-home :is(.vey-intro,.vey-sample,.vey-split) {
+  background:transparent;
+  border-width:0;
+}
+
+:root[data-theme=dark] .shell.editorial-shell > header {
+  background:#060711;
+}
+:root[data-theme=dark] .otc-page { background:#060811; }
+:root[data-theme=dark] .otc-main {
+  --vey-neon-strength:.32;
+  --vey-violet-pos:73% 0%;
+  --vey-blue-pos:44% 2%;
+  --vey-cyan-pos:100% 9%;
+  --vey-blue-shape:55% 50%;
+  --vey-cyan-shape:53% 53%;
+}
+
+:root[data-theme=dark] .vy-dashboard {
+  --vey-neon-strength:.26;
+  --vey-violet-pos:62% 0%;
+  --vey-blue-pos:36% 0%;
+  --vey-cyan-pos:100% 23%;
+  background:#070912;
+}
+:root[data-theme=dark] .info-hero {
+  --vey-neon-strength:.28;
+  --vey-violet-pos:64% 0%;
+  --vey-blue-pos:83% 48%;
+  --vey-cyan-pos:99% 72%;
+  background:#080a15;
+}
+
+:root[data-theme=dark] :is(.otc-board,.otc-room) { border-color:#273048; }
+
+@keyframes vey-aurora-drift {
+  from { transform:translate3d(-2%,4%,0) rotate(-4deg) scale(1.04); }
+  to { transform:translate3d(4%,-5%,0) rotate(5deg) scale(1.1); opacity:.95; }
+}
+
+@media (max-width:740px) {
+  :root[data-theme=dark] .vey-home {
+    background:
+      radial-gradient(ellipse 101vw 38rem at 114% 17rem,rgb(var(--vey-neon-violet) / .25),transparent 80%),
+      radial-gradient(ellipse 101vw 45rem at 72% 32rem,rgb(var(--vey-neon-blue) / .26),transparent 82%),
+      radial-gradient(ellipse 100vw 43rem at 108% 45rem,rgb(var(--vey-neon-cyan) / .19),transparent 82%),
+      radial-gradient(ellipse 105vw 66rem at -18% 42%,rgb(var(--vey-neon-blue) / .15),transparent 83%),
+      radial-gradient(ellipse 107vw 62rem at 113% 69%,rgb(var(--vey-neon-violet) / .17),transparent 81%),
+      radial-gradient(ellipse 98vw 48rem at -9% 89%,rgb(var(--vey-neon-cyan) / .13),transparent 78%),
+      linear-gradient(180deg,#060711,#080a16 45%,#050610 84%,#06070d);
+  }
+  :root[data-theme=dark] .vey-home::before {
+    top:clamp(14rem,32vh,21rem);
+    left:-10%;
+    right:-30%;
+    height:clamp(29rem,67vh,42rem);
+    opacity:.68;
+    background-size:100% 100%;
+  }
+  :root[data-theme=dark] .otc-main { --vey-neon-strength:.29; }
+}
+
+@media (prefers-reduced-motion:reduce) {
+  :root[data-theme=dark] .vey-home::before { animation:none; }
+}

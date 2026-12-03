@@ -6,5 +6,6 @@ import App from './App'
 import './styles.css'
 import SiteMotion from './SiteMotion'
 import './site-unity.css'
+import './neon-atmosphere.css'
 
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App /><SiteMotion /><Analytics /></React.StrictMode>)
