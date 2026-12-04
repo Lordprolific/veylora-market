@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowDownToLine, ArrowUpRight, KeyRound, LockKeyhole, QrCode, ShieldCheck } from 'lucide-react'
 import type { Address, EIP1193Provider } from 'viem'
+import type { MarketWallet } from './lib/elysium-market-auth'
 import type { HypeVault, HypeVaultSnapshot, VaultCommand } from './lib/hype-vault'
 import { HYPE_RPC, HYPE_TEST_CHAIN_ID, readHypeVaultConfig } from './lib/hype-vault-config'
 import { makeInvoice, parseVaultLink, vaultEntryLink, vaultLink, type VaultLink } from './lib/hype-payment-links'
@@ -23,7 +24,8 @@ const config = readHypeVaultConfig()
 const chainHex = `0x${HYPE_TEST_CHAIN_ID.toString(16)}`
 const errorCopy = (err: unknown) => err instanceof Error ? err.message.split('\n')[0].slice(0, 220) : 'Could not complete this vault action.'
 
-export default function DashboardVault() {
+export default function DashboardVault({ wallet }: { wallet?: MarketWallet }) {
+  const provider = wallet?.provider
   const [entry] = useState<{ link: VaultLink | null; error: string }>(() => {
     const hash = vaultEntryLink()
     if (!hash) return { link: null, error: '' }
@@ -43,9 +45,9 @@ export default function DashboardVault() {
   const [busy, setBusy] = useState(false)
   const epoch = useRef(0)
   const running = useRef(false)
-  useEffect(() => {
+  const previousProvider = useRef(provider)
+  useLayoutEffect(() => {
     if (!config) return
-    const provider = (window as unknown as { ethereum?: EIP1193Provider }).ethereum
     const onChange = () => {
       epoch.current += 1
       running.current = false
@@ -56,6 +58,11 @@ export default function DashboardVault() {
       setError('')
       setNotice('Wallet or network changed. Reconnect to view this browser’s test vault.')
     }
+    if (previousProvider.current !== provider) {
+      previousProvider.current = provider
+      // Changing the picker must invalidate the previous wallet's journal and in-flight results.
+      onChange()
+    }
     provider?.on?.('accountsChanged', onChange)
     provider?.on?.('chainChanged', onChange)
     provider?.on?.('disconnect', onChange)
@@ -65,7 +72,7 @@ export default function DashboardVault() {
       provider?.removeListener?.('chainChanged', onChange)
       provider?.removeListener?.('disconnect', onChange)
     }
-  }, [])
+  }, [provider])
   async function withStatus(action: (id: number) => Promise<void>) {
     if (running.current) return
     const id = ++epoch.current
@@ -79,7 +86,6 @@ export default function DashboardVault() {
   }
   async function connect() {
     if (!config) return
-    const provider = (window as unknown as { ethereum?: EIP1193Provider }).ethereum
     if (!provider) { setError('Open Veylora in an EVM wallet browser to connect. Never enter a recovery phrase here.'); return }
     // Wallet account and chain events can fire during the switch; finish by using the
     // account and network reported afterward, not stale data from before switching.
@@ -97,11 +103,9 @@ export default function DashboardVault() {
       }
       const accounts = await provider.request({ method: 'eth_requestAccounts' })
       if (await provider.request({ method: 'eth_chainId' }) !== chainHex) throw new Error('Select Elysium Testnet and reconnect.')
-      if (!accounts[0]) throw new Error('No account is connected.')
-      if (epoch.current !== id) {
-        setNotice('Wallet is ready. Connect again to open the test vault.')
-        return
-      }
+      const address = Array.isArray(accounts) ? accounts[0] : undefined
+      if (typeof address !== 'string' || !/^0x[\da-f]{40}$/i.test(address)) throw new Error('No account is connected.')
+      if (epoch.current !== id) return
       // The lazy-loaded Circom prover expects the Node Buffer global. Set only
       // the browser implementation, and only when a user opens a configured vault.
       if (!('Buffer' in globalThis)) {
@@ -109,7 +113,8 @@ export default function DashboardVault() {
         Object.defineProperty(globalThis, 'Buffer', { value: Buffer, configurable: true })
       }
       const { createHypeVault } = await import('./lib/hype-vault')
-      const client = createHypeVault(config, accounts[0] as Address, provider)
+      if (epoch.current !== id) return
+      const client = createHypeVault(config, address as Address, provider as EIP1193Provider)
       const next = await client.refresh()
       if (epoch.current === id) { setVault(client); setSnapshot(next) }
     })
@@ -178,7 +183,7 @@ export default function DashboardVault() {
         <p>{snapshot ? 'Confirmed notes held by this browser.' : 'A balance appears only after a verified testnet connection.'}</p>
         {config && (vault
           ? <button type="button" className="hype-vault-button" disabled={busy} onClick={refresh}>Refresh balance</button>
-          : <button type="button" className="hype-vault-button" disabled={busy} onClick={()=>void connect()}>Connect testnet wallet</button>)}
+          : <button type="button" className="hype-vault-button" disabled={busy} onClick={()=>void connect()}>{wallet ? `Connect ${wallet.name} to vault` : 'Connect testnet wallet'}</button>)}
       </div>
       <div className="hype-vault-controls">
         <nav className="hype-vault-actions" aria-label="Private payment actions">
