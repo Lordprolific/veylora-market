@@ -3,6 +3,7 @@ import { ArrowDownToLine, ArrowUpRight, KeyRound, LockKeyhole, QrCode, ShieldChe
 import type { Address, EIP1193Provider } from 'viem'
 import type { HypeVault, HypeVaultSnapshot, VaultCommand } from './lib/hype-vault'
 import { HYPE_RPC, HYPE_TEST_CHAIN_ID, readHypeVaultConfig } from './lib/hype-vault-config'
+import { makeInvoice, parseVaultLink, vaultEntryLink, vaultLink, type VaultLink } from './lib/hype-payment-links'
 import './dashboard-vault.css'
 
 type Action = 'pay' | 'receive' | 'deposit' | 'withdraw'
@@ -23,11 +24,22 @@ const chainHex = `0x${HYPE_TEST_CHAIN_ID.toString(16)}`
 const errorCopy = (err: unknown) => err instanceof Error ? err.message.split('\n')[0].slice(0, 220) : 'Could not complete this vault action.'
 
 export default function DashboardVault() {
-  const [mode, setMode] = useState<Action>('pay')
+  const [entry] = useState<{ link: VaultLink | null; error: string }>(() => {
+    const hash = vaultEntryLink()
+    if (!hash) return { link: null, error: '' }
+    if (!config) return { link: null, error: 'Payment links are unavailable until this testnet vault is enabled.' }
+    try { return { link: parseVaultLink(hash, config.pool), error: '' } }
+    catch (err) { return { link: null, error: errorCopy(err) } }
+  })
+  const [link, setLink] = useState(entry.link)
+  const [createdInvoice, setCreatedInvoice] = useState('')
+  const invoice = link?.kind === 'invoice' ? link.invoice : undefined
+  const claim = link?.kind === 'claim' ? link.ticket : undefined
+  const [mode, setMode] = useState<Action>(claim ? 'receive' : 'pay')
   const [vault, setVault] = useState<HypeVault | null>(null)
   const [snapshot, setSnapshot] = useState<HypeVaultSnapshot | null>(null)
   const [notice, setNotice] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState(entry.error)
   const [busy, setBusy] = useState(false)
   const epoch = useRef(0)
   const running = useRef(false)
@@ -40,6 +52,7 @@ export default function DashboardVault() {
       setBusy(false)
       setVault(null)
       setSnapshot(null)
+      setCreatedInvoice('')
       setError('')
       setNotice('Wallet or network changed. Reconnect to view this browser’s test vault.')
     }
@@ -111,19 +124,30 @@ export default function DashboardVault() {
     const data = new FormData(form)
     const value = (name: string) => String(data.get(name) ?? '')
     if (!vault) return
-    const command: VaultCommand = mode === 'receive' ? { type: 'receive', ticket: value('ticket') } :
+    const command: VaultCommand = mode === 'receive' ? { type: 'receive', ticket: claim ?? value('ticket') } :
       mode === 'withdraw' ? { type: 'withdraw', commitment: value('note'), recipient: value('recipient') } :
       mode === 'deposit' ? { type: 'deposit', amount: value('amount') } :
-      { type: 'pay', amount: value('amount'), recipient: value('recipient') }
+      { type: 'pay', amount: invoice?.amount ?? value('amount'), recipient: invoice?.recipient ?? value('recipient'), invoice }
     void withStatus(async id => {
       try {
         const message = await vault.run(command)
-        if (epoch.current === id) { setNotice(message); form.reset() }
+        if (epoch.current === id) { setNotice(message); setLink(null); form.reset() }
       } finally {
         const next = await vault.refresh().catch(() => null)
         if (next && epoch.current === id) setSnapshot(next)
       }
     })
+  }
+  function createInvoice(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!config || !snapshot) return
+    const data = new FormData(event.currentTarget)
+    try {
+      const next = makeInvoice(config.pool, snapshot.receiveTag, String(data.get('requestAmount') ?? ''))
+      setCreatedInvoice(vaultLink(window.location.origin, { kind: 'invoice', invoice: next }))
+      setError('')
+      setNotice('')
+    } catch (err) { setCreatedInvoice(''); setError(errorCopy(err)) }
   }
   function checkHash(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -158,23 +182,37 @@ export default function DashboardVault() {
       </div>
       <div className="hype-vault-controls">
         <nav className="hype-vault-actions" aria-label="Private payment actions">
-          {actions.map(({key,label,icon: Icon}) => <button key={key} type="button" aria-pressed={mode === key} disabled={busy} onClick={()=>{setMode(key);setNotice('');setError('')}}>
+          {actions.map(({key,label,icon: Icon}) => <button key={key} type="button" aria-pressed={mode === key} disabled={busy} onClick={()=>{setMode(key);setLink(null);setCreatedInvoice('');setNotice('');setError('')}}>
             <Icon size={16} aria-hidden="true"/> {label}
           </button>)}
         </nav>
         {!config ? <div className="hype-vault-state"><b>Testnet payments not enabled</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the test vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Connect on Elysium Testnet</b><p>Use a test-only wallet. No real funds or recovery phrase are needed.</p></div> : <>
-          {mode === 'receive' && <div className="hype-vault-share">
+          {link && <div className="hype-vault-state">
+            <b>{invoice ? `Review request for ${invoice.amount} test HYPE` : 'Encrypted claim link loaded'}</b>
+            <p>{invoice ? 'Confirm the receive tag with the person who sent you the link. Opening it does not send a payment.' : 'Connect the same wallet and browser that generated the original receive tag. Opening the link does not claim the payment.'}</p>
+            <button type="button" disabled={busy} onClick={()=>setLink(null)}>Clear link</button>
+          </div>}
+          {mode === 'receive' && !claim && <div className="hype-vault-share">
             <label htmlFor="hype-vault-tag">Your receive tag</label>
             <div><input id="hype-vault-tag" readOnly value={snapshot.receiveTag}/><button type="button" onClick={()=>copy(snapshot.receiveTag,'Receive tag copied.')}>Copy</button></div>
           </div>}
+          {mode === 'receive' && !link && !snapshot.pending && <details className="hype-vault-share">
+            <summary>Create an invoice link</summary>
+            <form className="hype-vault-form" onSubmit={createInvoice}>
+              <label>Request amount in test HYPE<input name="requestAmount" inputMode="decimal" maxLength={27} required placeholder="0.001" onChange={()=>setCreatedInvoice('')}/></label>
+              <p>Anyone with the link can read the amount and receive tag. Share it privately. It expires in 7 days.</p>
+              <button type="submit" disabled={busy}>Create payment request</button>
+            </form>
+            {createdInvoice && <div><input aria-label="Invoice link" value={createdInvoice} readOnly/><button type="button" disabled={busy} onClick={()=>copy(createdInvoice,'Invoice link copied.')}>Copy link</button></div>}
+          </details>}
           {snapshot.pending ? <form className="hype-vault-form" onSubmit={checkHash}>
             <p>A previous operation is awaiting verification. If it landed, enter its transaction hash. Do not retry or clear browser data while it is unresolved.</p>
             <label>Testnet transaction hash<input name="hash" required maxLength={66} autoComplete="off"/></label>
             <button type="submit" className="hype-vault-button" disabled={busy}>Verify transaction</button>
-          </form> : <form className="hype-vault-form" key={mode} onSubmit={submit}>
-            {mode === 'pay' && <label>Recipient’s receive tag<input name="recipient" maxLength={220} autoComplete="off" required placeholder="gloamr1.…"/></label>}
-            {(mode === 'pay' || mode === 'deposit') && <label>Amount in test HYPE<input name="amount" inputMode="decimal" maxLength={27} autoComplete="off" placeholder="0.00" required/></label>}
-            {mode === 'receive' && <label>Encrypted payment code<textarea name="ticket" rows={3} maxLength={6000} autoComplete="off" required placeholder="gloam2t.…"/></label>}
+          </form> : <form className="hype-vault-form" key={mode + (invoice?.id ?? (claim ? ':claim' : ''))} onSubmit={submit}>
+            {mode === 'pay' && <label>Recipient’s receive tag<input name="recipient" maxLength={220} autoComplete="off" required placeholder="gloamr1.…" readOnly={!!invoice} defaultValue={invoice?.recipient}/></label>}
+            {(mode === 'pay' || mode === 'deposit') && <label>Amount in test HYPE<input name="amount" inputMode="decimal" maxLength={27} autoComplete="off" placeholder="0.00" readOnly={mode === 'pay' && !!invoice} defaultValue={mode === 'pay' ? invoice?.amount : undefined} required/></label>}
+            {mode === 'receive' && !claim && <label>Encrypted payment code<textarea name="ticket" rows={3} maxLength={6000} autoComplete="off" required placeholder="gloam2t.…"/></label>}
             {mode === 'withdraw' && <>
               <label>Private balance entry<select name="note" defaultValue="" required><option value="" disabled>Choose a full note</option>{snapshot.notes.map(n=><option key={n.commitment} value={n.commitment}>{n.amount} HYPE · {n.commitment.slice(0, 10)}</option>)}</select></label>
               <label>Public destination address<input name="recipient" maxLength={42} autoComplete="off" required placeholder="0x…"/></label>
@@ -187,7 +225,10 @@ export default function DashboardVault() {
           </form>}
           {mode === 'pay' && !!snapshot.outbox.length && <details open className="hype-vault-share"><summary>Encrypted claim codes</summary>
             <p>Share only with the intended recipient. A transfer is not theirs to spend until they claim it.</p>
-            {snapshot.outbox.slice(0, 10).map(({ticket,hash}, i) => <div key={hash}><input aria-label={`Encrypted claim code ${i+1}`} readOnly value={ticket}/><button type="button" onClick={()=>copy(ticket,'Encrypted code copied.')}>Copy</button></div>)}
+            {snapshot.outbox.slice(0, 10).map(({ticket,hash}, i) => <div key={hash}><input aria-label={`Encrypted claim code ${i+1}`} readOnly value={ticket}/><button type="button" onClick={()=>{
+              try { copy(vaultLink(window.location.origin, { kind: 'claim', ticket }), 'Claim link copied.') }
+              catch (err) { setError(errorCopy(err)) }
+            }}>Copy claim link</button></div>)}
           </details>}
         </>}
         {busy && <p role="status">Checking the vault. Proof generation may take a moment.</p>}

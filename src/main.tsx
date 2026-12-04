@@ -5,7 +5,10 @@ import { Analytics } from '@vercel/analytics/react'
 import App from './App'
 import './styles.css'
 import SiteMotion from './SiteMotion'
+import { captureVaultEntry } from './lib/hype-payment-links'
 import './site-unity.css'
 import './neon-atmosphere.css'
+
+captureVaultEntry()
 
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App /><SiteMotion /><Analytics /></React.StrictMode>)
