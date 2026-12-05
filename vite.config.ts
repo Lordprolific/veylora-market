@@ -22,6 +22,7 @@ export default defineConfig({
         howItWorks: resolve(process.cwd(), 'how-it-works/index.html'),
         about: resolve(process.cwd(), 'about/index.html'),
         roadmap: resolve(process.cwd(), 'roadmap/index.html'),
+        tokenomics: resolve(process.cwd(), 'tokenomics/index.html'),
         privacy: resolve(process.cwd(), 'privacy/index.html'),
         terms: resolve(process.cwd(), 'terms/index.html'),
         riskDisclosures: resolve(process.cwd(), 'risk-disclosures/index.html'),
