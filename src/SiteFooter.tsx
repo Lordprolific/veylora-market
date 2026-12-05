@@ -10,6 +10,7 @@ const linkGroups = [
       { label: 'Marketplace', href: '/marketplace' },
       { label: 'How it works', href: '/how-it-works' },
       { label: 'Roadmap', href: '/roadmap/' },
+      { label: 'Tokenomics', href: '/tokenomics/' },
       { label: 'About', href: '/about' },
       { label: 'FAQ', href: '/faq' },
     ],
