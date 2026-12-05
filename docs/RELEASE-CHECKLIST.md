@@ -1,35 +1,22 @@
-# Veylora Market beta quality checklist
+# VeyLora release checklist
 
-This checklist deliberately separates frontend readiness from backend and chain readiness.
+## Website and marketplace
 
-## Frontend / client
-- [ ] npm run build succeeds from a clean install.
-- [ ] Main landing page and /testnet.html load directly on Vercel.
-- [ ] Mobile layout checked at 320px, 375px, tablet and desktop widths.
-- [ ] Keyboard navigation, visible focus, labels and reduced-motion behaviour checked.
-- [ ] All sample market and activity data is visibly labelled as demo/simulated.
-- [ ] Invalid form, loading, empty, expired and provider-error states are understandable.
-- [ ] No seed phrase, private key or service credential is ever requested or logged.
-- [ ] Explorer links are disabled until a documented explorer base URL is configured.\n- [ ] Market Pulse derives RFQ activity from market records; any transfer preview is explicitly simulated.\n- [ ] Manual refresh and database-error states are checked.
+- [ ] Run `npm ci` and `npm run build` from a clean checkout.
+- [ ] Check the homepage, dashboard, marketplace and direct request links on desktop and mobile. Check keyboard navigation and reduced motion.
+- [ ] Verify correct-chain wallet sign-in, wrong-network rejection, disconnect and account changes.
+- [ ] Publish a test HYPE request and retrieve it in a signed-out browser. Check empty, failed, duplicate and expired states.
+- [ ] Keep sample quotes separate from live requests. Do not claim live bidding, award or settlement until independently verified with distinct participants.
+- [ ] Review row-level access and confirm server credentials are absent from the browser bundle.
 
-## Backend owner / integration gate
-- [ ] Supabase Auth sessions and email confirmation verified.
-- [ ] RLS and participant/operator access assumptions reviewed.
-- [ ] Trusted bid validation, market close, winner selection and settlement transitions implemented server-side.
-- [ ] Rate limits, duplicate submission protection, concurrency and audit trail implemented.
-- [ ] Server-only credentials are not exposed in Vite build output.
+## Private payments
 
-## Zcash testnet gate
-- [ ] Wallet strategy and supported transparent/shielded flow documented.
-- [ ] Network identity is independently checked as testnet.
-- [ ] Test funds sourced through an official/community-supported testnet process.
-- [ ] Transaction submission tested with a wallet; no app-held seed phrase.\n- [ ] Vercel server-side Zcash RPC variables configured; endpoint rejects mainnet and unconfigured nodes.\n- [ ] Transparent payment verifier tested against valid, mismatched, pending, nonexistent and wrong-network transactions.\n- [ ] Endpoint rate limiting and restricted node credentials are in place before public beta.
-- [ ] Confirmation verification checks expected payment conditions, not only txid existence.
-- [ ] Wrong-network, nonexistent txid, pending, failed, duplicate and reorg scenarios tested.
-- [ ] Transaction/provider logs do not expose sensitive user or shielded payment metadata.
+- [ ] Follow the [Private HYPE testnet runbook](PRIVATE-HYPE-TESTNET.md). Verify chain, deployed Vault configuration, caps, relay and public receipts.
+- [ ] Rehearse deposit, payment, claim and withdrawal with separate wallets; reject incorrect recipients and duplicate claims. Verify recovery and reconciliation before using real funds.
+- [ ] Verify invoice request and paid states separately wherever invoices are enabled. A request or submitted transaction is not a confirmed payment.
+- [ ] Keep payment writes disabled until the intended public testnet flow passes. A simulated bridge route is not a verified bridge.
 
-## Release gate
-- [ ] Unit, integration and end-to-end tests pass.
-- [ ] Security review and privacy threat model completed.
-- [ ] Monitoring, backups and incident response documented.
-- [ ] Mainnet stays disabled until testnet acceptance and explicit release review.
+## Mainnet
+
+- [ ] Review contract, wallet, Vault, relay and data isolation from testnet. Verify the final limits, gas estimates, operations, incident response and rollback plan.
+- [ ] Require a separate release decision and independent review before accepting real funds.
