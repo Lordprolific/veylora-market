@@ -53,5 +53,5 @@
   .vey-home .vey-intro { min-height:0 }
 
   .shell.editorial-shell > header { gap:12px; padding-inline:4vw; flex-wrap:wrap; height:auto; min-height:64px; padding-block:10px }
-  .editorial-shell .editorial-nav { display:flex; gap:12px; font-size:.88rem }
+  .editorial-shell .editorial-nav { display:flex; flex-wrap:wrap; gap:12px; font-size:.88rem }
 }
