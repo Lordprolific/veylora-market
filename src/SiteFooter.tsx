@@ -9,6 +9,7 @@ const linkGroups = [
     links: [
       { label: 'Marketplace', href: '/marketplace' },
       { label: 'How it works', href: '/how-it-works' },
+      { label: 'Roadmap', href: '/roadmap/' },
       { label: 'About', href: '/about' },
       { label: 'FAQ', href: '/faq' },
     ],
