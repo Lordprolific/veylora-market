@@ -11,10 +11,11 @@ export type VaultJournal = {
     input?: Hex
     hash?: Hex
     ticket?: string
+    invoiceId?: string
     amount?: string
     recipient?: Address
   } | null
-  outbox: { ticket: string; hash: Hex }[]
+  outbox: { ticket: string; hash: Hex; invoiceId?: string }[]
 }
 type Stored = { key: CryptoKey; iv: Uint8Array<ArrayBuffer>; ciphertext: ArrayBuffer }
 

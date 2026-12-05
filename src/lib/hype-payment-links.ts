@@ -1,0 +1,64 @@
+export type VaultInvoice = {
+  id: string
+  pool: string
+  amount: string
+  recipient: string
+  expires: number
+}
+export type VaultLink = { kind: 'invoice'; invoice: VaultInvoice } | { kind: 'claim'; ticket: string }
+
+const maxLinkLength = 6300
+const maxLifetimeMs = 7 * 24 * 60 * 60 * 1000
+const prefix = '#vault/'
+const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+const tagPattern = /^gloamr1\.[A-Za-z0-9_-]{121,122}$/
+const ticketPattern = /^gloam2t\.[A-Za-z0-9_.-]+$/
+function fail(): never { throw new Error('This is not a supported Veylora testnet vault link.') }
+
+export function invoiceAmount(input: string): string {
+  if (!/^\d{1,8}(?:\.\d{1,18})?$/.test(input)) fail()
+  const [integer, fraction = ''] = input.split('.')
+  const wei = BigInt(integer) * 10n ** 18n + BigInt(fraction.padEnd(18, '0'))
+  if (wei < 1n || wei > 10n ** 17n) throw new Error('Enter a test amount above zero, up to 0.1 HYPE.')
+  const decimals = fraction.replace(/0+$/, '')
+  return String(BigInt(integer)) + (decimals ? '.' + decimals : '')
+}
+export function makeInvoice(pool: string, recipient: string, amount: string, now = Date.now()): VaultInvoice {
+  if (!/^0x[\da-f]{40}$/i.test(pool) || !tagPattern.test(recipient)) fail()
+  return { pool: pool.toLowerCase(), recipient, amount: invoiceAmount(amount.trim()), id: crypto.randomUUID(), expires: now + maxLifetimeMs }
+}
+export function validateInvoice(invoice: VaultInvoice, pool: string, now = Date.now()) {
+  if (!invoice || !idPattern.test(invoice.id) || !/^0x[\da-f]{40}$/i.test(invoice.pool) ||
+      invoice.pool.toLowerCase() !== pool.toLowerCase() || !tagPattern.test(invoice.recipient) ||
+      typeof invoice.amount !== 'string' || invoiceAmount(invoice.amount) !== invoice.amount ||
+      !Number.isSafeInteger(invoice.expires) || invoice.expires > now + maxLifetimeMs) fail()
+  if (invoice.expires <= now) throw new Error('This payment request has expired. Ask the recipient for a new link.')
+}
+export function vaultLink(origin: string, link: VaultLink): string {
+  const payload = link.kind === 'invoice' ? JSON.stringify(link.invoice) : link.ticket
+  const hash = prefix + link.kind + '/' + encodeURIComponent(payload)
+  if (hash.length > maxLinkLength) fail()
+  return new URL('/dashboard' + hash, origin).href
+}
+export function parseVaultLink(hash: string, pool: string): VaultLink {
+  if (!hash.startsWith(prefix) || hash.length > maxLinkLength) fail()
+  const path = hash.slice(prefix.length)
+  const divider = path.indexOf('/')
+  const kind = path.slice(0, divider)
+  let value: string
+  try { value = decodeURIComponent(path.slice(divider + 1)) } catch { return fail() }
+  if (kind === 'claim' && value.length <= 6000 && ticketPattern.test(value)) return { kind, ticket: value }
+  if (kind !== 'invoice' || value.length > 520) fail()
+  let invoice: VaultInvoice
+  try { invoice = JSON.parse(value) as VaultInvoice } catch { return fail() }
+  validateInvoice(invoice, pool)
+  return { kind, invoice }
+}
+export const isVaultPaymentHash = (hash: string) => hash.startsWith(prefix)
+let entryLink = ''
+export function captureVaultEntry() {
+  if (typeof window === 'undefined' || !/^\/dashboard\/?$/.test(window.location.pathname) || !isVaultPaymentHash(window.location.hash)) return
+  entryLink = window.location.hash.length > maxLinkLength ? '#vault/invalid' : window.location.hash
+  window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search + '#vault')
+}
+export function vaultEntryLink() { return entryLink }

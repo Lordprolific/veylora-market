@@ -12,11 +12,12 @@ import {
   http, isAddress, keccak256, parseAbi, parseEther, type Address, type EIP1193Provider, type Hex,
 } from 'viem'
 import { HYPE_RPC, HYPE_TEST_CHAIN_ID, type HypeVaultConfig } from './hype-vault-config'
+import { validateInvoice, type VaultInvoice } from './hype-payment-links'
 import { vaultJournal, type VaultJournal } from './hype-vault-storage'
 
 export type VaultCommand =
   | { type: 'deposit'; amount: string }
-  | { type: 'pay'; amount: string; recipient: string }
+  | { type: 'pay'; amount: string; recipient: string; invoice?: VaultInvoice }
   | { type: 'receive'; ticket: string }
   | { type: 'withdraw'; commitment: string; recipient: string }
 
@@ -128,7 +129,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     if (!tx || (await api.getBlockNumber()) < tx.blockNumber + 1n) return
     if (tx.status === 'reverted') { j.operation = null; await storage.save(j); return }
     if (!await checkOutcome(p, tx)) return
-    if (p.ticket && p.hash && !j.outbox.some(entry => entry.hash === p.hash)) j.outbox.unshift({ ticket: p.ticket, hash: p.hash })
+    if (p.ticket && p.hash && !j.outbox.some(entry => entry.hash === p.hash)) j.outbox.unshift({ ticket: p.ticket, hash: p.hash, invoiceId: p.invoiceId })
     j.operation = null
     await storage.save(j)
   }
@@ -207,7 +208,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       }
       const op = j.operation
       if (!op || !await checkOutcome(op, result)) throw new Error('The transaction did not verify against this vault. No payment was credited.')
-      if (op.ticket && !j.outbox.some(entry => entry.hash === hash)) j.outbox.unshift({ ticket: op.ticket, hash })
+      if (op.ticket && !j.outbox.some(entry => entry.hash === hash)) j.outbox.unshift({ ticket: op.ticket, hash, invoiceId: op.invoiceId })
       j.operation = null
       await save()
     }
@@ -239,6 +240,13 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     await relayReady()
     if (command.type === 'pay') {
       const amount = positiveAmount(command.amount)
+      if (command.invoice) {
+        validateInvoice(command.invoice, pool)
+        if (command.invoice.amount !== command.amount || command.invoice.recipient !== command.recipient ||
+            j.outbox.some(entry => entry.invoiceId === command.invoice?.id)) {
+          throw new Error('This browser already paid this request, or its payment details changed. Check your claim links.')
+        }
+      }
       const tag = command.recipient.trim()
       if (!isReceiveTag(tag)) throw new Error('Enter the recipient’s Veylora receive tag.')
       const notes = await liveNotes(j)
@@ -250,8 +258,9 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
         secretHex: input.secret, amountInWei: BigInt(input.amountWei), amountPayWei: amount, prove: await getProver('transfer') })
       const ticket = await sealToReceiveTag(encodeNotePackage({ ...intent.paymentNote, pool, chainId: chain.id }), tag)
       await ensureWallet()
+      if (command.invoice) validateInvoice(command.invoice, pool)
       keep(intent.changeNote)
-      j.operation = { kind: 'pay', input: input.nullifier, target: intent.paymentNote.commitment, ticket }
+      j.operation = { kind: 'pay', input: input.nullifier, target: intent.paymentNote.commitment, ticket, invoiceId: command.invoice?.id }
       await save()
       await finalize(await relayWithJournal(intent))
       return 'Transfer confirmed. Share the encrypted code with the recipient so they can claim it.'
