@@ -13,7 +13,24 @@ export default defineConfig({
     { find: /^buffer$/, replacement: require.resolve('buffer/') },
     { find: /^events$/, replacement: require.resolve('events/') },
   ] },
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: 'veylora-public-editorial-pages',
+      transformIndexHtml: {
+        order: 'pre',
+        handler(html, context) {
+          if (process.env.VERCEL_ENV !== 'production') return html
+          const match = /^\/(roadmap|tokenomics)\/index\.html$/.exec(context.path)
+          if (!match) return html
+          return html.replace(
+            /<meta name="robots" content="noindex(?:,nofollow)?">/,
+            `<link rel="canonical" href="https://veyloramarket.xyz/${match[1]}/">`,
+          )
+        },
+      },
+    },
+  ],
   define: { __VEY_MARKET_PREVIEW__: JSON.stringify(process.env.VERCEL_ENV === 'preview') },
   build: {
     rollupOptions: {
