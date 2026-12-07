@@ -235,7 +235,7 @@ export default function Dashboard() {
           <p>{verified && activeAddress ? `Verified · ${activeAddress.slice(0, 6)}…${activeAddress.slice(-4)}` : 'Connect an EVM wallet to verify your Veylora account. Sign-in does not send HYPE.'}</p>
         </div>
         <div className="vy-dash-wallet-actions">
-          {__VEY_MARKET_PREVIEW__ && <a className="vy-dash-button" href="/private-bridge/"><ArrowLeftRight size={16} aria-hidden="true"/> Testnet Bridge</a>}
+          {(__VEY_MARKET_PREVIEW__ || import.meta.env.VITE_HYPE_BRIDGE_ENABLED === 'true') && <a className="vy-dash-button" href="/private-bridge/"><ArrowLeftRight size={16} aria-hidden="true"/> Testnet Bridge</a>}
           {wallets.length > 1 && <label><span>Wallet</span><select aria-label="Choose EVM wallet" value={selectedWallet?.id ?? ''} disabled={walletBusy} onChange={event => { setActiveAddress(null); setWalletChoice(event.target.value); setWalletMessage('') }}>
             {wallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
           </select></label>}

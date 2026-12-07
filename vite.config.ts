@@ -38,7 +38,8 @@ export default defineConfig({
         main: resolve(process.cwd(), 'index.html'),
         howItWorks: resolve(process.cwd(), 'how-it-works/index.html'),
         about: resolve(process.cwd(), 'about/index.html'),
-        ...(process.env.VERCEL_ENV === 'production' ? {} : { privateBridge: resolve(process.cwd(), 'private-bridge/index.html') }),
+        ...(process.env.VERCEL_ENV !== 'production' || process.env.VITE_HYPE_BRIDGE_ENABLED === 'true'
+          ? { privateBridge: resolve(process.cwd(), 'private-bridge/index.html') } : {}),
         roadmap: resolve(process.cwd(), 'roadmap/index.html'),
         tokenomics: resolve(process.cwd(), 'tokenomics/index.html'),
         privacy: resolve(process.cwd(), 'privacy/index.html'),

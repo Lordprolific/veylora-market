@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { concatHex, encodeAbiParameters, encodeEventTopics, keccak256, numberToHex, parseAbi, zeroHash } from 'viem'
-import { BRIDGE, INBOX, nativeDepositHash, pollNativeBridge, readNativeDeposit, trackNativeBridge } from '../src/lib/elysium-bridge-tracker.ts'
+import { BRIDGE, INBOX, OUTBOX, nativeDepositHash, pollNativeBridge, readNativeDeposit, trackNativeBridge, trackNativeWithdrawal } from '../src/lib/elysium-bridge-tracker.ts'
 
 const sender = '0x' + '11'.repeat(20)
 const recipient = '0x' + '22'.repeat(20)
@@ -142,4 +142,46 @@ test('exhausted polling pauses without declaring a failure; manual restart reche
   assert.deepEqual(seen.at(-1), { time: 120_000, state: 'source-pending', queued: true })
   stopRestart()
   assert.equal(await clock.tick(), false)
+})
+
+const arbSys = '0x0000000000000000000000000000000000000064'
+const outboxAbi = parseAbi([
+  'event L2ToL1Tx(address caller, address indexed destination, uint256 indexed hash, uint256 indexed position, uint256 arbBlockNum, uint256 ethBlockNum, uint256 timestamp, uint256 callvalue, bytes data)',
+])
+const reverseLog = ({ target = arbSys, value = amount, payload = '0x', receiver = recipient } = {}) => ({
+  address: target,
+  topics: encodeEventTopics({ abi: outboxAbi, eventName: 'L2ToL1Tx', args: { destination: receiver, hash: 15n, position: 42n } }),
+  data: encodeAbiParameters([address, uint, uint, uint, uint, { type: 'bytes' }], [sender, 100n, 99n, 10n, value, payload]),
+})
+const word = n => numberToHex(n, { size: 32 })
+const reverseMock = ({
+  source = { transactionHash: sourceHash, status: '0x1', logs: [reverseLog()] },
+  chain = '0x3e6', paired = word(BigInt(BRIDGE)), active = word(1), spent = word(0),
+} = {}) => async (url, method, args) => {
+  const parent = url.includes('hyperliquid-testnet')
+  if (method === 'eth_chainId') return parent ? chain : '0x185d9'
+  if (method === 'eth_getTransactionReceipt' && !parent) return source
+  if (method === 'eth_call' && parent) {
+    const { to, data } = args[0]
+    if (data === '0xe78cea92' && to === OUTBOX) return paired
+    if (data === '0x' + '413b35bd' + word(BigInt(OUTBOX)).slice(2) && to === BRIDGE) return active
+    if (data === '0x' + '5a129efe' + word(42).slice(2) && to === OUTBOX) return spent
+  }
+  throw Error('Unexpected withdrawal RPC')
+}
+test('withdrawal initiation is not a parent claim', async () => {
+  assert.deepEqual(await trackNativeWithdrawal(sourceHash, reverseMock()), {
+    state: 'withdrawal-pending',
+    withdrawal: { position: 42n, recipient, amount },
+  })
+  assert.equal((await trackNativeWithdrawal(sourceHash, reverseMock({ spent: word(1) }))).state, 'withdrawal-claimed')
+})
+test('withdrawal tracker fails closed on malformed and unsupported evidence', async () => {
+  for (const params of [{ chain: '0x3e7' }, { active: word(0) }, { paired: word(0) }, { spent: word(2) }]) {
+    assert.equal((await trackNativeWithdrawal(sourceHash, reverseMock(params))).state, 'unavailable')
+  }
+  for (const logs of [[reverseLog({ target: sender })], [reverseLog({ value: 0n })], [reverseLog({ payload: '0xff' })], [reverseLog(), reverseLog()]]) {
+    assert.equal((await trackNativeWithdrawal(sourceHash, reverseMock({ source: { transactionHash: sourceHash, status: '0x1', logs } }))).state, 'unsupported')
+  }
+  assert.equal((await trackNativeWithdrawal(sourceHash, reverseMock({ source: null }))).state, 'source-pending')
 })
