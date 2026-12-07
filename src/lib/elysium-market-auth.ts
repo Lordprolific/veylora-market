@@ -10,8 +10,8 @@ const chain = {
 }
 export type Provider = {
   request(args: { method: string; params?: unknown[] }): Promise<unknown>
-  on?(name: string, listener: () => void): void
-  removeListener?(name: string, listener: () => void): void
+  on?(name: string, listener: (...args: unknown[]) => void): void
+  removeListener?(name: string, listener: (...args: unknown[]) => void): void
 }
 type WalletResponse = {
   ok?: boolean; verified?: boolean; message?: string; error?: string;
@@ -123,8 +123,21 @@ export async function connectElysiumMarket(client: SupabaseClient, provider = ma
       }
     }
   }
+  return linkActiveElysiumWallet(client, provider)
+}
+
+export async function linkActiveElysiumWallet(
+  client: SupabaseClient, provider: Provider, expectedAddress?: string, isCurrent = () => true,
+) {
   const address = await readMarketWallet(provider)
   if (!address) throw new Error('Select Elysium Testnet (99801) in your wallet.')
+  const assertActive = async () => {
+    if (!isCurrent() || (expectedAddress && expectedAddress !== address) ||
+      await readMarketWallet(provider) !== address || !isCurrent()) {
+      throw new Error('Your active wallet or network changed. Reconnect on Elysium Testnet.')
+    }
+  }
+  await assertActive()
   const current = await client.auth.getSession()
   if (current.error) throw current.error
   let session = current.data.session
@@ -137,13 +150,13 @@ export async function connectElysiumMarket(client: SupabaseClient, provider = ma
   if (await linkedElysiumWallet(session.access_token) !== address) {
     const challenge = await walletApi(session.access_token, { action: 'challenge', address })
     if (!challenge.challengeId || !challenge.message) throw new Error('Veylora did not receive a wallet sign-in challenge.')
+    await assertActive()
     const signature = await provider.request({ method: 'personal_sign', params: [stringToHex(challenge.message), address] })
-    if (typeof signature !== 'string' || await readMarketWallet(provider) !== address) {
-      throw new Error('Your wallet or network changed while signing. Reconnect on Elysium Testnet.')
-    }
+    if (typeof signature !== 'string') throw new Error('The wallet did not return a signature.')
+    await assertActive()
     const verified = await walletApi(session.access_token, { action: 'verify', address, challengeId: challenge.challengeId, signature })
     if (verified.identityAddress?.toLowerCase() !== address) throw new Error('The linked wallet did not match the active wallet.')
   }
-  if (await readMarketWallet(provider) !== address) throw new Error('Your active wallet or network changed. Reconnect on Elysium Testnet.')
+  await assertActive()
   return { address, session }
 }

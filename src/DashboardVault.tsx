@@ -2,10 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 're
 import { ArrowDownToLine, ArrowUpRight, LockKeyhole, QrCode, ShieldCheck } from 'lucide-react'
 import type { Address, EIP1193Provider } from 'viem'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { connectElysiumMarket, linkedElysiumWallet, type MarketWallet } from './lib/elysium-market-auth'
+import { linkActiveElysiumWallet, linkedElysiumWallet, type MarketWallet } from './lib/elysium-market-auth'
 import type { HypeVault, HypeVaultSnapshot, VaultCommand } from './lib/hype-vault'
-import { HYPE_RPC, HYPE_TEST_CHAIN_ID, readHypeVaultConfig } from './lib/hype-vault-config'
+import { readHypeVaultConfig } from './lib/hype-vault-config'
 import { makeInvoice, parseVaultLink, vaultEntryEvent, vaultEntryLink, vaultLink, type VaultLink } from './lib/hype-payment-links'
+import { openVaultWallet } from './lib/vault-wallet-connect'
 import './dashboard-vault.css'
 
 type Action = 'pay' | 'receive' | 'deposit' | 'withdraw'
@@ -23,7 +24,6 @@ const actions = [
 ] as const
 const config = readHypeVaultConfig()
 const emailRequired = import.meta.env.VITE_HYPE_VAULT_EMAIL_LOGIN === 'true'
-const chainHex = `0x${HYPE_TEST_CHAIN_ID.toString(16)}`
 const errorCopy = (err: unknown) => err instanceof Error ? err.message.split('\n')[0].slice(0, 220) : 'Could not complete this vault action.'
 function readEntry(hash: string): { link: VaultLink | null; error: string } {
   if (!hash) return { link: null, error: '' }
@@ -59,6 +59,7 @@ export default function DashboardVault({ wallet, db }: { wallet?: MarketWallet; 
   }, [db])
   const epoch = useRef(0)
   const running = useRef(false)
+  const handshake = useRef<ReturnType<typeof openVaultWallet> | null>(null)
   const previousProvider = useRef(provider)
   const queuedEntry = useRef('')
   function showEntry(hash: string) {
@@ -82,6 +83,7 @@ export default function DashboardVault({ wallet, db }: { wallet?: MarketWallet; 
     if (!config) return
     const onChange = () => {
       epoch.current += 1
+      handshake.current = null
       running.current = false
       setBusy(false)
       setVault(null)
@@ -95,13 +97,19 @@ export default function DashboardVault({ wallet, db }: { wallet?: MarketWallet; 
       // Changing the picker must invalidate the previous wallet's journal and in-flight results.
       onChange()
     }
-    provider?.on?.('accountsChanged', onChange)
-    provider?.on?.('chainChanged', onChange)
+    const onAccounts = (accounts: unknown) => {
+      if (!handshake.current?.acceptAccounts(accounts)) onChange()
+    }
+    const onChain = (chain: unknown) => {
+      if (!handshake.current?.acceptChain(chain)) onChange()
+    }
+    provider?.on?.('accountsChanged', onAccounts)
+    provider?.on?.('chainChanged', onChain)
     provider?.on?.('disconnect', onChange)
     return () => {
       epoch.current += 1
-      provider?.removeListener?.('accountsChanged', onChange)
-      provider?.removeListener?.('chainChanged', onChange)
+      provider?.removeListener?.('accountsChanged', onAccounts)
+      provider?.removeListener?.('chainChanged', onChain)
       provider?.removeListener?.('disconnect', onChange)
     }
   }, [provider])
@@ -147,25 +155,16 @@ export default function DashboardVault({ wallet, db }: { wallet?: MarketWallet; 
     // Wallet account and chain events can fire during the switch; finish by using the
     // account and network reported afterward, not stale data from before switching.
     await withStatus(async id => {
-      if (await provider.request({ method: 'eth_chainId' }) !== chainHex) {
-        try { await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: chainHex }] }) }
-        catch (err) {
-          if ((err as { code?: number } | null)?.code !== 4902) throw new Error('Switch to Elysium Testnet in your wallet and reconnect.')
-          await provider.request({ method: 'wallet_addEthereumChain', params: [{
-            chainId: chainHex, chainName: 'Elysium Testnet',
-            rpcUrls: [HYPE_RPC], nativeCurrency: { name: 'Test HYPE', symbol: 'HYPE', decimals: 18 },
-          }] })
-          await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: chainHex }] })
-        }
-      }
-      const accounts = await provider.request({ method: 'eth_requestAccounts' })
-      if (await provider.request({ method: 'eth_chainId' }) !== chainHex) throw new Error('Select Elysium Testnet and reconnect.')
-      const address = Array.isArray(accounts) ? accounts[0] : undefined
-      if (typeof address !== 'string' || !/^0x[\da-f]{40}$/i.test(address)) throw new Error('No account is connected.')
+      const wallet = openVaultWallet(provider, () => epoch.current === id)
+      handshake.current = wallet
+      let address: string
+      try { address = await wallet.connect() }
+      finally { if (handshake.current === wallet) handshake.current = null }
+      if (epoch.current !== id) return
       let getRelayToken: (() => Promise<string | null>) | undefined
       if (config.hosted) {
         if (!db) throw new Error('Veylora account services are unavailable. Please try again.')
-        const verified = await connectElysiumMarket(db, provider)
+        const verified = await linkActiveElysiumWallet(db, provider, address, () => epoch.current === id)
         if (verified.address !== address.toLowerCase()) throw new Error('The connected wallet changed. Please reconnect.')
         getRelayToken = async () => {
           const { data, error } = await db.auth.getSession()
