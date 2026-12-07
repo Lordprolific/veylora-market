@@ -61,7 +61,7 @@ test('closed, anonymous and nonmatching-origin requests stop before the relay or
 })
 
 test('pass preview rejects login cookies, bearer credentials and missing passes without falling back to account sign-in', async () => {
-  const names = ['HYPE_RELAY_FUNCTION_ENABLED','HYPE_RELAY_PASS_PREVIEW','VERCEL_ENV']
+  const names = ['HYPE_RELAY_FUNCTION_ENABLED','HYPE_RELAY_PASS_PREVIEW','HYPE_RELAY_PASS_ENABLED','VERCEL_ENV']
   const env = Object.fromEntries(names.map(name => [name, process.env[name]]))
   const headers = { host:'preview.example', origin:'https://preview.example', 'content-type':'application/json' }
   const request = async (extra) => {
@@ -82,7 +82,11 @@ test('pass preview rejects login cookies, bearer credentials and missing passes 
     assert.equal(noPass.status,401)
     assert.match(noPass.body.error,/one-time relay pass/)
     process.env.VERCEL_ENV = 'production'
+    delete process.env.HYPE_RELAY_PASS_ENABLED
     assert.equal((await request({})).status,401)
+    process.env.HYPE_RELAY_PASS_ENABLED = 'true'
+    assert.equal((await request({authorization:'Bearer dummy-test-token'})).status,400)
+    assert.match((await request({})).body.error,/one-time relay pass/)
   } finally {
     for (const name of names) {
       if (env[name] === undefined) delete process.env[name]

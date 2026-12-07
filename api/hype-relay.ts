@@ -6,7 +6,7 @@ import {
 import { privateKeyToAccount } from 'viem/accounts'
 import { allowRequest, clientKey } from '../server/rate-limit.js'
 import { verifyRelayPass } from '../src/lib/hype-relay-pass.js'
-import { relayPassKey, relayPassPreviewEnabled } from '../server/hype-relay-pass-config.js'
+import { relayPassKey, relayPassEnabled } from '../server/hype-relay-pass-config.js'
 import { openRelayEnvelope } from '../server/hype-relay-key.js'
 import { authenticatedUser, bearerToken, sendJson, serviceClient, SupabaseRequestError } from '../server/supabase.js'
 
@@ -121,7 +121,7 @@ export default async function handler(req:Request,res:Response){
   if(req.method!=='GET'&&req.method!=='POST')return sendJson(res,405,{ok:false,code:'rejected',error:'Use GET or POST.'})
   if(!allowRequest('hype-relay:'+req.method+':'+clientKey(req.headers),req.method==='GET'?45:20))return sendJson(res,429,{ok:false,code:'relay_busy',error:'Too many relay requests.'})
   const token=bearerToken(req.headers)
-  const passMode=relayPassPreviewEnabled()
+  const passMode=relayPassEnabled()
   if(passMode&&(header(req,'authorization')!==undefined||header(req,'cookie')!==undefined))return sendJson(res,400,{ok:false,code:'rejected',error:'Relay requests must not include session credentials.'})
   if(!passMode&&!token)return sendJson(res,401,{ok:false,code:'rejected',error:'Verify your test wallet before using the relay.'})
   if(req.method==='POST'&&(!sameOrigin(req)||header(req,'content-type')?.split(';')[0]!=='application/json'||Number(header(req,'content-length')??0)>MAX_BODY)){

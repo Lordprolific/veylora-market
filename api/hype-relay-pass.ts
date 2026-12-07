@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { isAddress } from 'viem'
 import { allowRequest, clientKey } from '../server/rate-limit.js'
-import { relayPassKey, relayPassPreviewEnabled } from '../server/hype-relay-pass-config.js'
+import { relayPassKey, relayPassEnabled } from '../server/hype-relay-pass-config.js'
 import { passModulusBits, readPassHex, signBlindedRelayPass } from '../src/lib/hype-relay-pass.js'
 import { authenticatedUser, bearerToken, sendJson, serviceClient, SupabaseRequestError } from '../server/supabase.js'
 
@@ -11,7 +11,7 @@ type Response = { status:(code:number)=>{json:(body:unknown)=>unknown};setHeader
 export default async function handler(req:Request,res:Response) {
   res.setHeader?.('Cache-Control','no-store')
   const reply = (status:number,error:string) => sendJson(res,status,{ok:false,error})
-  if (!relayPassPreviewEnabled()) return reply(404,'Relay passes are not enabled.')
+  if (!relayPassEnabled()) return reply(404,'Relay passes are not enabled.')
   if (req.method !== 'POST') return reply(405,'Use POST.')
   if (typeof req.headers?.host !== 'string' || req.headers.origin !== 'https://' + req.headers.host ||
       typeof req.headers['content-type'] !== 'string' || req.headers['content-type'].split(';')[0] !== 'application/json') {
@@ -33,7 +33,8 @@ export default async function handler(req:Request,res:Response) {
     const linked=await db.from('elysium_identities').select('identity_address').eq('user_id',user.id).maybeSingle()
     const wallet=linked.data?.identity_address
     if (linked.error || typeof wallet !== 'string' || !isAddress(wallet) ||
-        !process.env.HYPE_RELAY_PREVIEW_WALLETS?.split(',').some(entry=>entry.trim().toLowerCase()===wallet.toLowerCase())) {
+        (process.env.VERCEL_ENV !== 'production' &&
+         !process.env.HYPE_RELAY_PREVIEW_WALLETS?.split(',').some(entry=>entry.trim().toLowerCase()===wallet.toLowerCase()))) {
       return reply(403,'This test wallet is not allowed to request relay passes.')
     }
     const key=await relayPassKey(pool,'private')
