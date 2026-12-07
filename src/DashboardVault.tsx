@@ -315,6 +315,8 @@ export default function DashboardVault({ wallet, db }: { wallet?: MarketWallet; 
       </div>
     </div>
     <p className="hype-vault-footnote"><KeyRound size={15} aria-hidden="true"/> Deposits and withdrawals are public. This test vault stores spendable notes in this browser. Do not clear its site data while funds remain.</p>
-    {config?.hosted && <p className="hype-vault-footnote">The relay checks your linked wallet before submitting. Your wallet is not published as the private transfer sender, but the relay can associate your signed-in account with the request.</p>}
+    {config?.hosted && <p className="hype-vault-footnote">{import.meta.env.VITE_HYPE_RELAY_PASS_VERIFY_JWK
+      ? 'Sign-in is used to issue up to four one-time relay passes per linked wallet per UTC day. Payment requests use a pass instead of your wallet session. IP and timing can still reveal patterns.'
+      : 'The relay checks your linked wallet before submitting. Your wallet is not published as the private transfer sender, but the relay can associate your signed-in account with the request.'}</p>}
   </section>
 }
