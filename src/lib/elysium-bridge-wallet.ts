@@ -195,7 +195,7 @@ export async function submitBridgePlan(provider: Provider, plan: BridgePlan, rpc
   await confirmWallet(provider, plan.chain, plan.from)
   await checkChain(rpc, plan.chain)
   const fresh = await quote(plan, rpc)
-  if (fresh.maximumFee > plan.maximumFee) throw new Error('The gas quote increased. Review the updated fee before approving.')
+  if ((fresh.maximumFee * 4n) / 5n > plan.maximumFee) throw new Error('The gas quote increased. Review the updated fee before approving.')
   await confirmWallet(provider, plan.chain, plan.from)
   beforeSend?.()
   const hash = await provider.request({ method: 'eth_sendTransaction', params: [{ ...request(plan), chainId: numberToHex(plan.chain) }] })

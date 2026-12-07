@@ -33,11 +33,11 @@ const event = {
 }
 const rollup='0xEbf08e34941fd93a0Fc1cD89dbBF7447267039Df'
 const confirmed={address:rollup,topics:encodeEventTopics({abi,eventName:'AssertionConfirmed',args:{assertionHash:id}}),data:encodeAbiParameters(['bytes32','bytes32'].map(type),[bh,root])}
-function fakeRpc({wrongChain=false,wrongBridge=false,spent=false,wrongRoot=false,unconfirmed=false,balance='0x1000000000000000'}={}) {
+function fakeRpc({wrongChain=false,wrongBridge=false,spent=false,wrongRoot=false,unconfirmed=false,balance='0x1000000000000000',price='0x5f5e100'}={}) {
   return async (chain,method,params)=>{
     if(method==='eth_chainId')return numberToHex(wrongChain ? 999 : chain)
     if(method==='eth_estimateGas')return '0x10000'
-    if(method==='eth_gasPrice')return '0x5f5e100'
+    if(method==='eth_gasPrice')return price
     if(method==='eth_getBalance')return balance
     if(method==='eth_getTransactionReceipt' && chain===99801)return {transactionHash:hash,status:'0x1',logs:[event]}
     if(method==='eth_getBlockByHash' && chain===99801)return {hash:bh,sendRoot:root,sendCount:unconfirmed?'0x2a':'0x2b'}
@@ -86,4 +86,18 @@ test('a switch to mainnet or another account fails closed; the checked tx is the
   assert.equal(requests.filter(x=>x.method==='eth_sendTransaction').length,0)
   assert.equal(await submitBridgePlan(provider(998,account),plan,fakeRpc()),hash)
   assert.deepEqual(requests.at(-1).params,[{from:account,to:INBOX,data:'0x439370b1',value:numberToHex(amount),chainId:'0x3e6'}])
+})
+
+test('a small gas change fits the displayed allowance; a larger change does not open a wallet approval', async () => {
+  const plan=await prepareNativeBridge('deposit',account,'0.001',fakeRpc())
+  let approved=0
+  const provider={request:async({method})=>{
+    if(method==='eth_chainId')return '0x3e6'
+    if(method==='eth_accounts')return [account]
+    if(method==='eth_sendTransaction'){approved++;return hash}
+  }}
+  await assert.rejects(submitBridgePlan(provider,plan,fakeRpc({price:numberToHex(135_000_000)})),/quote increased/)
+  assert.equal(approved,0)
+  assert.equal(await submitBridgePlan(provider,plan,fakeRpc({price:numberToHex(110_000_000)})),hash)
+  assert.equal(approved,1)
 })
