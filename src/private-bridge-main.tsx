@@ -69,6 +69,7 @@ function BridgeTracker({ direction, choose }: { direction: Direction; choose: (v
     }
   }, [wallet?.provider])
   function track(next: Hash) {
+    setPlan(null)
     try { sessionStorage.setItem(key, next) } catch { /* The current view can still track this transfer. */ }
     setResult(null)
     setAutomaticCheckQueued(false)
@@ -157,6 +158,7 @@ function BridgeTracker({ direction, choose }: { direction: Direction; choose: (v
   }
 
   function clear() {
+    setPlan(null)
     try { sessionStorage.removeItem(key) } catch { /* Storage may be unavailable. */ }
     setHash(null)
     setClaimHash(null)
@@ -238,7 +240,7 @@ function BridgeTracker({ direction, choose }: { direction: Direction; choose: (v
           <form onSubmit={event => { event.preventDefault(); check() }}>
             <div className="bridge-options">
               <label htmlFor="bridge-source-hash">{sourceName} transaction hash</label>
-              <input id="bridge-source-hash" value={input} onChange={event => { setInput(event.target.value); setInputError(false) }}
+              <input id="bridge-source-hash" value={input} onChange={event => { setInput(event.target.value); setInputError(false); setPlan(null) }}
                 autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false}
                 placeholder="0x…" aria-invalid={inputError} aria-describedby={inputError ? 'bridge-format-error' : undefined}/>
               {inputError && <span id="bridge-format-error" role="alert">Paste the full 0x transaction hash from {sourceName}.</span>}
