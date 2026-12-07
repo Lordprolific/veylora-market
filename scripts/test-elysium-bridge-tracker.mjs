@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { concatHex, encodeAbiParameters, encodeEventTopics, keccak256, numberToHex, parseAbi, zeroHash } from 'viem'
-import { BRIDGE, INBOX, nativeDepositHash, readNativeDeposit, trackNativeBridge } from '../src/lib/elysium-bridge-tracker.ts'
+import { BRIDGE, INBOX, nativeDepositHash, pollNativeBridge, readNativeDeposit, trackNativeBridge } from '../src/lib/elysium-bridge-tracker.ts'
 
 const sender = '0x' + '11'.repeat(20)
 const recipient = '0x' + '22'.repeat(20)
@@ -76,4 +76,70 @@ test('wrong chains, malformed receipts, reverts and outages cannot confirm', asy
     { tx: { ...childTransaction, to: sender } }, { tx: { ...childTransaction, value: '0x1' } },
     { tx: { ...childTransaction, type: '0x2' } },
   ]) assert.equal((await trackNativeBridge(sourceHash, mock(args))).state, 'unavailable')
+})
+
+function fakePollClock() {
+  let elapsed = 0
+  let next
+  return {
+    date: () => elapsed,
+    schedule(run, ms) {
+      assert.equal(next, undefined)
+      next = { run, ms }
+      return () => { next = undefined }
+    },
+    async tick() {
+      await Promise.resolve()
+      if (!next) return false
+      const { run, ms } = next
+      next = undefined
+      elapsed += ms
+      run()
+      await Promise.resolve()
+      return true
+    },
+  }
+}
+
+test('polling survives an outage and catches a receipt arriving after 78 seconds', async () => {
+  const clock = fakePollClock()
+  const seen = []
+  const stop = pollNativeBridge(sourceHash, (result, queued) => seen.push({ time: clock.date(), state: result.state, queued }), {
+    schedule: clock.schedule,
+    lookup: async hash => {
+      assert.equal(hash, sourceHash)
+      const t = clock.date()
+      if (t === 30_000 || t === 45_000) throw new Error('temporary rate limit')
+      if (t < 78_000) return { state: 'destination-pending' }
+      return { state: 'wallet-confirmed' }
+    },
+  })
+  while (await clock.tick()) {}
+  assert.deepEqual(seen.map(x => x.time), [0, 15_000, 30_000, 45_000, 60_000, 75_000, 90_000])
+  assert.equal(seen[2].state, 'unavailable')
+  assert.equal(seen[3].queued, true)
+  assert.deepEqual(seen.at(-1), { time: 90_000, state: 'wallet-confirmed', queued: false })
+  stop()
+})
+
+test('exhausted polling pauses without declaring a failure; manual restart rechecks the same hash', async () => {
+  const clock = fakePollClock()
+  const seen = []
+  const start = () => pollNativeBridge(sourceHash, (result, queued) => seen.push({ time: clock.date(), state: result.state, queued }), {
+    schedule: clock.schedule,
+    lookup: async hash => {
+      assert.equal(hash, sourceHash)
+      return { state: 'source-pending' }
+    },
+  })
+  const stop = start()
+  while (await clock.tick()) {}
+  assert.equal(seen.length, 8)
+  assert.deepEqual(seen.at(-1), { time: 105_000, state: 'source-pending', queued: false })
+  stop()
+  const stopRestart = start()
+  await clock.tick()
+  assert.deepEqual(seen.at(-1), { time: 120_000, state: 'source-pending', queued: true })
+  stopRestart()
+  assert.equal(await clock.tick(), false)
 })

@@ -5,14 +5,12 @@ import { ArrowDown, ArrowUpRight, Check, CircleHelp, RotateCcw } from 'lucide-re
 import { formatEther } from 'viem'
 import type { Hash } from 'viem'
 import {
-  TARGET_EXPLORER, TESTNET_BRIDGE_URL, trackNativeBridge, validSourceHash,
+  TARGET_EXPLORER, TESTNET_BRIDGE_URL, pollNativeBridge, validSourceHash,
 } from './lib/elysium-bridge-tracker'
 import type { BridgeResult } from './lib/elysium-bridge-tracker'
 import './private-bridge.css'
 
 const SESSION_KEY = 'vey.elysium-testnet.bridge.source.v1'
-const POLL_MS = 15_000
-const MAX_ATTEMPTS = 5
 
 function savedHash(): Hash | null {
   try {
@@ -37,27 +35,16 @@ function BridgeTracker() {
   const [hash, setHash] = useState(savedHash)
   const [input, setInput] = useState(() => savedHash() ?? '')
   const [result, setResult] = useState<BridgeResult | null>(null)
+  const [automaticCheckQueued, setAutomaticCheckQueued] = useState(false)
   const [revision, refresh] = useState(0)
   const [inputError, setInputError] = useState(false)
 
   useEffect(() => {
     if (!hash) return
-    let cancelled = false
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let attempts = 0
-    async function poll(value: Hash) {
-      const next = await trackNativeBridge(value)
-      if (cancelled) return
+    return pollNativeBridge(hash, (next, queued) => {
       setResult(next)
-      attempts += 1
-      const pending = next.state === 'source-pending' || next.state === 'destination-pending'
-      if (pending && attempts < MAX_ATTEMPTS) timer = setTimeout(() => void poll(value), POLL_MS)
-    }
-    void poll(hash)
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
+      setAutomaticCheckQueued(queued)
+    })
   }, [hash, revision])
 
   function check() {
@@ -69,6 +56,7 @@ function BridgeTracker() {
     setInputError(false)
     try { sessionStorage.setItem(SESSION_KEY, source) } catch { /* Tracking still works in this view. */ }
     setResult(null)
+    setAutomaticCheckQueued(false)
     setHash(source)
     refresh(n => n + 1)
   }
@@ -79,7 +67,10 @@ function BridgeTracker() {
     setInput('')
     setInputError(false)
     setResult(null)
+    setAutomaticCheckQueued(false)
   }
+
+  const canWait = result?.state === 'source-pending' || result?.state === 'destination-pending' || result?.state === 'unavailable'
 
   return <div className="bridge-shell">
     <header className="bridge-header">
@@ -131,6 +122,9 @@ function BridgeTracker() {
               {result?.state === 'wallet-confirmed' && <Check size={16} aria-hidden="true"/>}
               {result ? stateCopy[result.state] : 'Checking HyperEVM Testnet…'}
             </p>
+            {canWait && <p className="bridge-hint">{automaticCheckQueued
+              ? 'Automatic checks are still running. You can also check this hash again now.'
+              : 'Automatic checks paused. Use Check again to look up the same hash. This won’t send another transaction.'}</p>}
             <dl className="bridge-record bridge-receipt">
               <div><dt>Source hash</dt><dd><code>{hash}</code></dd></div>
               {result && 'deposit' in result && <>

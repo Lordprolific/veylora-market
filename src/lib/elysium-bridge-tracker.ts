@@ -146,3 +146,51 @@ export async function trackNativeBridge(sourceHash: Hash, rpc: Rpc = rpcRequest)
     return { state: 'unavailable' }
   }
 }
+
+const POLL_INTERVAL_MS = 15_000
+const POLL_ATTEMPTS = 8
+type Cancel = () => void
+type PollOptions = {
+  lookup?: (hash: Hash) => Promise<BridgeResult>
+  schedule?: (run: () => void, ms: number) => Cancel
+}
+
+function schedulePoll(run: () => void, ms: number): Cancel {
+  const timer = setTimeout(run, ms)
+  return () => clearTimeout(timer)
+}
+
+/**
+ * Read-only tracking window. Checks at t=0 through at least t=105 s, counting
+ * from one completed attempt to the next. A new invocation starts a fresh
+ * window; neither timeout nor retry submits a transaction.
+ */
+export function pollNativeBridge(
+  hash: Hash,
+  onCheck: (result: BridgeResult, automaticCheckQueued: boolean) => void,
+  { lookup = trackNativeBridge, schedule = schedulePoll }: PollOptions = {},
+): Cancel {
+  let cancelled = false
+  let cancelScheduled: Cancel | undefined
+  let attempts = 0
+  async function check() {
+    if (cancelled) return
+    let result: BridgeResult
+    try {
+      result = await lookup(hash)
+    } catch {
+      result = { state: 'unavailable' }
+    }
+    if (cancelled) return
+    attempts += 1
+    const retryable = result.state === 'source-pending' || result.state === 'destination-pending' || result.state === 'unavailable'
+    const retry = retryable && attempts < POLL_ATTEMPTS
+    onCheck(result, retry)
+    if (retry && !cancelled) cancelScheduled = schedule(() => void check(), POLL_INTERVAL_MS)
+  }
+  void check()
+  return () => {
+    cancelled = true
+    cancelScheduled?.()
+  }
+}

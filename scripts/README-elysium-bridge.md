@@ -28,3 +28,8 @@ Run `node --test scripts/test-elysium-bridge-tracker.mjs` (Node 22.18+ with
 TypeScript stripping) and `npm run build`. The automated test fixture uses
 synthetic addresses, receipts and positive/negative RPC mocks. A genuine native
 deposit tree and the Kinetiq handoff must still be checked on testnet.
+
+The same hash is checked every 15 seconds for up to eight attempts (at least
+105 seconds from the first to the eighth check). A missing receipt or temporary
+RPC error cannot confirm failure. After the window pauses, **Check again**
+starts a new read-only window for the same hash without re-submitting funds.
