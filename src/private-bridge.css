@@ -49,3 +49,10 @@ a { color:inherit }
 .bridge-footer a { display:inline-flex; gap:5px; align-items:center; font-family:'Inter Tight Variable',Inter,sans-serif; font-size:.85rem; letter-spacing:normal }
 @media (max-width:690px) { .bridge-grid { grid-template-columns:1fr } }
 @media (max-width:365px) { .bridge-chip { font-size:.59rem } .bridge-brand { font-size:.9rem } }
+.bridge-link { text-decoration:none; line-height:1.4 }
+.bridge-options input { width:100%; min-height:44px; padding:8px 10px; border:1px solid #9186aa80; border-radius:4px; color:#faf9fe; background:#252538; font:inherit; font-size:16px }
+.bridge-options input:focus-visible { outline:2px solid #d7d2ff; outline-offset:2px }
+.bridge-options [role=alert] { color:#ffd0d0; line-height:1.45 }
+.bridge-primary:disabled { opacity:.72; cursor:wait }
+.bridge-receipt { margin-top:14px }
+.bridge-receipt a { color:#ded5ff; text-underline-offset:3px }
