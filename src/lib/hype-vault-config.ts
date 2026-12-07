@@ -1,7 +1,9 @@
 // The production build stays read-only until a specific Veylora testnet deployment
 // and relay are both verified. Never infer a pool from the chain or default to mainnet.
 export const HYPE_TEST_CHAIN_ID = 99801
-export const HYPE_RPC = 'https://testnet-rpc.elysium.kinetiq.xyz'
+const defaultTestRpc = 'https://testnet-rpc.elysium.kinetiq.xyz'
+const configuredRpc = String(import.meta.env.VITE_HYPE_TESTNET_RPC_URL ?? '')
+export const HYPE_RPC = /^https:\/\/[^/?#@\s]+(?:\/[^?#@\s]*)?$/.test(configuredRpc) ? configuredRpc : defaultTestRpc
 
 export type HypeVaultConfig = {
   pool: `0x${string}`
