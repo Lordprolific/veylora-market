@@ -1,9 +1,11 @@
 # Elysium Testnet bridge verification
 
-The bridge page hands users off to the Kinetiq Testnet bridge. Veylora does not
-sign, submit, or store wallet credentials. Only a public transaction hash is
-remembered in browser session storage, to preserve it across an accidental
-refresh. The hash is sent directly to the selected public RPCs over HTTPS.
+The bridge stays on VeyLora. Native deposit, withdrawal and claim calls are
+prepared in the browser and approved by the user's wallet. Testnet chain
+IDs, the connected account, the canonical contracts and gas are checked
+before approvals. The site does not hold any wallet key. Public
+transaction hashes are retained in browser session storage for tracking;
+read-only checks use public testnet RPCs over HTTPS.
 
 Supported verification: **native HYPE** in both testnet directions. Deposits
 from HyperEVM Testnet 998 to Elysium Testnet 99801 require one canonical
@@ -24,14 +26,10 @@ Veylora Vault deposit is needed; this tracker cannot certify that vault step.
 - In the reverse direction, check the Elysium receipt, the pinned HyperEVM
   Outbox's pairing with the canonical Bridge and active status, and the
   Outbox spent bit at the withdrawal position. An unspent message is not a
-  credit and is not labelled claimable. Kinetiq handles eligibility, proofs,
-  and submission of the separate HyperEVM claim, which needs testnet gas.
-- Before offering direct signing or claiming a private composable route, capture
-  the current Kinetiq app route, an authorized 998 test transfer with a linked 99801
-  receipt, and the recorded, spendable Veylora Vault note. Do not substitute a
-  simulation, fake hash or a destination wallet balance for the vault evidence.
+  credit and is not labelled claimable. VeyLora derives a proof against the confirmed canonical root and prepares a separate HyperEVM claim for wallet approval. The claim still needs HyperEVM Testnet gas; this version does not sponsor it or deduct fees from the payout.
+- Verify the linked 998-to-99801 delivery and the exact Outbox claim independently. A wallet credit is never represented as a spendable Vault note; adding funds to the Vault is a separate wallet-approved action.
 
-Run `node --test scripts/test-elysium-bridge-tracker.mjs` (Node 22.18+ with
+Run `node --test scripts/test-elysium-bridge-tracker.mjs scripts/test-elysium-bridge-wallet.mjs` (Node 22.18+ with
 TypeScript stripping) and `npm run build`. The automated test fixture uses
 synthetic addresses, receipts and positive/negative RPC mocks. A genuine native
 deposit tree and the Kinetiq handoff must still be checked on testnet.
