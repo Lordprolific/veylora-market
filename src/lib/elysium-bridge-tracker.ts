@@ -1,7 +1,7 @@
-import { concatHex, decodeEventLog, getAddress, isAddress, keccak256, numberToHex, parseAbi, sliceHex, toRlp } from 'viem'
+import { concatHex, decodeEventLog, encodeFunctionData, getAddress, isAddress, keccak256, numberToHex, parseAbi, sliceHex, toRlp } from 'viem'
 import type { Address, Hash, Hex } from 'viem'
 
-export const TESTNET_BRIDGE_URL = 'https://elysium.kinetiq.xyz/testnet-bridge'
+export const TESTNET_BRIDGE_URL = 'https://testnet.elysium.kinetiq.xyz/bridge/'
 export const TARGET_EXPLORER = 'https://explorer-elysium-testnet.t.conduit.xyz/tx/'
 export const SOURCE_CHAIN = 998
 export const TARGET_CHAIN = 99801
@@ -11,6 +11,14 @@ export const TARGET_CHAIN = 99801
 // These constants are for receipt verification only, never transaction submission.
 export const INBOX = '0x11178Df40CBf87a4343f4B3F8B09B366ceFA8Ec0'
 export const BRIDGE = '0x36dAbc3CEE2E1084B7d04c8015Ef68Cac78f4f37'
+export const OUTBOX = '0x87391d602aaffb3fe8051eccdb75d6eee8c31060'
+const ARBSYS = '0x0000000000000000000000000000000000000064'
+const withdrawalAbi = parseAbi([
+  'event L2ToL1Tx(address caller, address indexed destination, uint256 indexed hash, uint256 indexed position, uint256 arbBlockNum, uint256 ethBlockNum, uint256 timestamp, uint256 callvalue, bytes data)',
+  'function isSpent(uint256 index) view returns (bool)',
+  'function bridge() view returns (address)',
+  'function allowedOutboxes(address outbox) view returns (bool)',
+])
 const PARENT_RPC = 'https://rpc.hyperliquid-testnet.xyz/evm'
 const CHILD_RPC = 'https://elysium-testnet-rpc.hypedexer.com'
 const NATIVE_DEPOSIT_KIND = 12
@@ -27,6 +35,7 @@ type ChildTransaction = { hash: Hash; type: Hex; from: Address; to: Address; val
 type Candidate = { childHash: Hash; sender: Address; recipient: Address; amount: bigint }
 export type BridgeResult =
   | { state: 'source-pending' | 'source-failed' | 'unsupported' | 'unavailable' }
+  | { state: 'withdrawal-pending' | 'withdrawal-claimed'; withdrawal: { position: bigint; recipient: Address; amount: bigint } }
   | { state: 'destination-pending' | 'destination-failed' | 'wallet-confirmed'; deposit: Candidate }
 
 export function validSourceHash(value: string): value is Hash {
@@ -145,6 +154,41 @@ export async function trackNativeBridge(sourceHash: Hash, rpc: Rpc = rpcRequest)
     // Rate limits and outages are not proof of missing, failed, or confirmed settlement.
     return { state: 'unavailable' }
   }
+}
+
+export async function trackNativeWithdrawal(sourceHash: Hash, rpc: Rpc = rpcRequest): Promise<BridgeResult> {
+  if (!validSourceHash(sourceHash)) return { state: 'unsupported' }
+  try {
+    await checkNetwork(rpc, CHILD_RPC, TARGET_CHAIN)
+    const receipt = await rpc<RpcReceipt | null>(CHILD_RPC, 'eth_getTransactionReceipt', [sourceHash])
+    if (!receipt) return { state: 'source-pending' }
+    if (!lowerEqual(receipt.transactionHash, sourceHash)) return { state: 'unavailable' }
+    if (receipt.status === '0x0') return { state: 'source-failed' }
+    if (receipt.status !== '0x1') return { state: 'unavailable' }
+    const messages = receipt.logs.flatMap(log => {
+      if (!lowerEqual(log.address, ARBSYS)) return []
+      try {
+        const event = decodeEventLog({ abi: withdrawalAbi, data: log.data, topics: log.topics, strict: true })
+        return event.eventName === 'L2ToL1Tx' ? [event.args] : []
+      } catch { return [] }
+    })
+    if (messages.length !== 1) return { state: 'unsupported' }
+    const { destination, position, callvalue, data } = messages[0]
+    if (callvalue <= 0n || data !== '0x' || /^0x0{40}$/.test(destination)) return { state: 'unsupported' }
+    await checkNetwork(rpc, PARENT_RPC, SOURCE_CHAIN)
+    const call = (to: Address, input: Hex) => rpc<Hex>(PARENT_RPC, 'eth_call', [{ to, data: input }, 'latest'])
+    const [paired, active, spent] = await Promise.all([
+      call(OUTBOX, encodeFunctionData({ abi: withdrawalAbi, functionName: 'bridge' })),
+      call(BRIDGE, encodeFunctionData({ abi: withdrawalAbi, functionName: 'allowedOutboxes', args: [OUTBOX] })),
+      call(OUTBOX, encodeFunctionData({ abi: withdrawalAbi, functionName: 'isSpent', args: [position] })),
+    ])
+    if (!lowerEqual(paired, numberToHex(BigInt(BRIDGE), { size: 32 })) || active !== numberToHex(1, { size: 32 })
+      || (spent !== numberToHex(0, { size: 32 }) && spent !== numberToHex(1, { size: 32 }))) return { state: 'unavailable' }
+    return {
+      state: BigInt(spent) === 1n ? 'withdrawal-claimed' : 'withdrawal-pending',
+      withdrawal: { position, recipient: destination, amount: callvalue },
+    }
+  } catch { return { state: 'unavailable' } }
 }
 
 const POLL_INTERVAL_MS = 15_000
