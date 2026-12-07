@@ -75,13 +75,21 @@ function getProver(circuit: 'shield' | 'transfer' | 'unshield'): Promise<Prover>
   return work
 }
 
-export function createHypeVault(config: HypeVaultConfig, account: Address, provider: EIP1193Provider) {
+export function createHypeVault(config: HypeVaultConfig, account: Address, provider: EIP1193Provider, getRelayToken?: () => Promise<string | null>) {
   const pool = getAddress(config.pool)
   const api = createPublicClient({ chain, transport: http(HYPE_RPC, { timeout: 20_000, retryCount: 1 }), pollingInterval: 1_250 })
   const wallet = createWalletClient({ chain, account, transport: custom(provider) })
-  const relayOptions = { url: config.relay, fetch: ((input, init) => fetch(input, {
-    ...init, credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30_000),
-  })) as typeof fetch }
+  const relayOptions = { url: config.relay, fetch: (async (input, init) => {
+    const headers = new Headers(init?.headers)
+    if (config.hosted) {
+      if (input !== '/api/hype-relay' || window.location.protocol !== 'https:') throw new Error('Expected the same-origin test relay.')
+      const token = await getRelayToken?.().catch(() => null)
+      if (!token) return new Response(JSON.stringify({ ok: false, code: 'rejected', error: 'Verify your testnet wallet again.' }), { status: 401 })
+      headers.set('Authorization', 'Bearer ' + token)
+    }
+    return fetch(input, { ...init, headers, redirect: 'error', credentials: 'omit', cache: 'no-store',
+      referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(45_000) })
+  }) as typeof fetch }
   const relayReady = async () => {
     const state = (await relayStatus(relayOptions)).find(item => item.chainId === chain.id)
     if (!state?.enabled || !state.relayer || state.lowBalance || state.gasHigh) throw new Error('The testnet relay is unavailable.')

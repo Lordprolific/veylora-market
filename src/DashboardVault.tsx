@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowDownToLine, ArrowUpRight, KeyRound, LockKeyhole, QrCode, ShieldCheck } from 'lucide-react'
 import type { Address, EIP1193Provider } from 'viem'
-import type { MarketWallet } from './lib/elysium-market-auth'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { connectElysiumMarket, linkedElysiumWallet, type MarketWallet } from './lib/elysium-market-auth'
 import type { HypeVault, HypeVaultSnapshot, VaultCommand } from './lib/hype-vault'
 import { HYPE_RPC, HYPE_TEST_CHAIN_ID, readHypeVaultConfig } from './lib/hype-vault-config'
 import { makeInvoice, parseVaultLink, vaultEntryEvent, vaultEntryLink, vaultLink, type VaultLink } from './lib/hype-payment-links'
@@ -30,7 +31,7 @@ function readEntry(hash: string): { link: VaultLink | null; error: string } {
   catch (err) { return { link: null, error: errorCopy(err) } }
 }
 
-export default function DashboardVault({ wallet }: { wallet?: MarketWallet }) {
+export default function DashboardVault({ wallet, db }: { wallet?: MarketWallet; db: SupabaseClient | null }) {
   const provider = wallet?.provider
   const [entry] = useState(() => readEntry(vaultEntryLink()))
   const [link, setLink] = useState(entry.link)
@@ -133,6 +134,17 @@ export default function DashboardVault({ wallet }: { wallet?: MarketWallet }) {
       if (await provider.request({ method: 'eth_chainId' }) !== chainHex) throw new Error('Select Elysium Testnet and reconnect.')
       const address = Array.isArray(accounts) ? accounts[0] : undefined
       if (typeof address !== 'string' || !/^0x[\da-f]{40}$/i.test(address)) throw new Error('No account is connected.')
+      let getRelayToken: (() => Promise<string | null>) | undefined
+      if (config.hosted) {
+        if (!db) throw new Error('Veylora account services are unavailable. Please try again.')
+        const verified = await connectElysiumMarket(db, provider)
+        if (verified.address !== address.toLowerCase()) throw new Error('The connected wallet changed. Please reconnect.')
+        getRelayToken = async () => {
+          const { data, error } = await db.auth.getSession()
+          const token = data.session?.access_token
+          return !error && token && await linkedElysiumWallet(token) === verified.address ? token : null
+        }
+      }
       if (epoch.current !== id) return
       // The lazy-loaded Circom prover expects the Node Buffer global. Set only
       // the browser implementation, and only when a user opens a configured vault.
@@ -142,7 +154,7 @@ export default function DashboardVault({ wallet }: { wallet?: MarketWallet }) {
       }
       const { createHypeVault } = await import('./lib/hype-vault')
       if (epoch.current !== id) return
-      const client = createHypeVault(config, address as Address, provider as EIP1193Provider)
+      const client = createHypeVault(config, address as Address, provider as EIP1193Provider, getRelayToken)
       const next = await client.refresh()
       if (epoch.current === id) { setVault(client); setSnapshot(next) }
     })
@@ -270,5 +282,6 @@ export default function DashboardVault({ wallet }: { wallet?: MarketWallet }) {
       </div>
     </div>
     <p className="hype-vault-footnote"><KeyRound size={15} aria-hidden="true"/> Deposits and withdrawals are public. This test vault stores spendable notes in this browser. Do not clear its site data while funds remain.</p>
+    {config?.hosted && <p className="hype-vault-footnote">The relay checks your linked wallet before submitting. Your wallet is not published as the private transfer sender, but the relay can associate your signed-in account with the request.</p>}
   </section>
 }

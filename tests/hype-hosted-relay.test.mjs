@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { build } from 'esbuild'
+
+const bundle = await build({
+  entryPoints: ['api/hype-relay.ts'], bundle: true, platform: 'node', format: 'cjs', write: false,
+})
+const entry = { exports: {} }
+Function('module', 'exports', 'require', bundle.outputFiles[0].text)(
+  entry, entry.exports, (await import('node:module')).createRequire(import.meta.url),
+)
+const { default: handler, parseRelayPayload } = entry.exports
+const hex = (length, nibble = '1') => '0x' + nibble.repeat(length * 2)
+const input = { action: 'transfer', chainId: 99801, proof: hex(256), root: hex(32), nullifier: hex(32, '2'), commitments: [hex(32, '3'), hex(32, '4')] }
+
+test('accepts the Elysium Testnet transfer shape and rejects other chains, actions and invalid proofs', () => {
+  assert.equal(parseRelayPayload(input).functionName, 'transfer')
+  for (const patch of [{ chainId: 99901 }, { action: 'memo' }, { proof: hex(255) }, { commitments: [hex(32)] }]) {
+    assert.throws(() => parseRelayPayload({ ...input, ...patch }))
+  }
+})
+
+test('bounds public exit amount and accepts only the native test asset', () => {
+  const exit = { ...input, action: 'unshield', asset: hex(20, '0'), to: hex(20), amount: '100000000000000000' }
+  assert.equal(parseRelayPayload(exit).functionName, 'unshield')
+  assert.throws(() => parseRelayPayload({ ...exit, amount: '100000000000000001' }))
+  assert.throws(() => parseRelayPayload({ ...exit, asset: hex(20, '2') }))
+})
+
+test('closed, anonymous and nonmatching-origin requests stop before the relay or database', async () => {
+  const env = process.env.HYPE_RELAY_FUNCTION_ENABLED
+  const request = async (headers = {}) => {
+    let status
+    await handler({ method: 'POST', headers, body: input }, {
+      status(value) { status = value; return this },
+      json() {},
+    })
+    return status
+  }
+  try {
+    process.env.HYPE_RELAY_FUNCTION_ENABLED = 'false'
+    assert.equal(await request(), 503)
+    process.env.HYPE_RELAY_FUNCTION_ENABLED = 'true'
+    assert.equal(await request(), 401)
+    assert.equal(await request({ host: 'preview.example', origin: 'https://other.example',
+      'content-type': 'application/json', authorization: 'Bearer dummy-test-token' }), 403)
+  } finally {
+    if (env === undefined) delete process.env.HYPE_RELAY_FUNCTION_ENABLED
+    else process.env.HYPE_RELAY_FUNCTION_ENABLED = env
+  }
+})

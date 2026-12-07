@@ -10,6 +10,7 @@ export type HypeVaultConfig = {
   codeHash: `0x${string}`
   block: bigint
   relay: string
+  hosted: boolean
 }
 
 export function readHypeVaultConfig(env = import.meta.env): HypeVaultConfig | null {
@@ -21,8 +22,9 @@ export function readHypeVaultConfig(env = import.meta.env): HypeVaultConfig | nu
   if (!/^0x[\da-f]{40}$/i.test(pool) || /^0x0+$/i.test(pool) ||
     !/^0x[\da-f]{64}$/i.test(codeHash) || /^0x0+$/i.test(codeHash) || !/^[1-9]\d{0,12}$/.test(block)) return null
   try {
+    if (relay === '/api/hype-relay') return { pool: pool as HypeVaultConfig['pool'], codeHash: codeHash as HypeVaultConfig['codeHash'], block: BigInt(block), relay, hosted: true }
     const url = new URL(relay)
     if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return null
-    return { pool: pool as HypeVaultConfig['pool'], codeHash: codeHash as HypeVaultConfig['codeHash'], block: BigInt(block), relay: url.href }
+    return { pool: pool as HypeVaultConfig['pool'], codeHash: codeHash as HypeVaultConfig['codeHash'], block: BigInt(block), relay: url.href, hosted: false }
   } catch { return null }
 }
