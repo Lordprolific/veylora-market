@@ -57,6 +57,8 @@ function BridgeTracker({ direction, choose }: { direction: Direction; choose: (v
   const [problem, setProblem] = useState('')
   const [claimHash, setClaimHash] = useState(() => savedHash(key+'.claim'))
   const busyRef = useRef(false)
+  const walletReviewRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (plan) walletReviewRef.current?.focus() }, [plan])
   const intentKey = 'vey.testnet.bridge.wallet-review'
   useEffect(() => watchMarketWallets(setWallets), [])
   useEffect(() => {
@@ -215,7 +217,7 @@ function BridgeTracker({ direction, choose }: { direction: Direction; choose: (v
             </div>
             <button type="submit" className="bridge-primary" disabled={busy}>{reverse ? 'Review withdrawal' : 'Review deposit'} <ArrowUpRight size={18} aria-hidden="true"/></button>
           </form>
-          {plan && <div className="bridge-approval" aria-label="Wallet approval summary">
+          {plan && <div className="bridge-approval" ref={walletReviewRef} tabIndex={-1} aria-label="Wallet approval summary">
             <p><b>{plan.kind === 'claim' ? 'Claim' : plan.kind === 'withdraw' ? 'Withdraw' : 'Deposit'} {formatEther(plan.amount)} test HYPE</b></p>
             <p>Wallet: <code>{plan.recipient}</code></p>
             <p>Approve on {plan.chain === 998 ? 'HyperEVM Testnet (998)' : 'Elysium Testnet (99801)'}. Estimated gas allowance: {formatEther(plan.maximumFee)} test HYPE.</p>
@@ -261,7 +263,7 @@ function BridgeTracker({ direction, choose }: { direction: Direction; choose: (v
                 <div><dt>Recipient</dt><dd>{result.withdrawal.recipient}</dd></div>
                 <div><dt>Native amount</dt><dd>{formatEther(result.withdrawal.amount)} HYPE</dd></div>
                 <div><dt>Outbox position</dt><dd>{result.withdrawal.position.toString()}</dd></div>
-                {result.state === 'withdrawal-pending' && <div><dt>HyperEVM claim</dt><dd><button type="button" className="bridge-back" disabled={busy || !!claimHash} onClick={() => void review('claim')}>Review claim</button></dd></div>}
+                {result.state === 'withdrawal-pending' && <div><dt>HyperEVM claim</dt><dd><button type="button" className="bridge-back" disabled={busy || !!claimHash} onClick={() => void review('claim')}>{busy && !plan ? 'Checking wallet…' : 'Review claim'}</button></dd></div>}
                 {claimHash && <div><dt>Submitted claim hash</dt><dd><code>{claimHash}</code></dd></div>}
               </>}
               {result && 'deposit' in result && <>

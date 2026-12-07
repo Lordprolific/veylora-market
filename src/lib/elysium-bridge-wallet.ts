@@ -83,7 +83,7 @@ export async function connectBridgeWallet(provider: Provider, chain: TestChain) 
 }
 export type BridgePlan = Readonly<{
   kind: BridgeDirection | 'claim'; chain: TestChain; from: Address; to: Address; data: Hex; value: Hex;
-  amount: bigint; maximumFee: bigint; recipient: Address;
+  amount: bigint; maximumFee: bigint; gasLimit: bigint; recipient: Address;
 }>
 export function nativeBridgeRequest(direction: BridgeDirection, account: Address, input: string) {
   const value = input.trim()
@@ -95,18 +95,21 @@ export function nativeBridgeRequest(direction: BridgeDirection, account: Address
     ? { kind: direction, chain: SOURCE_CHAIN, from, to: INBOX as Address, data: encodeFunctionData({ abi, functionName: 'depositEth' }), value: numberToHex(amount), amount, recipient: from } as const
     : { kind: direction, chain: TARGET_CHAIN, from, to: ARBSYS as Address, data: encodeFunctionData({ abi, functionName: 'withdrawEth', args: [from] }), value: numberToHex(amount), amount, recipient: from } as const
 }
-function request(plan: Omit<BridgePlan, 'maximumFee'>) {
+function request(plan: Omit<BridgePlan, 'maximumFee' | 'gasLimit'>) {
   return { from: plan.from, to: plan.to, data: plan.data, value: plan.value }
 }
-async function quote(plan: Omit<BridgePlan, 'maximumFee'>, rpc: BridgeRpc): Promise<BridgePlan> {
+async function quote(plan: Omit<BridgePlan, 'maximumFee' | 'gasLimit'>, rpc: BridgeRpc): Promise<BridgePlan> {
   const tx = request(plan), chain = plan.chain
   const [gas, price, balance] = await Promise.all([
     rpc(chain, 'eth_estimateGas', [tx]), rpc(chain, 'eth_gasPrice'), rpc(chain, 'eth_getBalance', [plan.from, 'latest']),
   ]).catch(() => { throw new Error('The testnet could not estimate this action. Check your test HYPE balance and try again.') })
-  const maximumFee = (bigintQuantity(gas) * bigintQuantity(price) * 5n + 3n) / 4n
+  const estimate = bigintQuantity(gas)
+  // Elysium's poster fees can move between estimating the ArbSys call and mining it.
+  const gasLimit = chain === TARGET_CHAIN ? (estimate * 7n + 3n) / 4n : (estimate * 6n + 4n) / 5n
+  const maximumFee = (gasLimit * bigintQuantity(price) * 5n + 3n) / 4n
   if (maximumFee > parseEther('0.01') || maximumFee <= 0n) throw new Error('The estimated network fee is outside the testnet limit.')
   if (bigintQuantity(balance) < bigintQuantity(plan.value) + maximumFee) throw new Error(`Not enough test HYPE for this action and gas on ${NAMES[chain]}.`)
-  return { ...plan, maximumFee }
+  return { ...plan, gasLimit, maximumFee }
 }
 async function ethCall(rpc: BridgeRpc, chain: TestChain, to: Address, data: Hex): Promise<Hex> {
   const result = await rpc(chain, 'eth_call', [{ to, data }, 'latest'])
@@ -198,7 +201,7 @@ export async function submitBridgePlan(provider: Provider, plan: BridgePlan, rpc
   if ((fresh.maximumFee * 4n) / 5n > plan.maximumFee) throw new Error('The gas quote increased. Review the updated fee before approving.')
   await confirmWallet(provider, plan.chain, plan.from)
   beforeSend?.()
-  const hash = await provider.request({ method: 'eth_sendTransaction', params: [{ ...request(plan), chainId: numberToHex(plan.chain) }] })
+  const hash = await provider.request({ method: 'eth_sendTransaction', params: [{ ...request(plan), gas: numberToHex(fresh.gasLimit), chainId: numberToHex(plan.chain) }] })
   if (typeof hash !== 'string' || !validSourceHash(hash)) throw new Error('The wallet did not return a hash. Check wallet activity before trying again.')
   return hash
 }

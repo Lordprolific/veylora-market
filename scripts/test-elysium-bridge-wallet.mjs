@@ -58,7 +58,9 @@ function fakeRpc({wrongChain=false,wrongBridge=false,spent=false,wrongRoot=false
 }
 test('tests chain pairing and fee before opening the wallet', async () => {
   const plan=await prepareNativeBridge('deposit',account,'0.001',fakeRpc())
-  assert.equal(plan.maximumFee,8192000000000n)
+  assert.equal(plan.maximumFee,9830500000000n)
+  const out=await prepareNativeBridge('withdraw',account,'0.001',fakeRpc())
+  assert.equal(out.gasLimit,114688n)
   await assert.rejects(prepareNativeBridge('deposit',account,'0.001',fakeRpc({wrongBridge:true})),/Inbox/)
   await assert.rejects(prepareNativeBridge('deposit',account,'0.001',fakeRpc({wrongChain:true})),/testnet only/)
   await assert.rejects(prepareNativeBridge('withdraw',account,'0.001',fakeRpc({balance:'0x0'})),/enough test HYPE/)
@@ -85,7 +87,7 @@ test('a switch to mainnet or another account fails closed; the checked tx is the
   await assert.rejects(submitBridgePlan(provider(998,other),plan,fakeRpc()),/account or network changed/)
   assert.equal(requests.filter(x=>x.method==='eth_sendTransaction').length,0)
   assert.equal(await submitBridgePlan(provider(998,account),plan,fakeRpc()),hash)
-  assert.deepEqual(requests.at(-1).params,[{from:account,to:INBOX,data:'0x439370b1',value:numberToHex(amount),chainId:'0x3e6'}])
+  assert.deepEqual(requests.at(-1).params,[{from:account,to:INBOX,data:'0x439370b1',value:numberToHex(amount),gas:numberToHex(plan.gasLimit),chainId:'0x3e6'}])
 })
 
 test('a small gas change fits the displayed allowance; a larger change does not open a wallet approval', async () => {
