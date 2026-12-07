@@ -5,7 +5,7 @@ import {
 } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { allowRequest, clientKey } from '../server/rate-limit.js'
-import { openRelayEnvelope, relayBootstrapPublicKey } from '../server/hype-relay-key.js'
+import { openRelayEnvelope } from '../server/hype-relay-key.js'
 import { authenticatedUser, bearerToken, sendJson, serviceClient, SupabaseRequestError } from '../server/supabase.js'
 
 type Request = { method?: string; body?: unknown; headers?: Record<string,string|string[]|undefined> }
@@ -35,6 +35,12 @@ const object=(i:unknown):i is Record<string,unknown>=>!!i&&typeof i==='object'&&
 const sameOrigin=(req:Request)=>{try{const o=header(req,'origin'),h=header(req,'host');if(!o||!h)return false;const u=new URL(o);return u.origin===o&&u.protocol==='https:'&&u.host.toLowerCase()===h.toLowerCase()}catch{return false}}
 const missing=()=>new Reject('The testnet relay is unavailable.','relay_unavailable',503)
 const uncertain=()=>new Reject('Submission status is uncertain. Do not retry until the hash is verified.','maybe_sent',503)
+export function permitsRelayWallet(environment:string|undefined,previewAllowlist:string|undefined,address:unknown){
+  if(typeof address!=='string'||!isAddress(address))return false
+  if(environment==='production')return true
+  const allowed=previewAllowlist?.split(',').map(entry=>entry.trim().toLowerCase())??[]
+  return allowed.some(entry=>isAddress(entry)&&entry===address.toLowerCase())
+}
 
 export function parseRelayPayload(raw:unknown):Parsed {
   if(!object(raw)||JSON.stringify(raw).length>MAX_BODY||raw.chainId!==CHAIN_ID||!hex(raw.proof,256)||!hex(raw.root,32)||!hex(raw.nullifier,32))throw rejected('Invalid test relay request.')
@@ -109,12 +115,6 @@ async function lane(db:Database,c:Config){
 export default async function handler(req:Request,res:Response){
   res.setHeader?.('Cache-Control','no-store')
   res.setHeader?.('X-Content-Type-Options','nosniff')
-  // No wallet key is exposed. Only the public wrapping key is served for a branch-scoped provisioning run.
-  if(req.method==='GET'&&process.env.HYPE_RELAY_BOOTSTRAP==='true'&&header(req,'x-veylora-relay-bootstrap')==='v1'){
-    if(!allowRequest('hype-relay-bootstrap:'+clientKey(req.headers),12))return sendJson(res,429,{ok:false})
-    try{return sendJson(res,200,{chainId:CHAIN_ID,wrapKey:relayBootstrapPublicKey()})}
-    catch{return sendJson(res,503,{ok:false})}
-  }
   if(process.env.HYPE_RELAY_FUNCTION_ENABLED!=='true')return sendJson(res,503,{ok:false,code:'relay_unavailable',error:'Test HYPE relay is not enabled.'})
   if(req.method!=='GET'&&req.method!=='POST')return sendJson(res,405,{ok:false,code:'rejected',error:'Use GET or POST.'})
   if(!allowRequest('hype-relay:'+req.method+':'+clientKey(req.headers),req.method==='GET'?45:20))return sendJson(res,429,{ok:false,code:'relay_busy',error:'Too many relay requests.'})
@@ -133,6 +133,9 @@ export default async function handler(req:Request,res:Response){
     const user=await authenticatedUser(db,token)
     const linked=await db.from('elysium_identities').select('identity_address').eq('user_id',user.id).maybeSingle()
     if(linked.error||!linked.data)return sendJson(res,401,{ok:false,code:'rejected',error:'Verify your Elysium Testnet wallet before using the relay.'})
+    if(!permitsRelayWallet(process.env.VERCEL_ENV,process.env.HYPE_RELAY_PREVIEW_WALLETS,linked.data.identity_address)){
+      return sendJson(res,403,{ok:false,code:'rejected',error:'This wallet is not part of the test relay preview.'})
+    }
     const c=config()
     await assertPool(c)
     const status=await lane(db,c)

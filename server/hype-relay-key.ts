@@ -5,15 +5,13 @@ const pkcs8Prefix = Buffer.from('302e020100300506032b656e04220420','hex')
 const spkiPrefix = Buffer.from('302a300506032b656e032100','hex')
 
 function seedKey() {
-  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!secret || secret.length < 40) throw new Error('Missing relay bootstrap configuration.')
-  const seed = Buffer.from(hkdfSync('sha256', secret, context, 'x25519 receiving key', 32))
+  const secret = process.env.HYPE_RELAY_WRAPPING_SECRET
+  if (!secret || !/^[0-9a-f]{64}$/i.test(secret)) throw new Error('Missing relay bootstrap configuration.')
+  const dedicated = Buffer.from(secret, 'hex')
+  const seed = Buffer.from(hkdfSync('sha256', dedicated, context, 'x25519 receiving key', 32))
+  dedicated.fill(0)
   try { return createPrivateKey({key:Buffer.concat([pkcs8Prefix,seed]),format:'der',type:'pkcs8'}) }
   finally { seed.fill(0) }
-}
-
-export function relayBootstrapPublicKey() {
-  return createPublicKey(seedKey()).export({format:'der',type:'spki'}).subarray(-32).toString('base64url')
 }
 
 export function openRelayEnvelope(input: string, binding: string): `0x${string}` {

@@ -9,9 +9,19 @@ const entry = { exports: {} }
 Function('module', 'exports', 'require', bundle.outputFiles[0].text)(
   entry, entry.exports, (await import('node:module')).createRequire(import.meta.url),
 )
-const { default: handler, parseRelayPayload } = entry.exports
+const { default: handler, parseRelayPayload, permitsRelayWallet } = entry.exports
 const hex = (length, nibble = '1') => '0x' + nibble.repeat(length * 2)
 const input = { action: 'transfer', chainId: 99801, proof: hex(256), root: hex(32), nullifier: hex(32, '2'), commitments: [hex(32, '3'), hex(32, '4')] }
+
+test('hosted previews default to a closed wallet allowlist', () => {
+  const tester = hex(20, 'a')
+  assert.equal(permitsRelayWallet('preview', undefined, tester), false)
+  assert.equal(permitsRelayWallet('preview', 'malformed,' + tester, tester), true)
+  assert.equal(permitsRelayWallet('preview', tester, hex(20, 'b')), false)
+  assert.equal(permitsRelayWallet(undefined, undefined, tester), false)
+  assert.equal(permitsRelayWallet('production', undefined, tester), true)
+  assert.equal(permitsRelayWallet('production', undefined, 'malformed'), false)
+})
 
 test('accepts the Elysium Testnet transfer shape and rejects other chains, actions and invalid proofs', () => {
   assert.equal(parseRelayPayload(input).functionName, 'transfer')
