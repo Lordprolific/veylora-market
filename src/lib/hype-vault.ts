@@ -80,11 +80,32 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
   const api = createPublicClient({ chain, transport: http(HYPE_RPC, { timeout: 20_000, retryCount: 1 }), pollingInterval: 1_250 })
   const wallet = createWalletClient({ chain, account, transport: custom(provider) })
   const previewKey = config.hosted ? String(import.meta.env.VITE_HYPE_RELAY_PASS_VERIFY_JWK ?? '') : ''
-  const passReady = previewKey ? (async () => {
+  type CachedPass = { message: string; signature: string }
+  const passCache = previewKey ? `veylora-relay-passes-v1:${pool.toLowerCase()}:${previewKey}` : ''
+  let volatilePasses: CachedPass[] = []
+  function readPasses(): CachedPass[] {
+    if (!passCache) return []
+    try {
+      const items = JSON.parse(localStorage.getItem(passCache) ?? '[]')
+      return Array.isArray(items) ? items.slice(0,4).filter(p =>
+        typeof p?.message === 'string' && /^[a-f0-9]{100,400}$/.test(p.message) &&
+        typeof p?.signature === 'string' && /^[a-f0-9]{768}$/.test(p.signature)) : []
+    } catch { return volatilePasses }
+  }
+  function writePasses(passes: CachedPass[]) {
+    volatilePasses = passes
+    try { localStorage.setItem(passCache, JSON.stringify(passes)) } catch { /* private browser: use memory */ }
+  }
+  async function passLock<T>(work: () => Promise<T>): Promise<T> {
+    return navigator.locks ? navigator.locks.request(passCache, work) : work()
+  }
+  const passReady = previewKey ? passLock(async () => {
+    if (readPasses().length) return
+
     const token = await getRelayToken?.()
     if (!token) throw new Error('Verify your test wallet before requesting relay passes.')
     const { blindRelayPass, passSigningAlgorithm } = await import('./hype-relay-pass')
-    const key = await crypto.subtle.importKey('jwk', JSON.parse(previewKey), passSigningAlgorithm, false, ['verify'])
+    const key = await crypto.subtle.importKey('jwk', JSON.parse(previewKey), passSigningAlgorithm, true, ['verify'])
     const batch = await Promise.all(Array.from({ length: 4 }, () => blindRelayPass(key, pool.toLowerCase())))
     const response = await fetch('/api/hype-relay-pass', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
@@ -96,8 +117,8 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     if (!response.ok || !Array.isArray(result.signatures) || result.signatures.length !== batch.length) {
       throw new Error(typeof result.error === 'string' ? result.error : 'Relay passes are unavailable.')
     }
-    return await Promise.all(batch.map((pass, i) => pass.finalize(result.signatures[i])))
-  })().catch(() => null) : null
+    writePasses(await Promise.all(batch.map((pass, i) => pass.finalize(result.signatures[i]))))
+  }).catch(() => undefined) : null
   const relayOptions = { url: config.relay, fetch: (async (input, init) => {
     const headers = new Headers(init?.headers)
     let body = init?.body
@@ -106,7 +127,13 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       if (passReady) {
         headers.delete('Authorization')
         if (init?.method === 'POST') {
-          const pass = (await passReady)?.shift()
+          await passReady
+          const pass = await passLock(async () => {
+            const passes = readPasses()
+            const next = passes.shift()
+            writePasses(passes)
+            return next
+          })
           if (!pass || typeof body !== 'string') return new Response(JSON.stringify({
             ok: false, code: 'rejected', error: 'No one-time relay passes are available in this session.',
           }), { status: 401 })
@@ -122,7 +149,10 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(45_000) })
   }) as typeof fetch }
   const relayReady = async () => {
-    if (passReady && !(await passReady)?.length) throw new Error('No one-time relay passes are available in this session.')
+    if (passReady) {
+      await passReady
+      if (!readPasses().length) throw new Error('No one-time relay passes are available. Reconnect tomorrow for a new batch.')
+    }
     const state = (await relayStatus(relayOptions)).find(item => item.chainId === chain.id)
     if (!state?.enabled || !state.relayer || state.lowBalance || state.gasHigh) throw new Error('The testnet relay is unavailable.')
   }
