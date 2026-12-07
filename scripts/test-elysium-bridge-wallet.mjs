@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {encodeAbiParameters,encodeEventTopics,numberToHex,parseAbi,toFunctionSelector} from 'viem'
-import {nativeBridgeRequest,prepareNativeBridge,prepareNativeClaim,submitBridgePlan} from '../src/lib/elysium-bridge-wallet.ts'
+import {bridgeRpc,nativeBridgeRequest,prepareNativeBridge,prepareNativeClaim,submitBridgePlan} from '../src/lib/elysium-bridge-wallet.ts'
 import {BRIDGE,INBOX,OUTBOX} from '../src/lib/elysium-bridge-tracker.ts'
 const account='0x1111111111111111111111111111111111111111'
 const other='0x2222222222222222222222222222222222222222'
@@ -102,4 +102,17 @@ test('a small gas change fits the displayed allowance; a larger change does not 
   assert.equal(approved,0)
   assert.equal(await submitBridgePlan(provider,plan,fakeRpc({price:numberToHex(110_000_000)})),hash)
   assert.equal(approved,1)
+})
+test('a rate-limited HyperEVM read falls back, but sending transactions is never an RPC option', async () => {
+  const original=globalThis.fetch, requests=[]
+  try {
+    globalThis.fetch=async (url)=>{
+      requests.push(url)
+      return requests.length===1 ? new Response('',{status:429}) : Response.json({jsonrpc:'2.0',id:1,result:'0x3e6'})
+    }
+    assert.equal(await bridgeRpc(998,'eth_chainId'),'0x3e6')
+    assert.deepEqual(requests,['https://rpc.hyperliquid-testnet.xyz/evm','https://998.rpc.thirdweb.com'])
+    await assert.rejects(bridgeRpc(998,'eth_sendRawTransaction',['0x00']),/Only read-only/)
+    assert.equal(requests.length,2)
+  }finally{globalThis.fetch=original}
 })

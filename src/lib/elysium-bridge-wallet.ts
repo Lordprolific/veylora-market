@@ -34,16 +34,23 @@ const word = /^(?:0x)[a-f0-9]{64}$/i
 const quantity = /^0x[0-9a-f]+$/i
 const lowerEq = (a: unknown, b: string) => typeof a === 'string' && a.toLowerCase() === b.toLowerCase()
 export type BridgeRpc = (chain: TestChain, method: string, params?: unknown[]) => Promise<unknown>
+const readMethods = new Set(['eth_chainId','eth_estimateGas','eth_gasPrice','eth_getBalance','eth_call','eth_blockNumber','eth_getLogs','eth_getBlockByHash','eth_getTransactionReceipt'])
 export const bridgeRpc: BridgeRpc = async (chain, method, params = []) => {
-  const req = await fetch(BRIDGE_RPCS[chain], {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-    signal: AbortSignal.timeout(10_000), credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', redirect: 'error',
-  })
-  if (!req.ok) throw new Error('The testnet RPC is unavailable. No transaction was submitted.')
-  const body = await req.json()
-  if (body?.id !== 1 || body.error || !Object.prototype.hasOwnProperty.call(body, 'result')) throw new Error('The testnet could not verify this action.')
-  return body.result
+  if (!readMethods.has(method)) throw new Error('Only read-only testnet RPC calls are allowed here.')
+  const paths = chain === SOURCE_CHAIN ? [BRIDGE_RPCS[chain], 'https://998.rpc.thirdweb.com'] : [BRIDGE_RPCS[chain]]
+  for (const url of paths) {
+    try {
+      const req = await fetch(url, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+        signal: AbortSignal.timeout(8_000), credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', redirect: 'error',
+      })
+      if (!req.ok) continue
+      const body = await req.json()
+      if (body?.id === 1 && !body.error && Object.prototype.hasOwnProperty.call(body, 'result')) return body.result
+    } catch { /* An alternate read-only provider is safe; transaction approval never uses this path. */ }
+  }
+  throw new Error('The testnet RPC could not verify this action. No transaction was submitted.')
 }
 function bigintQuantity(data: unknown) {
   if (typeof data !== 'string' || !quantity.test(data)) throw new Error('Unexpected testnet response.')
