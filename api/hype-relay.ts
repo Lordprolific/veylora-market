@@ -5,6 +5,8 @@ import {
 } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { allowRequest, clientKey } from '../server/rate-limit.js'
+import { verifyRelayPass } from '../src/lib/hype-relay-pass.js'
+import { relayPassKey, relayPassPreviewEnabled } from '../server/hype-relay-pass-config.js'
 import { openRelayEnvelope } from '../server/hype-relay-key.js'
 import { authenticatedUser, bearerToken, sendJson, serviceClient, SupabaseRequestError } from '../server/supabase.js'
 
@@ -119,7 +121,9 @@ export default async function handler(req:Request,res:Response){
   if(req.method!=='GET'&&req.method!=='POST')return sendJson(res,405,{ok:false,code:'rejected',error:'Use GET or POST.'})
   if(!allowRequest('hype-relay:'+req.method+':'+clientKey(req.headers),req.method==='GET'?45:20))return sendJson(res,429,{ok:false,code:'relay_busy',error:'Too many relay requests.'})
   const token=bearerToken(req.headers)
-  if(!token)return sendJson(res,401,{ok:false,code:'rejected',error:'Verify your test wallet before using the relay.'})
+  const passMode=relayPassPreviewEnabled()
+  if(passMode&&(header(req,'authorization')!==undefined||header(req,'cookie')!==undefined))return sendJson(res,400,{ok:false,code:'rejected',error:'Relay requests must not include session credentials.'})
+  if(!passMode&&!token)return sendJson(res,401,{ok:false,code:'rejected',error:'Verify your test wallet before using the relay.'})
   if(req.method==='POST'&&(!sameOrigin(req)||header(req,'content-type')?.split(';')[0]!=='application/json'||Number(header(req,'content-length')??0)>MAX_BODY)){
     return sendJson(res,403,{ok:false,code:'rejected',error:'Relay submissions require a same-origin HTTPS request.'})
   }
@@ -129,14 +133,26 @@ export default async function handler(req:Request,res:Response){
   let active:{db:Database;relayer:string;id:string}|undefined
   try{
     const call=req.method==='POST'?parseRelayPayload(req.body):null
+    const pass=passMode&&call?(req.body as Record<string,unknown>).pass:null
+    if(passMode&&call&&!object(pass))throw rejected('A one-time relay pass is required.',401)
     const db=serviceClient()
-    const user=await authenticatedUser(db,token)
-    const linked=await db.from('elysium_identities').select('identity_address').eq('user_id',user.id).maybeSingle()
-    if(linked.error||!linked.data)return sendJson(res,401,{ok:false,code:'rejected',error:'Verify your Elysium Testnet wallet before using the relay.'})
-    if(!permitsRelayWallet(process.env.VERCEL_ENV,process.env.HYPE_RELAY_PREVIEW_WALLETS,linked.data.identity_address)){
-      return sendJson(res,403,{ok:false,code:'rejected',error:'This wallet is not part of the test relay preview.'})
+    let actor:string|undefined
+    if(!passMode){
+      const user=await authenticatedUser(db,token!)
+      const linked=await db.from('elysium_identities').select('identity_address').eq('user_id',user.id).maybeSingle()
+      if(linked.error||!linked.data)return sendJson(res,401,{ok:false,code:'rejected',error:'Verify your Elysium Testnet wallet before using the relay.'})
+      if(!permitsRelayWallet(process.env.VERCEL_ENV,process.env.HYPE_RELAY_PREVIEW_WALLETS,linked.data.identity_address)){
+        return sendJson(res,403,{ok:false,code:'rejected',error:'This wallet is not part of the test relay preview.'})
+      }
+      actor=createHmac('sha256',process.env.SUPABASE_SERVICE_ROLE_KEY!).update(`veylora-testnet-relay-rate-v1:${new Date().toISOString().slice(0,10)}:${user.id}`).digest('hex')
     }
     const c=config()
+    let passId:string|undefined
+    if(object(pass)){
+      const key=await relayPassKey(c.pool,'public')
+      try{passId=await verifyRelayPass(key,c.pool.toLowerCase(),{message:pass.message,signature:pass.signature})}
+      catch{throw rejected('Invalid relay pass.',401)}
+    }
     await assertPool(c)
     const status=await lane(db,c)
     if(!call){
@@ -144,14 +160,14 @@ export default async function handler(req:Request,res:Response){
       return sendJson(res,200,{networks:[{chainId:CHAIN_ID,key:'elysium',relayer:c.account.address,enabled:status.state==='ready',memo:false,lowBalance,gasHigh}]})
     }
     const id=randomUUID()
-    const actor=createHmac('sha256',process.env.SUPABASE_SERVICE_ROLE_KEY!).update(`veylora-testnet-relay-rate-v1:${new Date().toISOString().slice(0,10)}:${user.id}`).digest('hex')
     const data=call.functionName==='transfer'
       ?encodeFunctionData({abi:funcs,functionName:call.functionName,args:call.args})
       :encodeFunctionData({abi:funcs,functionName:call.functionName,args:call.args})
-    const job=await access<LaneResult>(db,'hype_relay_v1_take',{
-      p_relayer:c.relayer,p_pool:c.pool.toLowerCase(),p_nullifier:call.nullifier,p_digest:keccak256(data),p_actor:actor,p_id:id,
+    const job=await access<LaneResult>(db,passMode?'hype_relay_pass_take':'hype_relay_v1_take',{
+      p_relayer:c.relayer,p_pool:c.pool.toLowerCase(),p_nullifier:call.nullifier,p_digest:keccak256(data),...(passMode?{p_pass:passId}:{p_actor:actor}),p_id:id,
     })
     if(job.state==='replay'&&hex(job.hash,32))return sendJson(res,200,{ok:true,hash:job.hash})
+    if(job.state==='pass_spent')throw rejected('This one-time relay pass has already been used.',409)
     if(job.state==='conflict')throw new Reject('That note has another submitted operation.','maybe_sent',409)
     if(job.state==='rate'||job.state==='busy')throw new Reject('The test relay limit was reached. Try again later.','relay_busy',429)
     if(job.state!=='leased')throw new Reject('The test relay is awaiting reconciliation.','relay_paused',503)

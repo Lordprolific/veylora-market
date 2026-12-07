@@ -56,3 +56,8 @@ a { color:inherit }
 .bridge-primary:disabled { opacity:.72; cursor:wait }
 .bridge-receipt { margin-top:14px }
 .bridge-receipt a { color:#ded5ff; text-underline-offset:3px }
+.bridge-wallet-form { margin-top: 16px }
+.bridge-approval { border:1px solid #8b83a75c; padding:10px 12px; margin-top:13px; border-radius:4px; overflow-wrap:anywhere; font-size:.85rem }
+.bridge-approval p { margin:.35rem 0 }
+.bridge-approval .bridge-back { margin-top:8px }
+.bridge-problem { color:#ffd0d0; font-size:.85rem; line-height:1.5 }
