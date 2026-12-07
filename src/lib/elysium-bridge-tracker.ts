@@ -1,0 +1,196 @@
+import { concatHex, decodeEventLog, getAddress, isAddress, keccak256, numberToHex, parseAbi, sliceHex, toRlp } from 'viem'
+import type { Address, Hash, Hex } from 'viem'
+
+export const TESTNET_BRIDGE_URL = 'https://elysium.kinetiq.xyz/testnet-bridge'
+export const TARGET_EXPLORER = 'https://explorer-elysium-testnet.t.conduit.xyz/tx/'
+export const SOURCE_CHAIN = 998
+export const TARGET_CHAIN = 99801
+
+// Canonical post-Nitro rollup pairing from the Hypedexer-operated node config:
+// Enigma-Validator/elysium-rpc-node@e24d657da78ab5e3ed0a14697f13586265a56100.
+// These constants are for receipt verification only, never transaction submission.
+export const INBOX = '0x11178Df40CBf87a4343f4B3F8B09B366ceFA8Ec0'
+export const BRIDGE = '0x36dAbc3CEE2E1084B7d04c8015Ef68Cac78f4f37'
+const PARENT_RPC = 'https://rpc.hyperliquid-testnet.xyz/evm'
+const CHILD_RPC = 'https://elysium-testnet-rpc.hypedexer.com'
+const NATIVE_DEPOSIT_KIND = 12
+
+const abi = parseAbi([
+  'event InboxMessageDelivered(uint256 indexed messageNum, bytes data)',
+  'event MessageDelivered(uint256 indexed messageIndex, bytes32 indexed beforeInboxAcc, address inbox, uint8 kind, address sender, bytes32 messageDataHash, uint256 baseFeeL1, uint64 timestamp)',
+])
+
+type RpcLog = { address: Address; data: Hex; topics: [Hex, ...Hex[]] }
+type RpcReceipt = { transactionHash: Hash; status: Hex; logs: RpcLog[] }
+type ChildTransaction = { hash: Hash; type: Hex; from: Address; to: Address; value: Hex }
+
+type Candidate = { childHash: Hash; sender: Address; recipient: Address; amount: bigint }
+export type BridgeResult =
+  | { state: 'source-pending' | 'source-failed' | 'unsupported' | 'unavailable' }
+  | { state: 'destination-pending' | 'destination-failed' | 'wallet-confirmed'; deposit: Candidate }
+
+export function validSourceHash(value: string): value is Hash {
+  return /^0x[a-f0-9]{64}$/i.test(value) && value.startsWith('0x')
+}
+
+function lowerEqual(a: unknown, b: string) {
+  return typeof a === 'string' && a.toLowerCase() === b.toLowerCase()
+}
+
+// Matches Arbitrum SDK EthDepositMessage.calculateDepositTxId and Nitro's
+// typed DepositTx encoding. Request IDs are fixed-width, value and chain minimal.
+export function nativeDepositHash(messageNumber: bigint, sender: Address, recipient: Address, amount: bigint): Hash {
+  return keccak256(concatHex(['0x64', toRlp([
+    numberToHex(TARGET_CHAIN), numberToHex(messageNumber, { size: 32 }), sender, recipient, numberToHex(amount),
+  ])]))
+}
+
+export function readNativeDeposit(logs: RpcLog[]): Candidate | null {
+  const inboxMessages = new Map<bigint, Hex[]>()
+  const bridgeMessages: { index: bigint; sender: Address; dataHash: Hash }[] = []
+
+  for (const log of logs) {
+    const inbox = lowerEqual(log.address, INBOX)
+    const bridge = lowerEqual(log.address, BRIDGE)
+    if (!inbox && !bridge) continue
+    try {
+      const event = decodeEventLog({ abi, data: log.data, topics: log.topics })
+      if (inbox && event.eventName === 'InboxMessageDelivered') {
+        const { messageNum, data } = event.args
+        // Arbitrum packs a 20-byte destination followed by the 32-byte native value.
+        if (data.length === 106) inboxMessages.set(messageNum, [...(inboxMessages.get(messageNum) ?? []), data])
+      } else if (bridge && event.eventName === 'MessageDelivered') {
+        const { messageIndex, sender, inbox: linkedInbox, kind, messageDataHash } = event.args
+        if (kind === NATIVE_DEPOSIT_KIND && lowerEqual(linkedInbox, INBOX)) {
+          bridgeMessages.push({ index: messageIndex, sender, dataHash: messageDataHash })
+        }
+      }
+    } catch { /* Other events or malformed logs cannot establish a deposit. */ }
+  }
+
+  if (bridgeMessages.length !== 1) return null
+  const deposits: Candidate[] = []
+  for (const { index, sender, dataHash } of bridgeMessages) {
+    const candidates = inboxMessages.get(index) ?? []
+    if (candidates.length !== 1) continue
+    const [data] = candidates
+    if (!lowerEqual(keccak256(data), dataHash)) continue
+    const recipient = getAddress(sliceHex(data, 0, 20))
+    const amount = BigInt(sliceHex(data, 20, 52))
+    if (amount <= 0n) continue
+    deposits.push({ childHash: nativeDepositHash(index, sender, recipient, amount), sender, recipient, amount })
+  }
+  // Do not pick a recipient or amount on the user's behalf in a batched receipt.
+  return deposits.length === 1 ? deposits[0] : null
+}
+
+type Rpc = <T>(url: string, method: string, params: unknown[]) => Promise<T>
+
+const rpcRequest: Rpc = async <T,>(url: string, method: string, params: unknown[]): Promise<T> => {
+  const timeout = new AbortController()
+  const timer = setTimeout(() => timeout.abort(), 12_000)
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      signal: timeout.signal,
+      credentials: 'omit',
+      cache: 'no-store',
+      referrerPolicy: 'no-referrer',
+    })
+    if (!response.ok) throw new Error('RPC unavailable')
+    const data = await response.json()
+    if (data.id !== 1 || data.error || !Object.prototype.hasOwnProperty.call(data, 'result')) throw new Error('RPC unavailable')
+    return data.result as T
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function checkNetwork(rpc: Rpc, url: string, id: number) {
+  const chain = await rpc<Hex>(url, 'eth_chainId', [])
+  if (BigInt(chain) !== BigInt(id)) throw new Error('Wrong RPC network')
+}
+
+export async function trackNativeBridge(sourceHash: Hash, rpc: Rpc = rpcRequest): Promise<BridgeResult> {
+  if (!validSourceHash(sourceHash)) return { state: 'unsupported' }
+  try {
+    await checkNetwork(rpc, PARENT_RPC, SOURCE_CHAIN)
+    const source = await rpc<RpcReceipt | null>(PARENT_RPC, 'eth_getTransactionReceipt', [sourceHash])
+    if (!source) return { state: 'source-pending' }
+    if (!lowerEqual(source.transactionHash, sourceHash)) return { state: 'unavailable' }
+    if (source.status === '0x0') return { state: 'source-failed' }
+    if (source.status !== '0x1') return { state: 'unavailable' }
+
+    const deposit = readNativeDeposit(source.logs)
+    if (!deposit) return { state: 'unsupported' }
+
+    await checkNetwork(rpc, CHILD_RPC, TARGET_CHAIN)
+    const receipt = await rpc<RpcReceipt | null>(CHILD_RPC, 'eth_getTransactionReceipt', [deposit.childHash])
+    if (!receipt) return { state: 'destination-pending', deposit }
+    if (!lowerEqual(receipt.transactionHash, deposit.childHash)) return { state: 'unavailable' }
+    if (receipt.status === '0x0') return { state: 'destination-failed', deposit }
+    if (receipt.status !== '0x1') return { state: 'unavailable' }
+
+    const tx = await rpc<ChildTransaction | null>(CHILD_RPC, 'eth_getTransactionByHash', [deposit.childHash])
+    if (!tx) return { state: 'destination-pending', deposit }
+    if (!lowerEqual(tx.hash, deposit.childHash) || tx.type !== '0x64'
+      || !isAddress(tx.from, { strict: false }) || !lowerEqual(tx.from, deposit.sender)
+      || !isAddress(tx.to, { strict: false }) || !lowerEqual(tx.to, deposit.recipient)
+      || BigInt(tx.value) !== deposit.amount) return { state: 'unavailable' }
+
+    return { state: 'wallet-confirmed', deposit }
+  } catch {
+    // Rate limits and outages are not proof of missing, failed, or confirmed settlement.
+    return { state: 'unavailable' }
+  }
+}
+
+const POLL_INTERVAL_MS = 15_000
+const POLL_ATTEMPTS = 8
+type Cancel = () => void
+type PollOptions = {
+  lookup?: (hash: Hash) => Promise<BridgeResult>
+  schedule?: (run: () => void, ms: number) => Cancel
+}
+
+function schedulePoll(run: () => void, ms: number): Cancel {
+  const timer = setTimeout(run, ms)
+  return () => clearTimeout(timer)
+}
+
+/**
+ * Read-only tracking window. Checks at t=0 through at least t=105 s, counting
+ * from one completed attempt to the next. A new invocation starts a fresh
+ * window; neither timeout nor retry submits a transaction.
+ */
+export function pollNativeBridge(
+  hash: Hash,
+  onCheck: (result: BridgeResult, automaticCheckQueued: boolean) => void,
+  { lookup = trackNativeBridge, schedule = schedulePoll }: PollOptions = {},
+): Cancel {
+  let cancelled = false
+  let cancelScheduled: Cancel | undefined
+  let attempts = 0
+  async function check() {
+    if (cancelled) return
+    let result: BridgeResult
+    try {
+      result = await lookup(hash)
+    } catch {
+      result = { state: 'unavailable' }
+    }
+    if (cancelled) return
+    attempts += 1
+    const retryable = result.state === 'source-pending' || result.state === 'destination-pending' || result.state === 'unavailable'
+    const retry = retryable && attempts < POLL_ATTEMPTS
+    onCheck(result, retry)
+    if (retry && !cancelled) cancelScheduled = schedule(() => void check(), POLL_INTERVAL_MS)
+  }
+  void check()
+  return () => {
+    cancelled = true
+    cancelScheduled?.()
+  }
+}

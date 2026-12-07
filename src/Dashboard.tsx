@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { Activity, ArrowUpRight, ChevronRight, CircleAlert, FileText, LayoutGrid, LockKeyhole, RefreshCw, Search, Wallet } from 'lucide-react'
+import { Activity, ArrowLeftRight, ArrowUpRight, ChevronRight, CircleAlert, FileText, LayoutGrid, LockKeyhole, RefreshCw, Search, Wallet } from 'lucide-react'
 import DashboardVault from './DashboardVault'
 import { readHypeVaultConfig } from './lib/hype-vault-config'
 import { connectElysiumMarket, linkedElysiumWallet, preferredMarketWallet, readMarketWallet, rememberMarketWallet, watchMarketWallets, type MarketWallet } from './lib/elysium-market-auth'
@@ -10,6 +10,7 @@ type MarketRow = { id: string; title: string; quantity: string; status: string; 
 type BidRow = { id: string; market_id: string; amount: string; committed_at: string }
 type OfferMarket = Pick<MarketRow, 'id' | 'title' | 'currency' | 'status'> & { winner_bid_id: string | null }
 type RecordRow = { id: string; title: string; time: string; description: string; status: string; amount: string; href: string }
+declare const __VEY_MARKET_PREVIEW__: boolean
 const vaultEnabled = readHypeVaultConfig() !== null
 const sections = [
   { id: 'overview', name: 'Overview', icon: LayoutGrid, title: 'Your workspace', description: 'Manage Elysium Testnet HYPE requests and the next step for each deal.' },
@@ -234,6 +235,7 @@ export default function Dashboard() {
           <p>{verified && activeAddress ? `Verified · ${activeAddress.slice(0, 6)}…${activeAddress.slice(-4)}` : 'Connect an EVM wallet to verify your Veylora account. Sign-in does not send HYPE.'}</p>
         </div>
         <div className="vy-dash-wallet-actions">
+          {__VEY_MARKET_PREVIEW__ && <a className="vy-dash-button" href="/private-bridge/"><ArrowLeftRight size={16} aria-hidden="true"/> Testnet Bridge</a>}
           {wallets.length > 1 && <label><span>Wallet</span><select aria-label="Choose EVM wallet" value={selectedWallet?.id ?? ''} disabled={walletBusy} onChange={event => { setActiveAddress(null); setWalletChoice(event.target.value); setWalletMessage('') }}>
             {wallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
           </select></label>}
@@ -243,7 +245,7 @@ export default function Dashboard() {
         </div>
         {walletMessage && <p className="vy-dash-wallet-message" role="status">{walletMessage}</p>}
       </section>
-      {vaultVisited && <div id="vault" className="vy-dash-vault" hidden={section !== 'vault'}><DashboardVault /></div>}
+      {vaultVisited && <div id="vault" className="vy-dash-vault" hidden={section !== 'vault'}><DashboardVault wallet={selectedWallet} /></div>}
       {section !== 'vault' && <div id={section}>
         {error && <div className="vy-dash-notice" role="status"><CircleAlert size={18} aria-hidden="true"/>{error}</div>}
         {section === 'overview' && <div className="vy-dash-overview">

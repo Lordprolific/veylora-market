@@ -1,13 +1,16 @@
 import { createServer } from 'node:http'
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import {
-  createPublicClient, createWalletClient, defineChain, getAddress, http, isAddress, keccak256, parseAbi, parseEther, parseGwei, zeroAddress,
+  createPublicClient, createWalletClient, defineChain, encodeFunctionData, getAddress, http, isAddress, keccak256, parseAbi, parseEther, parseGwei, zeroAddress,
 } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 
 const ID = 99801
-const RPC = 'https://testnet-rpc.elysium.kinetiq.xyz'
+const RPC = process.env.HYPE_TESTNET_RPC_URL || 'https://testnet-rpc.elysium.kinetiq.xyz'
 const local = process.argv.includes('--local')
 const rpc = local ? 'http://127.0.0.1:4778' : RPC
+const endpoint = new URL(rpc)
+if (!local && (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password)) throw new Error('Use a trusted HTTPS testnet RPC.')
 const chain = defineChain({ id: ID, name: 'Elysium Testnet', testnet: true, nativeCurrency: { name: 'Test HYPE', symbol: 'HYPE', decimals: 18 }, rpcUrls: { default: { http: [rpc] } } })
 const api = createPublicClient({ chain, transport: http(rpc, { timeout: 12_000, retryCount: 0 }) })
 const checksum = process.env.HYPE_VAULT_CODE_HASH ?? ''
@@ -39,7 +42,11 @@ const funcs = parseAbi([
 const MAX_BODY = 8192
 const MAX_GAS = 2_500_000n
 const MIN_BALANCE = parseEther('0.001')
-const MAX_FEE = parseGwei('5')
+const MAX_FEE = parseGwei(process.env.HYPE_RELAY_MAX_FEE_GWEI || '5')
+if (MAX_FEE <= 0n || MAX_FEE > parseGwei('5')) throw new Error('Set the relay fee cap to at most 5 gwei.')
+const journal = process.env.HYPE_RELAY_JOURNAL
+if (!local && !journal) throw new Error('Set the dedicated test relay transaction journal path.')
+const record = row => appendFileSync(journal, JSON.stringify(row) + '\n', { mode:0o600, flush:true })
 const retryWindow = 60_000
 const confirmedOrSubmitted = new Map()
 const rate = new Map()
@@ -47,6 +54,15 @@ let active = false
 let lastCall = 0
 let tally = 0
 let needsNonceReview = false
+if (!local && existsSync(journal)) {
+  for (const line of readFileSync(journal,'utf8').trim().split('\n').filter(Boolean)) {
+    const row = JSON.parse(line)
+    if (row.chainId !== ID || row.relayer !== relayer || row.pool !== pool) throw new Error('Relay journal belongs to a different signer or vault.')
+    const receipt = await api.getTransactionReceipt({hash:row.hash}).catch(()=>null)
+    if (!receipt) { needsNonceReview = true; continue }
+    if (receipt.status === 'success') confirmedOrSubmitted.set(row.nullifier,{digest:row.digest,hash:row.hash})
+  }
+}
 
 class Reject extends Error { constructor(message, code = 'rejected', status = 400) { super(message); this.code = code; this.status = status } }
 const assertHex = (s, bytes) => typeof s === 'string' && new RegExp('^0x[0-9a-fA-F]{'+2*bytes+'}$').test(s)
@@ -90,10 +106,25 @@ async function submit(call, digest) {
     const fundedGas = gas + gas / 5n
     if (local) console.log('Estimated relay gas:', String(gas))
     if (fundedGas > MAX_GAS) throw new Reject('The operation exceeds the test relay gas limit.')
-    const price = await api.getGasPrice()
+    const [quote, block] = await Promise.all([api.getGasPrice(), api.getBlock({blockTag:'latest'})])
+    const fee = (block.baseFeePerGas ?? 0n) > quote ? block.baseFeePerGas : quote
+    const price = fee + fee / 5n
     if (price > MAX_FEE) throw new Reject('The test relay gas limit was exceeded.', 'relay_unavailable', 503)
     let hash
-    try { hash = await wallet.writeContract({ ...request, account, gas: fundedGas, gasPrice:price }) }
+    try {
+      if (local) hash = await wallet.writeContract({ ...request, account, gas: fundedGas, gasPrice:price })
+      else {
+        if (await api.getChainId() !== ID) throw new Error('Wrong relay chain.')
+        const [nonce, confirmedNonce] = await Promise.all(['pending','latest'].map(blockTag=>api.getTransactionCount({address:relayer,blockTag})))
+        if(nonce!==confirmedNonce)throw new Error('A previous relay nonce is pending.')
+        const data = encodeFunctionData({ abi:funcs, functionName:call.functionName, args:call.args })
+        const serializedTransaction = await account.signTransaction({chainId:ID,type:'legacy',nonce,gas:fundedGas,gasPrice:price,to:pool,data,value:0n})
+        hash = keccak256(serializedTransaction)
+        record({chainId:ID,relayer,pool,hash,nonce,digest,nullifier:call.nullifier})
+        const accepted = await api.sendRawTransaction({serializedTransaction})
+        if(accepted.toLowerCase()!==hash)throw new Error('Wrong relay response hash.')
+      }
+    }
     catch { needsNonceReview = true; throw new Reject('Submission status is uncertain. Do not retry.', 'maybe_sent', 503) }
     confirmedOrSubmitted.set(call.nullifier, { digest, hash })
     if (confirmedOrSubmitted.size > 200) confirmedOrSubmitted.delete(confirmedOrSubmitted.keys().next().value)
@@ -150,4 +181,4 @@ const server = createServer(async (req,res) => {
 })
 server.requestTimeout=45_000
 server.headersTimeout=10_000
-server.listen(port,local?'127.0.0.1':'0.0.0.0',()=>console.log('Elysium test relay listening'))
+server.listen(port,local?'127.0.0.1':(process.env.HYPE_RELAY_HOST || '0.0.0.0'),()=>console.log('Elysium test relay listening'))

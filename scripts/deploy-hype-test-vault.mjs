@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process'
-import { readdirSync, readFileSync } from 'node:fs'
+import { closeSync, existsSync, fsyncSync, openSync, readdirSync, readFileSync, writeSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { createHash } from 'node:crypto'
 import solc from 'solc'
 import { circuitArtifactFiles } from '@gloamtrade/sdk'
-import { createPublicClient, createWalletClient, defineChain, formatEther, getAddress, http, isAddress, keccak256, parseEther, zeroAddress } from 'viem'
+import { createPublicClient, createWalletClient, defineChain, encodeDeployData, encodeFunctionData, formatEther, getAddress, http, isAddress, keccak256, parseEther, parseGwei, zeroAddress } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 
 const EXPECTED_SOURCE = '0879ef37d9f85c80cab2d36589367eb8afeb7e9e'
@@ -27,7 +27,9 @@ for (const circuit of ['shield','transfer','unshield']) {
   }
 }
 
-const rpc=local?'http://127.0.0.1:4778':'https://testnet-rpc.elysium.kinetiq.xyz'
+const rpc=local?'http://127.0.0.1:4778':(process.env.HYPE_TESTNET_RPC_URL || 'https://testnet-rpc.elysium.kinetiq.xyz')
+const endpoint=new URL(rpc)
+if(live&&(endpoint.protocol!=='https:'||endpoint.username||endpoint.password))throw new Error('Use a trusted HTTPS testnet RPC.')
 const chain=defineChain({id,name:'Elysium Testnet',testnet:true,nativeCurrency:{name:'Test HYPE',symbol:'HYPE',decimals:18},rpcUrls:{default:{http:[rpc]}}})
 const transport=http(rpc,{timeout:22_000,retryCount:0})
 const pub=createPublicClient({chain,transport,pollingInterval:local?50:1_250})
@@ -37,6 +39,7 @@ if(live&&!/^0x[\da-f]{64}$/i.test(key??'')) throw new Error('A disposable testne
 const account=local?(await createWalletClient({chain,transport}).getAddresses())[0]:privateKeyToAccount(key)
 const deployer=typeof account==='string'?account:account.address
 if (!deployer) throw new Error('No test deployer found.')
+if(live&&deployer.toLowerCase()!==process.env.HYPE_EXPECTED_TESTNET_DEPLOYER?.toLowerCase())throw new Error('Configured signer must match the expected test deployer.')
 const proposed=process.env.HYPE_GUARD_CONTROLLER ?? deployer
 if(!isAddress(proposed)||proposed===zeroAddress) throw new Error('Invalid guard controller address.')
 const controller=getAddress(proposed)
@@ -57,22 +60,92 @@ if(output.errors?.some(e=>e.severity==='error'))throw new Error('Pinned Gloam co
 const contracts=Object.assign({},...Object.values(output.contracts))
 const transactions={}
 let gasPaid=0n
+const journal=process.env.HYPE_DEPLOY_JOURNAL
+const fundingFloor=parseEther('0.023')
+const maxDeploySpend=parseEther('0.015')
+const maxGasPrice=parseGwei('0.5')
+const prior=new Map()
+let journalFd
+let sequence=0
+let startNonce
+const save=(row)=>{
+  writeSync(journalFd,JSON.stringify(row)+'\n')
+  fsyncSync(journalFd)
+}
+if(live){
+  if(!journal)throw new Error('Set HYPE_DEPLOY_JOURNAL to a durable, non-source-controlled path.')
+  const exists=existsSync(journal)
+  if(exists){
+    const [header,...rows]=readFileSync(journal,'utf8').trim().split('\n').map(line=>JSON.parse(line))
+    if(header.chainId!==id||header.source!==EXPECTED_SOURCE||header.deployer!==deployer||header.controller!==controller||
+      !Number.isSafeInteger(header.startNonce)||header.startNonce<0)throw new Error('Deployment journal belongs to a different run.')
+    startNonce=header.startNonce
+    for(const row of rows)if(row.phase==='prepared'){
+      if(prior.has(row.label)||row.nonce!==startNonce+prior.size)throw new Error('Deployment journal sequence is invalid.')
+      prior.set(row.label,row)
+    }
+    journalFd=openSync(journal,'a')
+  } else {
+    const [pending,confirmed]=await Promise.all(['pending','latest'].map(blockTag=>pub.getTransactionCount({address:deployer,blockTag})))
+    if(pending!==confirmed||confirmed!==0)throw new Error('Fresh run requires the unused deployer; recover from the prior deployment journal instead.')
+    startNonce=confirmed
+    journalFd=openSync(journal,'ax',0o600)
+    save({phase:'start',chainId:id,source:EXPECTED_SOURCE,deployer,controller,startNonce})
+  }
+}
+async function sendSigned(label,{data,to}){
+  const nonce=startNonce+sequence++
+  const priorStep=prior.get(label)
+  const dataHash=keccak256(data)
+  if(priorStep){
+    if(priorStep.nonce!==nonce||priorStep.to!==to||priorStep.dataHash!==dataHash)throw new Error('Deployment differs from journal. Stop before retrying.')
+    const receipt=await pub.getTransactionReceipt({hash:priorStep.hash}).catch(()=>null)
+    if(!receipt)throw new Error(`No matching receipt for ${label} (${priorStep.hash}). Reconcile before any retry.`)
+    return priorStep.hash
+  }
+  const [pending,confirmed,quote,block,balance]=await Promise.all([
+    pub.getTransactionCount({address:deployer,blockTag:'pending'}),
+    pub.getTransactionCount({address:deployer,blockTag:'latest'}),
+    pub.getGasPrice(),
+    pub.getBlock({blockTag:'latest'}),
+    pub.getBalance({address:deployer,blockTag:'pending'}),
+  ])
+  if(pending!==nonce||confirmed!==nonce)throw new Error('Signer nonce changed unexpectedly. Stop and reconcile.')
+  const fee=(block.baseFeePerGas??0n)>quote?block.baseFeePerGas:quote
+  const price=fee+fee/5n
+  if(price===0n||price>maxGasPrice)throw new Error('Gas price exceeds the test deployment cap.')
+  const est=await pub.estimateGas({account:deployer,to,data,gasPrice:price})
+  const gas=est+est/5n
+  if(gasPaid+gas*price>maxDeploySpend||balance<fundingFloor+gas*price)throw new Error('Test deployment fee or reserves exceed budget.')
+  const serializedTransaction=await account.signTransaction({chainId:id,type:'legacy',nonce,gas,gasPrice:price,to,data,value:0n})
+  const hash=keccak256(serializedTransaction)
+  save({phase:'prepared',label,nonce,hash,to,dataHash,gas:String(gas),gasPrice:String(price)})
+  console.error(`Prepared ${label}: ${hash}`)
+  let accepted
+  try { accepted=await pub.sendRawTransaction({serializedTransaction}) }
+  catch { throw new Error(`Submission uncertain for ${label} (${hash}). Reconcile before any retry.`) }
+  if(accepted.toLowerCase()!==hash)throw new Error('RPC returned a different hash. Stop and reconcile.')
+  return hash
+}
 async function confirm(label,hash){
   transactions[label]=hash
   const receipt=await pub.waitForTransactionReceipt({hash,confirmations:local?1:2,timeout:90_000})
   if(receipt.status!=='success')throw new Error(`Deployment step failed: ${label}. Hash ${hash}`)
+  if(receipt.from.toLowerCase()!==deployer.toLowerCase())throw new Error('Unexpected deployment receipt sender.')
   gasPaid+=receipt.gasUsed*receipt.effectiveGasPrice
+  if(live)save({phase:'confirmed',label,hash,block:String(receipt.blockNumber),contract:receipt.contractAddress,fee:String(receipt.gasUsed*receipt.effectiveGasPrice)})
   console.error(`${label}: ${hash}`)
   return receipt
 }
 async function deploy(label,abi,bytecode,args=[]){
-  const hash=await signer.deployContract({abi,bytecode,args})
+  const hash=live?await sendSigned(label,{data:encodeDeployData({abi,bytecode,args})}):await signer.deployContract({abi,bytecode,args})
   const receipt=await confirm(label,hash)
   if(!receipt.contractAddress)throw new Error(`Missing deployed address: ${label}`)
   return {address:receipt.contractAddress,block:receipt.blockNumber,abi}
 }
 async function named(name,args=[]){const c=contracts[name];return deploy(name,c.abi,'0x'+c.evm.bytecode.object,args)}
 async function write(c,name,args=[]){
+  if(live)return confirm(name,await sendSigned(name,{to:c.address,data:encodeFunctionData({abi:c.abi,functionName:name,args})}))
   const {request}=await pub.simulateContract({address:c.address,abi:c.abi,account:deployer,functionName:name,args})
   return confirm(name,await signer.writeContract({...request,account}))
 }
@@ -103,4 +176,5 @@ if(!bytecode||!same(owner,guard.address)||!same(target,vault.address)||setup||!l
   !same(shieldAddress,shieldI.address)||!same(verifierAddress,dual.address)||
   caps[0]!==parseEther('0.1')||caps[1]!==parseEther('10')||!same(liveController,deployer)||
   !same(pendingController,same(controller,deployer)?zeroAddress:controller)) throw new Error('Deployment verification failed. Do not enable the UI.')
+if(live)closeSync(journalFd)
 console.log(JSON.stringify({local,chainId:id,pool:vault.address,poolBlock:String(vault.block),codeHash:keccak256(bytecode),guard:guard.address,controller:liveController,pendingController,gasPaidHype:formatEther(gasPaid),transactions},null,2))
