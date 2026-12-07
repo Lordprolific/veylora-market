@@ -273,7 +273,7 @@ export default function Dashboard() {
             : <div className="vy-dash-empty"><LockKeyhole size={20} aria-hidden="true"/><div><b>Connect to view account records</b><p>Your requests, offers, and settlements are only shown for your marketplace session.</p></div><a className="vy-dash-button" href="/marketplace">Open marketplace <ArrowUpRight size={15} aria-hidden="true"/></a></div>}
         </section>}
       </div>}
-      <p className="vy-dash-footnote"><LockKeyhole size={14} aria-hidden="true"/> Elysium Testnet only. Live HYPE offers and RFQ settlement are not enabled yet.</p>
+
     </main>
   </div>
 }
