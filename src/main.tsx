@@ -10,5 +10,6 @@ import './site-unity.css'
 import './neon-atmosphere.css'
 
 captureVaultEntry()
+window.addEventListener('hashchange', captureVaultEntry)
 
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App /><SiteMotion /><Analytics /></React.StrictMode>)

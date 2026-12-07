@@ -46,3 +46,24 @@ test('claim links carry recipient-encrypted ciphertext only in the fragment', as
     assert.throws(() => parseVaultLink(hash, pool))
   }
 })
+
+test('same-page vault entries are scrubbed before the dashboard receives them', async () => {
+  const { captureVaultEntry, vaultEntryEvent, vaultEntryLink } = await import('../src/lib/hype-payment-links.ts')
+  const receiver = await generateReceiveKey()
+  const url = new URL(vaultLink(origin, { kind: 'invoice', invoice: makeInvoice(pool, receiver.tag, '0.0004') }))
+  const fakeWindow = new EventTarget()
+  fakeWindow.location = { pathname: url.pathname, search: '', hash: url.hash }
+  fakeWindow.history = {
+    state: null,
+    replaceState(_state, _title, next) { fakeWindow.location.hash = new URL(next, origin).hash },
+  }
+  const received = []
+  fakeWindow.addEventListener(vaultEntryEvent, e => received.push([fakeWindow.location.hash, e.detail, vaultEntryLink()]))
+  globalThis.window = fakeWindow
+  try {
+    captureVaultEntry()
+    assert.deepEqual(received, [['#vault', undefined, url.hash]])
+    captureVaultEntry()
+    assert.equal(received.length, 1)
+  } finally { delete globalThis.window }
+})

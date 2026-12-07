@@ -4,7 +4,7 @@ import type { Address, EIP1193Provider } from 'viem'
 import type { MarketWallet } from './lib/elysium-market-auth'
 import type { HypeVault, HypeVaultSnapshot, VaultCommand } from './lib/hype-vault'
 import { HYPE_RPC, HYPE_TEST_CHAIN_ID, readHypeVaultConfig } from './lib/hype-vault-config'
-import { makeInvoice, parseVaultLink, vaultEntryLink, vaultLink, type VaultLink } from './lib/hype-payment-links'
+import { makeInvoice, parseVaultLink, vaultEntryEvent, vaultEntryLink, vaultLink, type VaultLink } from './lib/hype-payment-links'
 import './dashboard-vault.css'
 
 type Action = 'pay' | 'receive' | 'deposit' | 'withdraw'
@@ -23,16 +23,16 @@ const actions = [
 const config = readHypeVaultConfig()
 const chainHex = `0x${HYPE_TEST_CHAIN_ID.toString(16)}`
 const errorCopy = (err: unknown) => err instanceof Error ? err.message.split('\n')[0].slice(0, 220) : 'Could not complete this vault action.'
+function readEntry(hash: string): { link: VaultLink | null; error: string } {
+  if (!hash) return { link: null, error: '' }
+  if (!config) return { link: null, error: 'Payment links are unavailable until this testnet vault is enabled.' }
+  try { return { link: parseVaultLink(hash, config.pool), error: '' } }
+  catch (err) { return { link: null, error: errorCopy(err) } }
+}
 
 export default function DashboardVault({ wallet }: { wallet?: MarketWallet }) {
   const provider = wallet?.provider
-  const [entry] = useState<{ link: VaultLink | null; error: string }>(() => {
-    const hash = vaultEntryLink()
-    if (!hash) return { link: null, error: '' }
-    if (!config) return { link: null, error: 'Payment links are unavailable until this testnet vault is enabled.' }
-    try { return { link: parseVaultLink(hash, config.pool), error: '' } }
-    catch (err) { return { link: null, error: errorCopy(err) } }
-  })
+  const [entry] = useState(() => readEntry(vaultEntryLink()))
   const [link, setLink] = useState(entry.link)
   const [createdInvoice, setCreatedInvoice] = useState('')
   const invoice = link?.kind === 'invoice' ? link.invoice : undefined
@@ -46,6 +46,24 @@ export default function DashboardVault({ wallet }: { wallet?: MarketWallet }) {
   const epoch = useRef(0)
   const running = useRef(false)
   const previousProvider = useRef(provider)
+  const queuedEntry = useRef('')
+  function showEntry(hash: string) {
+    const next = readEntry(hash)
+    setLink(next.link)
+    setMode(next.link?.kind === 'claim' ? 'receive' : 'pay')
+    setCreatedInvoice('')
+    setNotice('')
+    setError(next.error)
+  }
+  useLayoutEffect(() => {
+    const accept = () => {
+      const hash = vaultEntryLink()
+      if (running.current) queuedEntry.current = hash
+      else showEntry(hash)
+    }
+    window.addEventListener(vaultEntryEvent, accept)
+    return () => window.removeEventListener(vaultEntryEvent, accept)
+  }, [])
   useLayoutEffect(() => {
     if (!config) return
     const onChange = () => {
@@ -82,7 +100,17 @@ export default function DashboardVault({ wallet }: { wallet?: MarketWallet }) {
     setNotice('')
     try { await action(id) }
     catch (err) { if (epoch.current === id) setError(errorCopy(err)) }
-    finally { if (epoch.current === id) { running.current = false; setBusy(false) } }
+    finally {
+      if (epoch.current === id) {
+        running.current = false
+        setBusy(false)
+        if (queuedEntry.current) {
+          const next = queuedEntry.current
+          queuedEntry.current = ''
+          showEntry(next)
+        }
+      }
+    }
   }
   async function connect() {
     if (!config) return

@@ -55,10 +55,12 @@ export function parseVaultLink(hash: string, pool: string): VaultLink {
   return { kind, invoice }
 }
 export const isVaultPaymentHash = (hash: string) => hash.startsWith(prefix)
+export const vaultEntryEvent = 'veylora:vault-entry'
 let entryLink = ''
 export function captureVaultEntry() {
   if (typeof window === 'undefined' || !/^\/dashboard\/?$/.test(window.location.pathname) || !isVaultPaymentHash(window.location.hash)) return
   entryLink = window.location.hash.length > maxLinkLength ? '#vault/invalid' : window.location.hash
   window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search + '#vault')
+  window.dispatchEvent(new Event(vaultEntryEvent))
 }
 export function vaultEntryLink() { return entryLink }
