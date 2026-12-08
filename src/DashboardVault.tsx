@@ -349,8 +349,9 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
     const [user, address] = scope.split(':')
     if (!/^0x[0-9a-f]{40}$/.test(address ?? '')) return
     const attempt = restoreAttempt.current
-    if (attempt?.address === scope) return
-    restoreAttempt.current = { provider, address: scope }
+    const attemptKey = scope + (giveaway ? ':giveaway' : ':existing')
+    if (attempt?.address === attemptKey) return
+    restoreAttempt.current = { provider, address: attemptKey }
     const settings = config
     const sessionToken = async () => {
       const { data, error } = await db.auth.getSession()
@@ -369,14 +370,14 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
       }
       const { createHypeVault } = await import('./lib/hype-vault')
       if (epoch.current !== id) return
-      const client = createHypeVault(settings, address as Address, undefined, sessionToken)
+      const client = createHypeVault(settings, address as Address, undefined, sessionToken, Boolean(giveaway))
       const next = await client.refresh()
       if (epoch.current !== id || currentScope.current !== scope) return
       setHandoff(null)
       setVault(client)
       setSnapshot(next)
     })
-  }, [visible, link, db, provider, handoffScope, verifiedAddress, vault, busy])
+  }, [visible, link, giveaway, db, provider, handoffScope, verifiedAddress, vault, busy])
 
   useEffect(() => {
     if (!visible || !vault || link || !handoffScope) return
@@ -576,7 +577,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
             <h3 id="hype-vault-review-title">{invoice ? 'Review payment request' : giveaway ? 'Claim giveaway' : 'Claim private payment'}</h3>
             <p>{invoice
               ? 'Check the amount and the recipient’s receive tag before you pay.'
-              : giveaway ? 'Claim this payment directly into your private Vault.' : 'Use the Vault that created the receive tag. Review the payment, then claim it into your private balance.'}</p>
+              : giveaway ? 'Claim this payment into your private Vault. This browser holds the claimed balance.' : 'Use the Vault that created the receive tag. Review the payment, then claim it into your private balance.'}</p>
             <form className="hype-vault-form" onSubmit={submit}>
               {invoice ? <>
                 <label>Amount in test HYPE<input name="amount" readOnly value={invoice.amount}/></label>
