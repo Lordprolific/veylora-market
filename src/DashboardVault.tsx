@@ -465,7 +465,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
     const value = (name: string) => String(data.get(name) ?? '')
     if (!vault || mode === 'invoice' || (link && (!canReviewLink || (invoice && handoff === 'opened')))) return
     const command: VaultCommand = mode === 'receive' ? { type: 'receive', ticket: claim ?? value('ticket'), code: value('answer') } :
-      mode === 'giveaway' ? { type: 'giveaway', amount: value('amount'), walletGasAccepted: data.has('giveawayWalletGas'), lock: lockMode === 'open' ? undefined : { mode: lockMode, code: value('answer') } } :
+      mode === 'giveaway' ? { type: 'giveaway', amount: value('amount'), lock: lockMode === 'open' ? undefined : { mode: lockMode, code: value('answer') } } :
       mode === 'withdraw' ? { type: 'withdraw', commitment: value('note'), recipient: value('recipient') } :
       mode === 'deposit' ? { type: 'deposit', amount: value('amount') } :
       { type: 'pay', amount: invoice?.amount ?? value('amount'), recipient: invoice?.recipient ?? value('recipient'), invoice }
@@ -570,8 +570,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
                 <label>{lockMode === 'digits' ? 'Claim number' : 'Claim word or phrase'}<input name="answer" type="password" inputMode={lockMode === 'digits' ? 'numeric' : 'text'} autoComplete="off" minLength={4} maxLength={lockMode === 'digits' ? 32 : 64} required/></label>
                 <p>Share the answer separately. Short or guessable answers are for games, not strong protection.</p>
               </>}
-              <p>One person can claim each link. It’s ready to share after your wallet transaction confirms.</p>
-              <label className="hype-vault-check"><input type="checkbox" name="giveawayWalletGas" required/>I’ll pay testnet gas with my wallet. Its sending address will be public. The giveaway amount is not written in the transaction.</label>
+              <p>One person can claim each link. Only share it where you want it claimed.</p>
             </>}
             {mode === 'receive' && !claim && <label>Encrypted payment code<textarea name="ticket" rows={3} maxLength={MAX_PAYMENT_CODE_LENGTH} autoComplete="off" required placeholder={VEYLORA_PAYMENT_PREFIX + '…'}/></label>}
             {mode === 'withdraw' && <>
@@ -582,7 +581,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
             {(mode === 'deposit' || mode === 'withdraw') && <label className="hype-vault-check"><input type="checkbox" required/>I understand the amount and wallet address will be public.</label>}
             {(mode === 'deposit' || (mode === 'receive' && claim)) && <p>Keep this browser’s site data to retain access to your Vault balance.</p>}
             <button type="submit" className="hype-vault-button" disabled={busy || (mode === 'withdraw' && !snapshot.notes.length)}>
-              {mode === 'receive' ? 'Verify and claim' : mode === 'giveaway' ? 'Create giveaway with wallet' : mode === 'deposit' ? 'Review deposit in wallet' : mode === 'withdraw' ? 'Confirm public withdrawal' : 'Send test HYPE privately'}
+              {mode === 'receive' ? 'Verify and claim' : mode === 'giveaway' ? 'Create giveaway link' : mode === 'deposit' ? 'Review deposit in wallet' : mode === 'withdraw' ? 'Confirm public withdrawal' : 'Send test HYPE privately'}
             </button>
           </form>}
           {(mode === 'pay' || mode === 'giveaway') && !!shownOutbox.length && <details open className="hype-vault-share">

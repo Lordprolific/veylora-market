@@ -15,14 +15,13 @@ import { HYPE_RPC, HYPE_TEST_CHAIN_ID, type HypeVaultConfig } from './hype-vault
 import { validateInvoice, type VaultInvoice } from './hype-payment-links'
 import { sdkPaymentCode, sdkReceiveTag, veyloraPaymentCode, veyloraReceiveTag } from './hype-vault-tags'
 import { createGiveawayTicket, giveawayMode, readGiveawayTicket, validateClaimLock, type ClaimLockMode } from './vault-giveaway'
-import { createGiveawayWithWallet, giveawayTransferAbi, giveawayTransferArgs, wasWalletCancellation } from './vault-direct-giveaway'
 import { addPaymentActivity, vaultActivityChanged, type PaymentActivity } from './vault-activity'
 import { localVaultId, vaultJournal, type VaultJournal } from './hype-vault-storage'
 
 export type VaultCommand =
   | { type: 'deposit'; amount: string }
   | { type: 'pay'; amount: string; recipient: string; invoice?: VaultInvoice }
-  | { type: 'giveaway'; amount: string; walletGasAccepted: boolean; lock?: { mode: ClaimLockMode; code: string } }
+  | { type: 'giveaway'; amount: string; lock?: { mode: ClaimLockMode; code: string } }
   | { type: 'receive'; ticket: string; code?: string }
   | { type: 'withdraw'; commitment: string; recipient: string }
 
@@ -45,6 +44,15 @@ function positiveAmount(value: string) {
   return amount
 }
 function hashOk(s: string): s is Hex { return /^0x[0-9a-f]{64}$/i.test(s) }
+function safeProviderError(error: unknown) {
+  let cause: unknown = error
+  for (let i = 0; i < 6 && typeof cause === 'object' && cause !== null; i++) {
+    if ('code' in cause && cause.code === 4001) return true
+    cause = 'cause' in cause ? cause.cause : null
+  }
+  return false
+}
+
 const proverCache = new Map<string, Promise<Prover>>()
 function getProver(circuit: 'shield' | 'transfer' | 'unshield'): Promise<Prover> {
   const prior = proverCache.get(circuit)
@@ -428,22 +436,15 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       try {
         hash = await wallet.writeContract({ address: pool, abi: shieldBound, functionName: 'shieldBound', args, value: amount })
       } catch (error) {
-        if (wasWalletCancellation(error)) { j.operation = null; await save(); throw new Error('Deposit cancelled in your wallet.') }
+        if (safeProviderError(error)) { j.operation = null; await save(); throw new Error('Deposit cancelled in your wallet.') }
         throw new Error('The wallet did not confirm submission. Do not retry until it has been checked.')
       }
       await finalize(hash)
       return 'Deposit confirmed.'
     }
     if (command.type === 'pay' || command.type === 'giveaway') {
-      if (command.type === 'giveaway') {
-        if (!command.walletGasAccepted) throw new Error('Confirm that your wallet pays testnet gas and its address is public.')
-        if (command.lock) validateClaimLock(command.lock)
-        if (await api.getBalance({ address: account }) === 0n) {
-          throw new Error('Your connected wallet needs test HYPE for the network fee. Your private Vault balance does not pay gas.')
-        }
-      } else {
-        await relayReady()
-      }
+      if (command.type === 'giveaway' && command.lock) validateClaimLock(command.lock)
+      await relayReady()
       const invoice = command.type === 'pay' ? command.invoice : undefined
       const amount = positiveAmount(command.amount)
       if (invoice && command.type === 'pay') {
@@ -468,29 +469,13 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
         : await sealToReceiveTag(notePackage, tag!)
       await authorizePrivate()
       if (invoice) validateInvoice(invoice, pool)
-      const record = async () => {
-        keep(intent.changeNote)
-        j.operation = { kind: 'pay', input: input.nullifier, target: intent.paymentNote.commitment, ticket: invoice ? undefined : ticket, invoiceId: invoice?.id,
-          amount: amount.toString(), paymentKind: invoice ? 'invoice' : command.type === 'giveaway' ? 'giveaway' : 'payment' }
-        await save()
-      }
-      if (command.type === 'giveaway') {
-        if (!wallet) throw new Error('Connect your original Elysium Testnet wallet to create a giveaway.')
-        const args = giveawayTransferArgs(intent, pool)
-        const request = { address: pool, abi: giveawayTransferAbi, functionName: 'transfer' as const, args }
-        await createGiveawayWithWallet({
-          simulate: () => api.simulateContract({ account, ...request }),
-          checkWallet: ensureWallet,
-          persist: record,
-          submit: () => wallet.writeContract(request),
-          cancel: async () => { j.operation = null; await save() },
-          confirm: finalize,
-        })
-        return 'Giveaway confirmed. Copy its claim link below.'
-      }
-      await record()
+      keep(intent.changeNote)
+      j.operation = { kind: 'pay', input: input.nullifier, target: intent.paymentNote.commitment, ticket: invoice ? undefined : ticket, invoiceId: invoice?.id,
+        amount: amount.toString(), paymentKind: invoice ? 'invoice' : command.type === 'giveaway' ? 'giveaway' : 'payment' }
+      await save()
       await finalize(await relayWithJournal(intent, invoice ? ticket : undefined))
       if (invoice) return 'Invoice paid. The payment will appear automatically when the recipient opens their Vault.'
+      if (command.type === 'giveaway') return 'Giveaway confirmed. Copy its claim link below.'
       return 'Transfer confirmed. Share the encrypted code with the recipient so they can claim it.'
     }
     if (command.type === 'receive') {
