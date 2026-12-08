@@ -61,7 +61,12 @@ const pendingInvoiceKey = 'veylora:pending-invoice:v1'
 const invoicePrefix = prefix + 'invoice/'
 export function captureVaultEntry() {
   if (typeof window === 'undefined' || !/^\/dashboard\/?$/.test(window.location.pathname) || !isVaultPaymentHash(window.location.hash)) return
-  entryLink = window.location.hash.length > maxLinkLength ? '#vault/invalid' : window.location.hash
+  presentVaultEntry(window.location.hash)
+}
+export function presentVaultEntry(hash: string) {
+  if (!isVaultPaymentHash(hash)) return
+  const previousHash = window.location.hash
+  entryLink = hash.length > maxLinkLength ? '#vault/invalid' : hash
   try {
     // The browser may ask for a reload to expose a wallet extension. Retain
     // only the invoice in this tab, never an encrypted claim or wallet secret.
@@ -70,6 +75,7 @@ export function captureVaultEntry() {
   } catch { /* a blocked tab store does not prevent this visit from reviewing the link */ }
   window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search + '#vault')
   window.dispatchEvent(new Event(vaultEntryEvent))
+  if (!isVaultPaymentHash(previousHash) && previousHash !== '#vault') window.dispatchEvent(new Event('hashchange'))
 }
 export function vaultEntryLink() {
   if (entryLink || typeof window === 'undefined' || window.location.hash !== '#vault') return entryLink

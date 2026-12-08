@@ -320,7 +320,7 @@ export default function Dashboard() {
         {!selectedWallet && !walletMessage && <p className="vy-dash-wallet-message">Open this page in your wallet’s browser or enable an EVM wallet extension.</p>}
         {walletMessage && <p className="vy-dash-wallet-message" role="status">{walletMessage}</p>}
       </section>
-      {vaultVisited && <div id="vault" className="vy-dash-vault" hidden={section !== 'vault'}><DashboardVault wallet={selectedWallet} db={db} visible={section === 'vault'} verifiedAddress={verified ? activeAddress : null} onViewChange={setVaultView} onInvoiceReview={setReviewingInvoice} onWalletVerified={(id, address) => {
+      {vaultVisited && <div id="vault" className="vy-dash-vault" hidden={section !== 'vault'}><DashboardVault wallet={selectedWallet} db={db} visible={section === 'vault'} verifiedAddress={verified ? activeAddress : null} handoffScope={userId && linkedAddress ? userId + ':' + linkedAddress : null} onViewChange={setVaultView} onInvoiceReview={setReviewingInvoice} onWalletVerified={(id, address) => {
         setWalletChoice(id)
         setMatchedWallet({ id, address })
         setLinkedAddress(address)

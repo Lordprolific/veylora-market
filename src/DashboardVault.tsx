@@ -5,10 +5,11 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { ELYSIUM_CHAIN_ID, linkActiveElysiumWallet, linkedElysiumWallet, readMarketWallet, rememberMarketWallet, type MarketWallet } from './lib/elysium-market-auth'
 import type { HypeVault, HypeVaultSnapshot, VaultCommand } from './lib/hype-vault'
 import { readHypeVaultConfig } from './lib/hype-vault-config'
-import { clearVaultEntry, makeInvoice, parseVaultLink, vaultEntryEvent, vaultEntryLink, vaultLink, type VaultLink } from './lib/hype-payment-links'
+import { clearVaultEntry, makeInvoice, parseVaultLink, presentVaultEntry, vaultEntryEvent, vaultEntryLink, vaultLink, type VaultLink } from './lib/hype-payment-links'
 import { openVaultWallet } from './lib/vault-wallet-connect'
 import { MAX_PAYMENT_CODE_LENGTH, VEYLORA_PAYMENT_PREFIX, VEYLORA_RECEIVE_PREFIX } from './lib/hype-vault-tags'
 import { vaultActions, vaultViewFromHash, type VaultView } from './lib/vault-navigation'
+import { sendInvoiceHandoff, watchInvoiceHandoff } from './lib/vault-invoice-handoff'
 import './dashboard-vault.css'
 
 const actionDescriptions: Record<VaultView, string> = {
@@ -27,7 +28,7 @@ function readEntry(hash: string): { link: VaultLink | null; error: string } {
   catch (err) { return { link: null, error: errorCopy(err) } }
 }
 
-export default function DashboardVault({ wallet, db, visible, verifiedAddress, onViewChange, onWalletVerified, onInvoiceReview }: { wallet?: MarketWallet; db: SupabaseClient | null; visible: boolean; verifiedAddress: string | null; onViewChange: (view: VaultView) => void; onWalletVerified: (id: string, address: string) => void; onInvoiceReview: (active: boolean) => void }) {
+export default function DashboardVault({ wallet, db, visible, verifiedAddress, handoffScope, onViewChange, onWalletVerified, onInvoiceReview }: { wallet?: MarketWallet; db: SupabaseClient | null; visible: boolean; verifiedAddress: string | null; handoffScope: string | null; onViewChange: (view: VaultView) => void; onWalletVerified: (id: string, address: string) => void; onInvoiceReview: (active: boolean) => void }) {
   const provider = wallet?.provider
   const [entry] = useState(() => {
     const hash = vaultViewFromHash(window.location.hash) ? '' : vaultEntryLink()
@@ -38,6 +39,8 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
   const [link, setLink] = useState(entry.link)
   const [createdInvoice, setCreatedInvoice] = useState('')
   const [reviewDismissed, setReviewDismissed] = useState(false)
+  const [handoff, setHandoff] = useState<'looking' | 'opened' | 'unavailable' | null>(null)
+  const [handoffRetry, setHandoffRetry] = useState(0)
   const reviewDialog = useRef<HTMLDialogElement>(null)
   const reopenAfterWallet = useRef(false)
   const invoice = link?.kind === 'invoice' ? link.invoice : undefined
@@ -82,11 +85,13 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
   function removeCurrentEntry() {
     clearVaultEntry(currentEntryHash.current)
     currentEntryHash.current = ''
+    setHandoff(null)
     setLink(null)
   }
   function showEntry(hash: string) {
     const next = readEntry(hash)
     currentEntryHash.current = hash
+    setHandoff(null)
     if (next.error) clearVaultEntry(hash)
     setLink(next.link)
     reopenAfterWallet.current = false
@@ -194,6 +199,41 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
       }
     }
   }
+  useEffect(() => {
+    if (!handoffScope || !db || !provider || !verifiedAddress || !snapshot || snapshot.pending ||
+      link || typeof BroadcastChannel === 'undefined') return
+    let active = true
+    let stop: (() => void) | undefined
+    try {
+      stop = watchInvoiceHandoff(handoffScope, async hash => {
+        if (!active || running.current || readEntry(hash).link?.kind !== 'invoice') return null
+        const { data, error } = await db.auth.getSession()
+        const session = data.session
+        if (error || !session || session.user.id + ':' + verifiedAddress !== handoffScope ||
+          await linkedElysiumWallet(session.access_token) !== verifiedAddress ||
+          await readMarketWallet(provider) !== verifiedAddress || !active || running.current) return null
+        return () => {
+          presentVaultEntry(hash)
+          try { window.focus() } catch { /* the browser may require a tab switch */ }
+        }
+      })
+    } catch { return }
+    return () => { active = false; stop?.() }
+  }, [handoffScope, db, provider, verifiedAddress, snapshot, link])
+
+  useEffect(() => {
+    if (!visible || !invoice || verifiedAddress || !handoffScope || reviewDismissed) return
+    const pendingHash = currentEntryHash.current
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      setHandoff('looking')
+      void sendInvoiceHandoff(handoffScope, pendingHash, controller.signal).then(opened => {
+        if (!controller.signal.aborted) setHandoff(opened ? 'opened' : 'unavailable')
+      })
+    }, handoffRetry ? 0 : 1300)
+    return () => { window.clearTimeout(timer); controller.abort() }
+  }, [visible, invoice, verifiedAddress, handoffScope, reviewDismissed, handoffRetry])
+
   function sendSignInLink(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!db || !config?.hosted) return
@@ -286,7 +326,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
     const form = event.currentTarget
     const data = new FormData(form)
     const value = (name: string) => String(data.get(name) ?? '')
-    if (!vault || mode === 'invoice' || (link && !canReviewLink)) return
+    if (!vault || mode === 'invoice' || (link && (!canReviewLink || (invoice && handoff === 'opened')))) return
     const command: VaultCommand = mode === 'receive' ? { type: 'receive', ticket: claim ?? value('ticket') } :
       mode === 'withdraw' ? { type: 'withdraw', commitment: value('note'), recipient: value('recipient') } :
       mode === 'deposit' ? { type: 'deposit', amount: value('amount') } :
@@ -422,10 +462,17 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
               </> : <p>Keep this browser’s site data to retain access to your Vault balance.</p>}
               {busy && <p role="status">Checking the Vault. This may take a moment.</p>}
               {error && <p role="alert">{error}</p>}
-              {invoice ? <>
+              {invoice && handoff === 'opened' ? <>
+                <p role="status">The request is open in your connected Vault tab. Review it there. No payment has been sent.</p>
+                <button type="button" onClick={removeCurrentEntry}>Close this copy</button>
+              </> : invoice ? <>
                 {!canReviewLink && !busy && <p role="status">{snapshot?.pending
                   ? 'Finish verifying the previous Vault transaction before paying.'
-                  : 'Waiting for your signed-in Vault. The request is ready to review; nothing has been sent.'}</p>}
+                  : !handoffScope ? 'Open the request in the browser profile where your Vault is signed in.'
+                  : handoff === 'unavailable' ? 'No connected Vault tab was found. Open your Vault in this browser, then try again.'
+                  : 'Checking for your connected Vault. Nothing has been sent.'}</p>}
+                {!canReviewLink && !busy && handoff === 'unavailable' && handoffScope &&
+                  <button type="button" onClick={()=>setHandoffRetry(n=>n+1)}>Find connected Vault</button>}
                 <div className="hype-vault-review-actions">
                   <button type="button" autoFocus disabled={busy} onClick={() => {
                     removeCurrentEntry()
