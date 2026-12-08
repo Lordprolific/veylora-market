@@ -352,20 +352,24 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
     if (attempt?.address === scope) return
     restoreAttempt.current = { provider, address: scope }
     const settings = config
-    const getVerifiedToken = async () => {
+    const sessionToken = async () => {
       const { data, error } = await db.auth.getSession()
       const session = data.session
       if (error || !session || session.user.id !== user || currentScope.current !== scope) return null
-      return await linkedElysiumWallet(session.access_token) === address && currentScope.current === scope ? session.access_token : null
+      return session.access_token
     }
     void withStatus(async id => {
+      // Verify the link once on opening; don't emit an identifying lookup right
+      // before each blinded relay redemption.
+      const token = await sessionToken()
+      if (!token || await linkedElysiumWallet(token) !== address) return
       if (!('Buffer' in globalThis)) {
         const { Buffer } = await import('buffer')
         Object.defineProperty(globalThis, 'Buffer', { value: Buffer, configurable: true })
       }
       const { createHypeVault } = await import('./lib/hype-vault')
       if (epoch.current !== id) return
-      const client = createHypeVault(settings, address as Address, undefined, getVerifiedToken)
+      const client = createHypeVault(settings, address as Address, undefined, sessionToken)
       const next = await client.refresh()
       if (epoch.current !== id || currentScope.current !== scope) return
       setHandoff(null)
