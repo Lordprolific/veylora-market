@@ -62,7 +62,7 @@ export default function OtcDesk({ markets, selectedId, isRefreshing, loadError, 
     </div>
     <main className="otc-main">
       <div className="otc-intro">
-        <div><div className="otc-kicker">MARKETPLACE <span>/</span> ELYSIUM TESTNET</div><h1>Request board<span>.</span></h1></div>
+        <div><div className="otc-kicker">MARKETPLACE <span>/</span> ELYSIUM TESTNET</div><h1>Request board</h1></div>
         <button className="otc-create" type="button" onClick={() => onCreate(segment === 'all' ? 'otc' : segment)}><Plus size={17}/> Request a quote</button>
       </div>
       <div className="otc-viewbar" aria-label="Request view">
@@ -157,7 +157,7 @@ export function QuoteTicket({ initialCategory, deadline, busy, verified, readOnl
       </>}</div>
       <label>Deadline (your time)<input name="deadline" type="datetime-local" defaultValue={deadline} required/></label>
       <label>Public notes <small>Optional</small><textarea name="notes" rows={2} maxLength={1200} placeholder="Only include terms you want published."/></label>
-      <div className="otc-visibility"><LockKeyhole size={16}/><div><strong>Public request. No payment.</strong><p>All fields above are visible on the marketplace. Do not include private information. A wallet signature verifies your account; it does not send HYPE.</p></div></div>
+      <div className="otc-visibility"><LockKeyhole size={16}/><div><strong>Public request, no payment</strong><p>All fields above are visible on the marketplace. Do not include private information. A wallet signature verifies your account; it does not send HYPE.</p></div></div>
       {message && <p className="otc-warning" role="status">{message}</p>}
       <button type="submit" className="otc-create" disabled={busy || readOnly}>{readOnly ? 'Publishing disabled in preview' : busy ? 'Publishing…' : verified ? 'Publish testnet request' : 'Verify wallet & publish'} <ChevronRight size={16}/></button>
     </form>

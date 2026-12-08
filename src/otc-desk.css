@@ -5,8 +5,7 @@
   --otc-paper:var(--vey-paper,#101114);
   --otc-panel:var(--vey-panel,#15171c);
   --otc-hover:var(--vey-hover,#1b1e24);
-  --otc-terminal:'IBM Plex Mono',ui-monospace,monospace;
-  color:var(--otc-ink);background:var(--otc-paper);font-family:'Inter Tight Variable',Inter,sans-serif;
+  color:var(--otc-ink);background:var(--otc-paper);font-family:var(--vey-sans);
 }
 .otc-page button,.otc-ticket button,.otc-ticket input,.otc-ticket select,.otc-ticket textarea{font:inherit}
 .otc-page button:disabled,.otc-ticket button:disabled{opacity:.55;cursor:not-allowed}
@@ -21,10 +20,9 @@
 .otc-dashboard-link:hover,.otc-mini-link:hover,.otc-bottom>a:hover{color:var(--otc-ink);text-decoration:underline;text-underline-offset:4px}
 .otc-main{max-width:1560px;margin:0 auto;padding:clamp(1.7rem,4vw,3.7rem) clamp(16px,4.3vw,70px) 2rem;min-height:78vh}
 .otc-intro{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;padding-bottom:24px}
-.otc-kicker,.otc-env{font:600 10px/1.25 var(--otc-terminal);letter-spacing:.1em;color:var(--otc-muted)}
+.otc-kicker,.otc-env{font:600 10px/1.25 var(--vey-sans);letter-spacing:.1em;color:var(--otc-muted)}
 .otc-kicker span{padding:0 4px;opacity:.65}
 .otc-intro h1{font-size:clamp(2.1rem,5vw,3.7rem);line-height:1;letter-spacing:-.058em;font-weight:650;margin:12px 0 0}
-.otc-intro h1 span{color:var(--otc-muted)}
 .otc-create,.otc-control,.otc-icon{display:inline-flex;flex:none;justify-content:center;align-items:center;gap:8px;min-height:42px;padding:0 12px;border:1px solid var(--otc-line);border-radius:6px;color:var(--otc-ink);background:var(--otc-panel)}
 .otc-page .otc-create,.otc-ticket .otc-create{background:var(--otc-ink);color:var(--otc-paper);border-color:var(--otc-ink);font-weight:670;font-size:13px;padding-inline:15px}
 .otc-create:hover{filter:contrast(.83)}
@@ -58,14 +56,14 @@
 .otc-table{border-collapse:collapse;width:100%;table-layout:auto;text-align:left}
 .otc-table thead{background:var(--otc-panel)}
 .otc-table th,.otc-table td{padding:11px 10px;border-block-start:1px solid var(--otc-line);font-size:13px;vertical-align:middle}
-.otc-table thead th{white-space:nowrap;font:600 10px/1.2 var(--otc-terminal);letter-spacing:.025em;color:var(--otc-muted)}
+.otc-table thead th{white-space:nowrap;font:600 10px/1.2 var(--vey-sans);letter-spacing:.025em;color:var(--otc-muted)}
 .otc-table th:first-child{padding-left:16px;width:32%}.otc-table th:last-child,.otc-table td:last-child{padding-right:16px}
 .otc-table tbody tr:hover,.otc-table tr[data-selected=true]{background:var(--otc-hover)}
 .otc-table tbody th button{display:flex;align-items:flex-start;flex-direction:column;gap:5px;padding:2px 0;min-height:36px;text-align:left;color:var(--otc-ink);border:0;background:none;max-width:100%;overflow-wrap:anywhere}
 .otc-table tbody th button strong{font-weight:650;line-height:1.28}
 .otc-table tbody th button:hover strong{text-decoration:underline;text-underline-offset:3px}
 .otc-table small,.otc-muted{color:var(--otc-muted)}
-.otc-table tbody th small,.otc-timeleft{display:block;font:500 10px/1.3 var(--otc-terminal)}
+.otc-table tbody th small,.otc-timeleft{display:block;font:500 10px/1.3 var(--vey-sans)}
 .otc-quantity{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .otc-deadline{display:block;white-space:nowrap;font-size:12px;font-variant-numeric:tabular-nums}
 .otc-timeleft{margin-top:5px}

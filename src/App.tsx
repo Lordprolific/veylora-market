@@ -252,12 +252,12 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
 {modal && modal !== 'create' && <div className="backdrop"><section className="modal" role="dialog" aria-modal="true" aria-label={modal==='bid'?'Try a sample HYPE offer':'Feedback'}>
  <button className="close" aria-label="Close" disabled={publishing} onClick={()=>setModal(null)}><X/></button>
  {modal==='bid'?<>
-   <div className="eyebrow">HYPE OFFER · SAMPLE ONLY</div><h2>Try an offer.</h2><p>{selected?.title} · {selected?.quantity}</p>
+   <div className="eyebrow">HYPE OFFER · SAMPLE ONLY</div><h2>Try an offer</h2><p>{selected?.title} · {selected?.quantity}</p>
    <form onSubmit={submitBid}><label>Sample amount (HYPE)<input name="amount" type="number" min="0.00000001" step="0.00000001" required placeholder="0.0000"/></label>
    <div className="rule"><LockKeyhole/><p>This simulation stays in this page. No wallet, payment details, or funds are used.</p></div>
    <button className="primary full" type="submit">Save sample offer <ChevronRight size={15}/></button></form>
  </>:<>
-   <div className="eyebrow">BETA FEEDBACK</div><h2>Tell us what you noticed.</h2><p>Share an idea or report an issue.</p>
+   <div className="eyebrow">BETA FEEDBACK</div><h2>Tell us what you noticed</h2><p>Share an idea or report an issue.</p>
    <form onSubmit={sendFeedback}><label>Your feedback<textarea required minLength={5} maxLength={3000} rows={5} value={feedback} onChange={e=>setFeedback(e.target.value)} placeholder="What happened, and what did you expect?"/></label><button className="primary full" type="submit">Send feedback</button></form>
    <a className="issue-link" href="https://github.com/Lordprolific/veylora-market/issues" target="_blank" rel="noreferrer">Or open a GitHub issue ↗</a>
  </>}

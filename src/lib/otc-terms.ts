@@ -22,9 +22,10 @@ export function readQuoteTerms(row: Market): QuoteTerms | null {
     if (row.category !== 'otc') return null
     const match = /^(Buy|Sell) ((?:0|[1-9]\d{0,13})(?:\.\d{1,8})?) HYPE for ([A-Z0-9][A-Z0-9._-]{1,11})$/.exec(row.title)
     if (!match || !validSize(match[2]) || row.quantity !== match[2] + ' HYPE' || match[3] === 'HYPE') return null
-    const heading = row.title + '.'
-    return { kind: 'otc', side: match[1] === 'Buy' ? 'buy' : 'sell', asset: 'HYPE', size: match[2], quoteAsset: match[3],
-      notes: row.description === heading ? '' : row.description.startsWith(heading + '\n\n') ? row.description.slice(heading.length + 2) : row.description }
+    // Read older request headings with a full stop as well as current headings.
+    const [heading, ...details] = row.description.split('\n\n')
+    const notes = heading === row.title || heading === row.title + '.' ? details.join('\n\n') : row.description
+    return { kind: 'otc', side: match[1] === 'Buy' ? 'buy' : 'sell', asset: 'HYPE', size: match[2], quoteAsset: match[3], notes }
   }
   try {
     const data = JSON.parse(row.description.slice(prefix.length))
@@ -76,7 +77,7 @@ export function parseQuoteDraft(form: FormData) {
   // Keep public descriptions readable on older deployments and other readers.
   // The title and quantity carry the exact OTC side, size and pair.
   const description = (terms.kind === 'otc'
-    ? [title + '.', terms.notes]
+    ? [title, terms.notes]
     : ['Deliverables:\n' + terms.deliverables, 'Evaluation criteria:\n' + terms.criteria, terms.notes && 'Notes:\n' + terms.notes]
   ).filter(Boolean).join('\n\n')
   if (description.length > 3000) throw new Error('Shorten the notes, deliverables or criteria before publishing.')
