@@ -85,13 +85,15 @@ export default function Dashboard() {
       if (!session?.access_token || !nextOwner) return
       const ownMarkets = client.from('markets').select(marketColumns)
         .eq('owner_id', nextOwner).eq('is_demo', false).eq('currency', 'HYPE').order('created_at', { ascending: false }).limit(100)
-      const [owned, submitted, wallet] = await Promise.all([
+      const linkedWallet = linkedElysiumWallet(session.access_token).catch(() => null).then(address => {
+        if (current()) setLinkedAddress(address)
+      })
+      const [owned, submitted] = await Promise.all([
         ownMarkets,
         client.from('bids').select('id,market_id,amount::text,committed_at').eq('bidder_id', nextOwner).order('committed_at', { ascending: false }).limit(100),
-        linkedElysiumWallet(session.access_token).catch(() => null),
+        linkedWallet,
       ])
       if (!current()) return
-      setLinkedAddress(wallet)
       if (owned.error || submitted.error) throw new Error('Unable to load marketplace records. Refresh to try again.')
       const ownBids = (submitted.data ?? []) as BidRow[]
       setMarkets((owned.data ?? []) as MarketRow[])
@@ -273,7 +275,7 @@ export default function Dashboard() {
         </div>
         <div className="vy-dash-wallet-actions">
           {(__VEY_MARKET_PREVIEW__ || import.meta.env.VITE_HYPE_BRIDGE_ENABLED === 'true') && <a className="vy-dash-button" href="/private-bridge/"><ArrowLeftRight size={16} aria-hidden="true"/> Testnet Bridge</a>}
-          <label><span>Wallet</span><select aria-label="Choose EVM wallet" value={selectedWallet?.id ?? ''} disabled={walletBusy || !selectedWallet} onChange={event => { setActiveAddress(null); setWalletChoice(event.target.value); setWalletMessage('') }}>
+          <label><span>Wallet</span><select id="dash-wallet-picker" aria-label="Choose EVM wallet" value={selectedWallet?.id ?? ''} disabled={walletBusy || !selectedWallet} onChange={event => { setActiveAddress(null); setWalletChoice(event.target.value); setWalletMessage('') }}>
             {!selectedWallet && <option value="">No wallet detected</option>}
             {wallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
           </select></label>
@@ -284,7 +286,11 @@ export default function Dashboard() {
         {!selectedWallet && !walletMessage && <p className="vy-dash-wallet-message">Open this page in your wallet’s browser or enable an EVM wallet extension.</p>}
         {walletMessage && <p className="vy-dash-wallet-message" role="status">{walletMessage}</p>}
       </section>
-      {vaultVisited && <div id="vault" className="vy-dash-vault" hidden={section !== 'vault'}><DashboardVault wallet={selectedWallet} db={db} visible={section === 'vault'} verifiedAddress={verified ? activeAddress : null} onViewChange={setVaultView} /></div>}
+      {vaultVisited && <div id="vault" className="vy-dash-vault" hidden={section !== 'vault'}><DashboardVault wallet={selectedWallet} db={db} visible={section === 'vault'} verifiedAddress={verified ? activeAddress : null} onViewChange={setVaultView} onWalletVerified={(id, address) => {
+        setWalletChoice(id)
+        setLinkedAddress(address)
+        setActiveAddress(address)
+      }} /></div>}
       {section !== 'vault' && <div id={section}>
         {error && <div className="vy-dash-notice" role="status"><CircleAlert size={18} aria-hidden="true"/>{error}</div>}
         {section === 'overview' && <div className="vy-dash-overview">

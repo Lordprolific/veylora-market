@@ -27,13 +27,14 @@ function readEntry(hash: string): { link: VaultLink | null; error: string } {
   catch (err) { return { link: null, error: errorCopy(err) } }
 }
 
-export default function DashboardVault({ wallet, db, visible, verifiedAddress, onViewChange }: { wallet?: MarketWallet; db: SupabaseClient | null; visible: boolean; verifiedAddress: string | null; onViewChange: (view: VaultView) => void }) {
+export default function DashboardVault({ wallet, db, visible, verifiedAddress, onViewChange, onWalletVerified }: { wallet?: MarketWallet; db: SupabaseClient | null; visible: boolean; verifiedAddress: string | null; onViewChange: (view: VaultView) => void; onWalletVerified: (id: string, address: string) => void }) {
   const provider = wallet?.provider
   const [entry] = useState(() => readEntry(vaultViewFromHash(window.location.hash) ? '' : vaultEntryLink()))
   const [link, setLink] = useState(entry.link)
   const [createdInvoice, setCreatedInvoice] = useState('')
   const [reviewDismissed, setReviewDismissed] = useState(false)
   const reviewDialog = useRef<HTMLDialogElement>(null)
+  const reopenAfterWallet = useRef(false)
   const invoice = link?.kind === 'invoice' ? link.invoice : undefined
   const claim = link?.kind === 'claim' ? link.ticket : undefined
   const [mode, setMode] = useState<VaultView>(() => claim ? 'receive' : entry.link ? 'pay' : vaultViewFromHash(window.location.hash) ?? 'pay')
@@ -48,10 +49,10 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
   useEffect(() => {
     const dialog = reviewDialog.current
     if (!dialog) return
-    if (visible && canReviewLink && !reviewDismissed) {
+    if (visible && link && !reviewDismissed) {
       if (!dialog.open) dialog.showModal()
     } else if (dialog.open) dialog.close()
-  }, [visible, canReviewLink, reviewDismissed, link])
+  }, [visible, reviewDismissed, link])
   useEffect(() => {
     if (!config?.hosted || !db) return
     let active = true
@@ -74,6 +75,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
   function showEntry(hash: string) {
     const next = readEntry(hash)
     setLink(next.link)
+    reopenAfterWallet.current = false
     setReviewDismissed(false)
     setMode(next.link?.kind === 'claim' ? 'receive' : 'pay')
     setCreatedInvoice('')
@@ -82,6 +84,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
   }
   function showView(next: VaultView) {
     setMode(next)
+    reopenAfterWallet.current = false
     setReviewDismissed(false)
     setLink(null)
     setCreatedInvoice('')
@@ -204,11 +207,11 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
         if (!db) throw new Error('Veylora account services are unavailable. Please try again.')
         await linkActiveElysiumWallet(db, provider, address, () => epoch.current === id)
       }
-      await openVerifiedVault(id, address)
+      await openVerifiedVault(id, address, true)
     })
   }
 
-  async function openVerifiedVault(id: number, address: string) {
+  async function openVerifiedVault(id: number, address: string, manual = false) {
     if (!config || !provider || epoch.current !== id) return
     const boundDb = db
     const relayToken = config.hosted && boundDb ? async () => {
@@ -225,7 +228,14 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
     const client = createHypeVault(config, address as Address, provider as EIP1193Provider, relayToken)
     const next = await client.refresh()
     if (epoch.current !== id || await readMarketWallet(provider) !== address || epoch.current !== id) return
-    if (wallet) rememberMarketWallet(wallet)
+    if (wallet) {
+      rememberMarketWallet(wallet)
+      if (manual && config.hosted) onWalletVerified(wallet.id, address)
+    }
+    if (reopenAfterWallet.current) {
+      reopenAfterWallet.current = false
+      setReviewDismissed(false)
+    }
     vaultReady.current = true
     setVault(client)
     setSnapshot(next)
@@ -319,7 +329,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
           {link && <div className="hype-vault-state">
             <b>{invoice ? `Review request for ${invoice.amount} test HYPE` : 'Encrypted claim link loaded'}</b>
             <p>{invoice ? 'Confirm the receive tag with the person who sent you the link. Opening it does not send a payment.' : 'Connect the same wallet and browser that generated the original receive tag. Opening the link does not claim the payment.'}</p>
-            {canReviewLink && <button type="button" disabled={busy} onClick={()=>setReviewDismissed(false)}>Review link</button>}
+            <button type="button" disabled={busy} onClick={()=>setReviewDismissed(false)}>Review link</button>
             <button type="button" disabled={busy} onClick={()=>setLink(null)}>Clear link</button>
           </div>}
         {!config ? <div className="hype-vault-state"><b>Testnet payments not enabled</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the test vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Connect on Elysium Testnet</b><p>Use a test-only wallet. No email or real funds are needed.</p>
@@ -362,6 +372,14 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
               {mode === 'receive' ? 'Verify and claim' : mode === 'deposit' ? 'Review deposit in wallet' : mode === 'withdraw' ? 'Confirm public withdrawal' : 'Send test HYPE privately'}
             </button>
           </form>}
+          {mode === 'pay' && !!snapshot.outbox.length && <details open className="hype-vault-share"><summary>Encrypted claim codes</summary>
+            <p>Share only with the intended recipient. A transfer is not theirs to spend until they claim it.</p>
+            {snapshot.outbox.slice(0, 10).map(({ticket,hash}, i) => <div key={hash}><input aria-label={`Encrypted claim code ${i+1}`} readOnly value={ticket}/><button type="button" onClick={()=>{
+              try { copy(vaultLink(window.location.origin, { kind: 'claim', ticket }), 'Claim link copied.') }
+              catch (err) { setError(errorCopy(err)) }
+            }}>Copy claim link</button></div>)}
+          </details>}
+        </>}
           {link && <dialog
             ref={reviewDialog}
             className="hype-vault-review"
@@ -383,19 +401,26 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
               </> : <p>Keep this browser’s site data to retain access to your Vault balance.</p>}
               {busy && <p role="status">Checking the Vault. This may take a moment.</p>}
               {error && <p role="alert">{error}</p>}
-              <button type="submit" className="hype-vault-button" disabled={busy || !canReviewLink}>
+              {canReviewLink ? <button type="submit" className="hype-vault-button" disabled={busy}>
                 {invoice ? `Pay ${invoice.amount} test HYPE` : 'Verify and claim'}
-              </button>
+              </button> : <>
+                <p>{snapshot?.pending
+                  ? 'Finish verifying your previous Vault transaction first.'
+                  : 'You can review the request now. Connect your Elysium Testnet wallet before confirming.'}</p>
+                <button type="button" disabled={busy} onClick={() => {
+                  setReviewDismissed(true)
+                  if (!snapshot?.pending) {
+                    reopenAfterWallet.current = true
+                    requestAnimationFrame(() => {
+                    const picker = document.getElementById('dash-wallet-picker')
+                    picker?.scrollIntoView({ block: 'center' })
+                    picker?.focus({ preventScroll: true })
+                    })
+                  }
+                }}>{snapshot?.pending ? 'Return to Vault' : 'Choose wallet'}</button>
+              </>}
             </form>
           </dialog>}
-          {mode === 'pay' && !!snapshot.outbox.length && <details open className="hype-vault-share"><summary>Encrypted claim codes</summary>
-            <p>Share only with the intended recipient. A transfer is not theirs to spend until they claim it.</p>
-            {snapshot.outbox.slice(0, 10).map(({ticket,hash}, i) => <div key={hash}><input aria-label={`Encrypted claim code ${i+1}`} readOnly value={ticket}/><button type="button" onClick={()=>{
-              try { copy(vaultLink(window.location.origin, { kind: 'claim', ticket }), 'Claim link copied.') }
-              catch (err) { setError(errorCopy(err)) }
-            }}>Copy claim link</button></div>)}
-          </details>}
-        </>}
         {busy && <p role="status">Checking the vault. Proof generation may take a moment.</p>}
         {notice && <p role="status">{notice}</p>}
         {error && <p role="alert">{error}</p>}

@@ -65,7 +65,7 @@ function legacyWallets(): MarketWallet[] {
   const items = [...explicit.keys(), ...(Array.isArray(host.ethereum?.providers) ? host.ethereum.providers : []), host.ethereum]
   const counts = new Map<string, number>()
   return [...new Set(items.filter(isProvider))].map((provider, i) => {
-    const [id, name] = explicit.get(provider) ?? walletProduct(provider) ?? ['browser-' + i, 'Browser wallet' + (i > 0 ? ' ' + (i + 1) : '')]
+    const [id, name] = explicit.get(provider) ?? walletProduct(provider) ?? ['browser-' + i, 'Browser wallet']
     const order = counts.get(id) ?? 0
     counts.set(id, order + 1)
     return { id: 'legacy:' + id + ':' + order, name, provider }
@@ -75,7 +75,14 @@ function legacyWallets(): MarketWallet[] {
 export function preferredMarketWallet(wallets: MarketWallet[]) {
   let saved: string | null = null
   try { saved = window.localStorage.getItem(preferenceKey) } catch {}
-  return wallets.find(wallet => wallet.id === saved) ?? wallets.find(wallet => saved?.startsWith('eip6963:') && wallet.id.slice(0, wallet.id.lastIndexOf(':')) === saved.slice(0, saved.lastIndexOf(':'))) ?? wallets.find(wallet => wallet.provider === marketWalletProvider()) ?? wallets[0]
+  const named = wallets.filter(wallet => !wallet.id.startsWith('legacy:browser-'))
+  // A browser can inject a generic multiplexer alongside real wallet providers.
+  // Prefer the named provider unless this is a generic-only browser.
+  const choices = named.length ? named : wallets
+  return choices.find(wallet => wallet.id === saved)
+    ?? choices.find(wallet => saved?.startsWith('eip6963:') && wallet.id.slice(0, wallet.id.lastIndexOf(':')) === saved.slice(0, saved.lastIndexOf(':')))
+    ?? choices.find(wallet => wallet.provider === marketWalletProvider())
+    ?? choices[0]
 }
 
 export function rememberMarketWallet(wallet: MarketWallet) {
