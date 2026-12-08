@@ -1,6 +1,6 @@
 import { createHmac, randomUUID } from 'node:crypto'
 import {
-  createPublicClient, defineChain, encodeFunctionData, getAddress, http, isAddress, keccak256, parseAbi, parseEther, parseGwei, zeroAddress,
+  createPublicClient, defineChain, encodeFunctionData, getAddress, http, isAddress, keccak256, parseAbi, parseEther, parseGwei, stringToHex, zeroAddress,
   type Address, type Hex,
 } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
@@ -13,7 +13,7 @@ import { authenticatedUser, bearerToken, sendJson, serviceClient, SupabaseReques
 type Request = { method?: string; body?: unknown; headers?: Record<string,string|string[]|undefined> }
 type Response = { status:(code:number)=>{json:(body:unknown)=>unknown};setHeader?:(name:string,value:string)=>unknown }
 const CHAIN_ID=99801
-const MAX_BODY=4096
+const MAX_BODY=6144
 const MAX_GAS=2_500_000n
 const MAX_PRICE=parseGwei('0.2')
 const FLOOR=parseEther('0.001')
@@ -23,7 +23,7 @@ const funcs=parseAbi([
   'function transfer(bytes proof,bytes32 root,bytes32 nullifier,bytes32[2] newCommitments)',
   'function unshield(bytes proof,bytes32 root,bytes32 nullifier,address asset,address to,uint256 amount)',
 ])
-type Transfer = {functionName:'transfer';args:readonly [Hex,Hex,Hex,readonly [Hex,Hex]];nullifier:Hex}
+type Transfer = {functionName:'transfer';args:readonly [Hex,Hex,Hex,readonly [Hex,Hex]];nullifier:Hex;delivery?:string}
 type Unshield = {functionName:'unshield';args:readonly [Hex,Hex,Hex,Address,Address,bigint];nullifier:Hex}
 type Parsed = Transfer | Unshield
 type Database=ReturnType<typeof serviceClient>
@@ -47,10 +47,13 @@ export function permitsRelayWallet(environment:string|undefined,previewAllowlist
 export function parseRelayPayload(raw:unknown):Parsed {
   if(!object(raw)||JSON.stringify(raw).length>MAX_BODY||raw.chainId!==CHAIN_ID||!hex(raw.proof,256)||!hex(raw.root,32)||!hex(raw.nullifier,32))throw rejected('Invalid test relay request.')
   const normalized=[raw.proof.toLowerCase(),raw.root.toLowerCase(),raw.nullifier.toLowerCase()] as [Hex,Hex,Hex]
-  if(raw.action==='transfer'){
+  if(raw.action==='transfer'||raw.action==='invoice'){
+    if(raw.action==='invoice' && (typeof raw.delivery!=='string'||raw.delivery.length<80||raw.delivery.length>2200||!/^gloam2t\.[A-Za-z0-9_.-]+$/.test(raw.delivery))) {
+      throw rejected('Invalid encrypted invoice delivery.')
+    }
     if(!Array.isArray(raw.commitments)||raw.commitments.length!==2||!hex(raw.commitments[0],32)||!hex(raw.commitments[1],32))throw rejected('Invalid private transfer.')
     const outputs=raw.commitments.map((v:Hex)=>v.toLowerCase()) as [Hex,Hex]
-    return {functionName:'transfer',args:[...normalized,outputs],nullifier:normalized[2]}
+    return {functionName:'transfer',args:[...normalized,outputs],nullifier:normalized[2],...(raw.action==='invoice'?{delivery:raw.delivery as string}:{})}
   }
   if(raw.action==='unshield'){
     if(raw.asset!==zeroAddress||typeof raw.to!=='string'||!isAddress(raw.to)||getAddress(raw.to)===zeroAddress||typeof raw.amount!=='string'||!/^[1-9][0-9]{0,17}$/.test(raw.amount))throw rejected('Invalid public withdrawal.')
@@ -133,6 +136,8 @@ export default async function handler(req:Request,res:Response){
   let active:{db:Database;relayer:string;id:string}|undefined
   try{
     const call=req.method==='POST'?parseRelayPayload(req.body):null
+    const delivery=call?.functionName==='transfer'?call.delivery:undefined
+    if(delivery&&!passMode)throw missing()
     const pass=passMode&&call?(req.body as Record<string,unknown>).pass:null
     if(passMode&&call&&!object(pass))throw rejected('A one-time relay pass is required.',401)
     const db=serviceClient()
@@ -164,7 +169,7 @@ export default async function handler(req:Request,res:Response){
       ?encodeFunctionData({abi:funcs,functionName:call.functionName,args:call.args})
       :encodeFunctionData({abi:funcs,functionName:call.functionName,args:call.args})
     const job=await access<LaneResult>(db,passMode?'hype_relay_pass_take':'hype_relay_v1_take',{
-      p_relayer:c.relayer,p_pool:c.pool.toLowerCase(),p_nullifier:call.nullifier,p_digest:keccak256(data),...(passMode?{p_pass:passId}:{p_actor:actor}),p_id:id,
+      p_relayer:c.relayer,p_pool:c.pool.toLowerCase(),p_nullifier:call.nullifier,p_digest:delivery?keccak256(stringToHex(data+':'+delivery)):keccak256(data),...(passMode?{p_pass:passId}:{p_actor:actor}),p_id:id,
     })
     if(job.state==='replay'&&hex(job.hash,32))return sendJson(res,200,{ok:true,hash:job.hash})
     if(job.state==='pass_spent')throw rejected('This one-time relay pass has already been used.',409)
@@ -187,6 +192,13 @@ export default async function handler(req:Request,res:Response){
     if(nonce!==confirmedNonce||submitChain!==CHAIN_ID)throw missing()
     const raw=await c.account.signTransaction({chainId:CHAIN_ID,type:'legacy',to:c.pool,data,nonce,gas,gasPrice:price,value:0n})
     const hash=keccak256(raw)
+    // Make the sealed note durable before the transaction can be broadcast.
+    // The recipient still ignores it unless the exact pool transaction settles.
+    if(delivery) {
+      const result=await db.from('hype_testnet_invoice_delivery')
+        .upsert({pool:c.pool.toLowerCase(), tx_hash:hash, ticket:delivery}, {onConflict:'pool,tx_hash',ignoreDuplicates:true})
+      if(result.error)throw missing()
+    }
     preparationStarted=true
     const ok=await access<boolean>(db,'hype_relay_v1_prepare',{p_relayer:c.relayer,p_id:id,p_hash:hash,p_nonce:nonce,p_fee_wei:(gas*price).toString()})
     if(!ok){preparationStarted=false;throw missing()}

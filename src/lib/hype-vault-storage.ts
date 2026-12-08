@@ -5,6 +5,9 @@ export type VaultJournal = {
   version: 1
   receive: ReceiveKey
   notes: NoteExport[]
+  deliveryCursor?: number
+  incoming?: { hash: Hex; ticket: string }[]
+  paidInvoices?: string[]
   operation: {
     kind: 'deposit' | 'pay' | 'receive' | 'withdraw'
     target?: Hex

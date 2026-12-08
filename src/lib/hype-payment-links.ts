@@ -1,3 +1,4 @@
+import { giveawayMode } from './vault-giveaway.ts'
 import { sdkPaymentCode, sdkReceiveTag, veyloraPaymentCode, veyloraReceiveTag } from './hype-vault-tags.ts'
 
 export type VaultInvoice = {
@@ -7,7 +8,7 @@ export type VaultInvoice = {
   recipient: string
   expires: number
 }
-export type VaultLink = { kind: 'invoice'; invoice: VaultInvoice } | { kind: 'claim'; ticket: string }
+export type VaultLink = { kind: 'invoice'; invoice: VaultInvoice } | { kind: 'claim' | 'giveaway'; ticket: string }
 
 const maxLinkLength = 6300
 const maxLifetimeMs = 7 * 24 * 60 * 60 * 1000
@@ -35,7 +36,7 @@ export function validateInvoice(invoice: VaultInvoice, pool: string, now = Date.
   if (invoice.expires <= now) throw new Error('This payment request has expired. Ask the recipient for a new link.')
 }
 export function vaultLink(origin: string, link: VaultLink): string {
-  const payload = link.kind === 'invoice' ? JSON.stringify({ ...link.invoice, recipient: veyloraReceiveTag(link.invoice.recipient) }) : veyloraPaymentCode(link.ticket)
+  const payload = link.kind === 'invoice' ? JSON.stringify({ ...link.invoice, recipient: veyloraReceiveTag(link.invoice.recipient) }) : link.kind === 'giveaway' ? (giveawayMode(link.ticket) ? link.ticket : fail()) : veyloraPaymentCode(link.ticket)
   const hash = prefix + link.kind + '/' + encodeURIComponent(payload)
   if (hash.length > maxLinkLength) fail()
   return new URL('/dashboard' + hash, origin).href
@@ -48,6 +49,7 @@ export function parseVaultLink(hash: string, pool: string): VaultLink {
   let value: string
   try { value = decodeURIComponent(path.slice(divider + 1)) } catch { return fail() }
   if (kind === 'claim' && sdkPaymentCode(value)) return { kind, ticket: value }
+  if (kind === 'giveaway' && giveawayMode(value)) return { kind, ticket: value }
   if (kind !== 'invoice' || value.length > 520) fail()
   let invoice: VaultInvoice
   try { invoice = JSON.parse(value) as VaultInvoice } catch { return fail() }
