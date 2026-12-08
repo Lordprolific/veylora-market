@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createClient } from '@supabase/supabase-js'
-import { ArrowUpRight, RefreshCw, ShieldCheck, Users, Wallet } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, ChevronRight, Database, LayoutGrid, LockKeyhole, RefreshCw, ShieldCheck, Users, Wallet } from 'lucide-react'
+import ThemeControl from './ThemeControl'
 import './owner-dashboard.css'
 
 type Money = { count: number; hype: string }
@@ -138,31 +139,55 @@ export default function OwnerDashboard() {
     finally { mfaPending.current = false; setVerifying(false) }
   }
 
-  return <main className="vey-owner">
-    <a className="vey-owner-brand" href="/"><img src="/veylora-mark.svg" width="29" height="29" alt=""/> Veylora</a>
-    <div className="vey-owner-title"><span><ShieldCheck size={15} aria-hidden="true"/> OWNER ACCESS · READ-ONLY</span><h1>Owner Dashboard</h1>
-      <p>A view of the platform, without access to anyone’s private payments.</p></div>
-    {panel.view === 'data' ? <>
-      <div className="vey-owner-toolbar">
-        <div><b>{panel.metrics.network.label}</b><small>Chain {panel.metrics.network.id} · Test HYPE only</small></div>
-        <button className="vey-owner-button" onClick={() => void load()}><RefreshCw size={15} aria-hidden="true"/> Refresh</button>
+  const metrics = panel.view === 'data' ? panel.metrics : null
+  return <div className="vey-owner">
+    <aside className="vey-owner-sidebar">
+      <a className="vey-owner-brand" href="/" aria-label="Veylora Home"><img src="/veylora-mark.svg" width="32" height="32" alt=""/><span>Veylora <small>MARKET</small></span></a>
+      {metrics && <nav className="vey-owner-nav" aria-label="Owner dashboard sections">
+        <p>Workspace</p>
+        <a href="#owner-overview"><LayoutGrid size={18} aria-hidden="true"/> Overview</a>
+        <a href="#owner-accounts"><Users size={18} aria-hidden="true"/> Accounts</a>
+        <a href="#owner-vault"><Wallet size={18} aria-hidden="true"/> Vault</a>
+        <a href="#owner-scope"><ShieldCheck size={18} aria-hidden="true"/> Data scope</a>
+      </nav>}
+      <div className="vey-owner-sidefoot"><ThemeControl/><a href="/vault">Open Veylora Vault <ArrowUpRight size={16} aria-hidden="true"/></a></div>
+    </aside>
+    <main className="vey-owner-main">
+      <div className="vey-owner-top"><p>Workspace <ChevronRight size={13} aria-hidden="true"/> Owner</p><span><LockKeyhole size={14} aria-hidden="true"/> Owner only</span></div>
+      <div className="vey-owner-heading" id="owner-overview">
+        <div><div className="vey-owner-kicker"><span aria-hidden="true"/> Read-only workspace</div><h1>Owner Dashboard</h1><p>Account and Vault metrics, without access to private payments.</p></div>
+        {metrics && <button className="vey-owner-button" onClick={() => void load()}><RefreshCw size={16} aria-hidden="true"/> Refresh data</button>}
       </div>
-      <section aria-labelledby="owner-accounts"><h2 id="owner-accounts"><Users size={19} aria-hidden="true"/> Accounts</h2>
-        <div className="vey-owner-grid">
-          <Tile label="Wallet-verified accounts" value={panel.metrics.accounts?.verified} detail="Accounts, not unique people or current visitors."/>
-          <Tile label="New verifications · last 7 days" value={panel.metrics.accounts?.newlyVerified7d} detail="Includes test accounts."/>
+      {metrics ? <>
+        <div className="vey-owner-hero">
+          <div className="vey-owner-hero-top"><span><Wallet size={18} aria-hidden="true"/> VAULT OVERVIEW</span><strong>{metrics.network.label}</strong></div>
+          <h2>Held in the Vault</h2>
+          <div className="vey-owner-balance">{metrics.vault?.balanceHype ?? 'Unavailable'}{metrics.vault && <span> HYPE</span>}</div>
+          <p>{metrics.vault ? `Confirmed at block ${Number(metrics.vault.block).toLocaleString()} · Test HYPE only` : 'The confirmed testnet Vault balance is temporarily unavailable.'}</p>
         </div>
-      </section>
-      <section aria-labelledby="owner-vault"><h2 id="owner-vault"><Wallet size={19} aria-hidden="true"/> Vault activity</h2>
-        <div className="vey-owner-grid">
-          <Tile label="Held in the Vault now" value={panel.metrics.vault?.balanceHype} unit="HYPE" detail="Native balance of the configured testnet Vault."/>
-          <Tile label="Total deposited" value={panel.metrics.vault?.deposits?.hype} unit="HYPE" detail={panel.metrics.vault?.deposits ? `${panel.metrics.vault.deposits.count} public deposit events` : 'Deposit history not available.'}/>
-          <Tile label="Total withdrawn" value={panel.metrics.vault?.withdrawals?.hype} unit="HYPE" detail={panel.metrics.vault?.withdrawals ? `${panel.metrics.vault.withdrawals.count} public withdrawal events` : 'Withdrawal history not available.'}/>
+        <div className="vey-owner-columns">
+          <section className="vey-owner-section" id="owner-accounts" aria-labelledby="owner-accounts-title">
+            <div className="vey-owner-section-head"><span><Users size={19} aria-hidden="true"/></span><div><h2 id="owner-accounts-title">Accounts</h2><p>Wallet verification across the platform</p></div></div>
+            <div className="vey-owner-rows">
+              <Metric label="Wallet-verified accounts" value={metrics.accounts?.verified} detail="Accounts, not unique people or active visitors"/>
+              <Metric label="New verifications" value={metrics.accounts?.newlyVerified7d} detail="Last 7 days · includes test accounts"/>
+            </div>
+          </section>
+          <section className="vey-owner-section" id="owner-vault" aria-labelledby="owner-vault-title">
+            <div className="vey-owner-section-head"><span><Wallet size={19} aria-hidden="true"/></span><div><h2 id="owner-vault-title">Vault activity</h2><p>Public deposits and withdrawals</p></div></div>
+            <div className="vey-owner-rows">
+              <Metric icon="deposit" label="Total deposited" value={metrics.vault?.deposits?.hype} unit="HYPE" detail={metrics.vault?.deposits ? eventCount(metrics.vault.deposits.count, 'deposit') : 'Deposit history not available'}/>
+              <Metric icon="withdraw" label="Total withdrawn" value={metrics.vault?.withdrawals?.hype} unit="HYPE" detail={metrics.vault?.withdrawals ? eventCount(metrics.vault.withdrawals.count, 'withdrawal') : 'Withdrawal history not available'}/>
+            </div>
+          </section>
         </div>
-        <p className="vey-owner-note">Totals include testing activity. {panel.metrics.vault ? `Vault data through block ${panel.metrics.vault.block}. ` : ''}No private payments or account-to-deposit links are collected here.</p>
-      </section>
-      <p className="vey-owner-note">Mainnet figures are not connected. Account snapshot: {new Date(panel.metrics.asOf).toLocaleString()}.</p>
-    </> : <div className="vey-owner-card" aria-live="polite">
+        <section className="vey-owner-section vey-owner-scope" id="owner-scope" aria-labelledby="owner-scope-title">
+          <div className="vey-owner-section-head"><span><ShieldCheck size={19} aria-hidden="true"/></span><div><h2 id="owner-scope-title">Data scope</h2><p>Aggregate figures only</p></div></div>
+          <div className="vey-owner-scope-copy"><p>No private payments, individual balances or links between accounts and deposits are shown here.</p><p>One Elysium Testnet Vault · Chain {metrics.network.id}. Mainnet figures are not connected.</p></div>
+          <div className="vey-owner-meta"><Database size={15} aria-hidden="true"/> Account snapshot <time dateTime={metrics.asOf}>{new Date(metrics.asOf).toLocaleString()}</time></div>
+        </section>
+      </> : <div className="vey-owner-card" aria-live="polite">
+        <div className="vey-owner-card-icon"><ShieldCheck size={22} aria-hidden="true"/></div>
       {panel.view === 'loading' && <p>Checking owner access…</p>}
       {panel.view === 'sign_in' && <><h2>Owner sign-in required</h2><p>Sign into your authorised Veylora account, then return to this page.</p><a className="vey-owner-button" href="/vault">Open Veylora sign-in <ArrowUpRight size={15} aria-hidden="true"/></a></>}
       {panel.view === 'forbidden' && <><h2>Access restricted</h2><p>This account isn’t authorised to view owner metrics.</p></>}
@@ -177,10 +202,21 @@ export default function OwnerDashboard() {
       </form></>}
       {panel.view === 'unavailable' && <><h2>Owner Dashboard unavailable</h2><p>Owner access must be enabled before metrics are displayed.</p></>}
       {panel.view === 'busy' && <><h2>Refresh limit reached</h2><p>Wait a minute, then refresh the page.</p></>}
-    </div>}
-  </main>
+      </div>}
+    </main>
+  </div>
 }
 
-function Tile({ label, value, unit, detail }: { label: string; value?: string | number; unit?: string; detail: string }) {
-  return <article className="vey-owner-card"><h3>{label}</h3><strong>{value === undefined ? 'Unavailable' : value}{value !== undefined && unit && <small> {unit}</small>}</strong><p>{detail}</p></article>
+function eventCount(count: number, kind: 'deposit' | 'withdrawal') {
+  return `${count.toLocaleString()} public ${kind} ${count === 1 ? 'event' : 'events'}`
+}
+
+function Metric({ label, value, unit, detail, icon }: { label: string; value?: string | number; unit?: string; detail: string; icon?: 'deposit' | 'withdraw' }) {
+  return <div className="vey-owner-row">
+    <div>
+      <h3>{icon === 'deposit' && <ArrowDownLeft size={16} aria-hidden="true"/>}{icon === 'withdraw' && <ArrowUpRight size={16} aria-hidden="true"/>}{label}</h3>
+      <p>{detail}</p>
+    </div>
+    <div className="vey-owner-value"><strong>{typeof value === 'number' ? value.toLocaleString() : value ?? 'Unavailable'}</strong>{value !== undefined && unit && <span>{unit}</span>}</div>
+  </div>
 }
