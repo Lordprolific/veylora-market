@@ -35,3 +35,21 @@
 
 .hype-vault-panel-title h3 { margin: 0; font-size: 1.15rem; letter-spacing: -.02em; }
 .hype-vault-panel-title p { margin: .38rem 0 0; }
+
+.hype-vault-review {
+  width: min(100% - 28px, 476px);
+  max-height: calc(100dvh - 28px);
+  overflow: auto;
+  margin: auto;
+  padding: clamp(18px, 4vw, 28px);
+  border: 1px solid var(--hv-rule);
+  border-radius: 22px;
+  background: var(--hv-bg);
+  color: var(--hv-fg);
+  box-shadow: 0 22px 80px #0004;
+}
+.hype-vault-review::backdrop { background: #090a0bc4; }
+.hype-vault-review-top { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.hype-vault-review h3 { font-size: clamp(22px, 5vw, 30px); letter-spacing: -.035em; margin: 12px 0 7px; }
+.hype-vault-review .hype-vault-form { margin-top: 15px; }
+.hype-vault-review [role=alert] { color: var(--hv-fg); font-weight: 550; }
