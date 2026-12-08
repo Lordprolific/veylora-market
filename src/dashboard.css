@@ -221,3 +221,5 @@
   .vy-dash-top-actions { gap:6px; }
   .vy-dash-top-actions > .vy-dash-badge { font-size:.59rem; padding-inline:6px; }
 }
+.vy-dash-notification-panel b,.vy-dash-notification-panel small,.vy-dash-notification-amount,
+.vy-dash-notification-heading h2,.vy-dash-notification-toast { line-height:1.4; }
