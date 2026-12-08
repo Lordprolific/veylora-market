@@ -36,6 +36,8 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(process.cwd(), 'index.html'),
+        claim: resolve(process.cwd(), 'claim/index.html'),
+        giveaway: resolve(process.cwd(), 'giveaway/index.html'),
         howItWorks: resolve(process.cwd(), 'how-it-works/index.html'),
         about: resolve(process.cwd(), 'about/index.html'),
         ...(process.env.VERCEL_ENV !== 'production' || process.env.VITE_HYPE_BRIDGE_ENABLED === 'true'

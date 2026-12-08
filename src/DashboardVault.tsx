@@ -6,6 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { ELYSIUM_CHAIN_ID, linkActiveElysiumWallet, linkedElysiumWallet, readMarketWallet, rememberMarketWallet, type MarketWallet } from './lib/elysium-market-auth'
 import type { HypeVault, HypeVaultSnapshot, VaultCommand } from './lib/hype-vault'
 import { readHypeVaultConfig } from './lib/hype-vault-config'
+import { claimSharePaths, createClaimShare } from './lib/claim-share'
 import { isVaultPath, clearVaultEntry, makeInvoice, parseVaultLink, presentVaultEntry, vaultEntryEvent, vaultEntryLink, vaultLink, type VaultLink } from './lib/hype-payment-links'
 import { openVaultWallet } from './lib/vault-wallet-connect'
 import { MAX_PAYMENT_CODE_LENGTH, VEYLORA_PAYMENT_PREFIX, VEYLORA_RECEIVE_PREFIX } from './lib/hype-vault-tags'
@@ -40,6 +41,9 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
   useEffect(() => { if (entry.error) clearVaultEntry(entry.hash) }, [entry])
   const [link, setLink] = useState(entry.link)
   const [createdInvoice, setCreatedInvoice] = useState('')
+  const [preparedClaimShare, setPreparedClaimShare] = useState<{ hash:string; url:string } | null>(null)
+  const [preparingClaimShare, setPreparingClaimShare] = useState<string | null>(null)
+  const readyShares = useRef(new Map<string,string>())
   const [reviewDismissed, setReviewDismissed] = useState(false)
   const [handoff, setHandoff] = useState<'looking' | 'opened' | 'unavailable' | null>(null)
   const [handoffRetry, setHandoffRetry] = useState(0)
@@ -500,6 +504,38 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
       if (epoch.current === id) { setSnapshot(next); setNotice('The matching testnet transaction was verified.') }
     })
   }
+  function copyClaimShare(hash: string, ticket: string, kind: 'claim' | 'giveaway') {
+    const ready = readyShares.current.get(hash)
+    if (ready) { copy(ready, 'Claim link copied.'); return }
+    if (preparingClaimShare) return
+    setPreparingClaimShare(hash)
+    setPreparedClaimShare(null)
+    setError('')
+    const prepared = createClaimShare(window.location.origin,kind,ticket).catch(() => {
+      const fallback = new URL(vaultLink(window.location.origin,{kind,ticket}))
+      fallback.pathname = claimSharePaths[kind]
+      return fallback.href
+    })
+    // Safari requires the clipboard request itself to start during the tap.
+    // The blob data can arrive after the encrypted envelope is uploaded.
+    let clipboard: Promise<boolean> = Promise.resolve(false)
+    if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
+      try {
+        clipboard = navigator.clipboard.write([new ClipboardItem({
+          'text/plain':prepared.then(url=>new Blob([url],{type:'text/plain'})),
+        })]).then(()=>true,()=>false)
+      } catch { /* Show a second copy action if the browser disallows it. */ }
+    }
+    void Promise.all([prepared,clipboard]).then(([url,copied])=>{
+      if (!url.includes('#vault/')) {
+        if (readyShares.current.size >= 24) readyShares.current.clear()
+        readyShares.current.set(hash,url)
+      }
+      if (copied) setNotice(url.includes('#vault/') ? 'Full claim link copied. Short links are temporarily unavailable.' : 'Claim link copied.')
+      else setPreparedClaimShare({hash,url})
+    }).catch(err=>setError(errorCopy(err))).finally(()=>setPreparingClaimShare(null))
+  }
+
   function copy(value: string, label: string) {
     if (!navigator.clipboard) { setError('Select and copy the field manually.'); return }
     void navigator.clipboard.writeText(value).then(() => setNotice(label)).catch(() => setError('Copy was blocked. Select and copy the field manually.'))
@@ -589,10 +625,11 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
             {shownOutbox.slice(0, 10).map(({ticket,hash}, i) => <div key={hash}>
               {mode === 'pay' && <input aria-label={'Encrypted claim code ' + (i+1)} readOnly value={ticket}/>}
               {mode === 'giveaway' && <span>{giveawayMode(ticket) === 'open' ? 'Open link' : 'Answer required'}</span>}
-              <button type="button" onClick={()=>{
-                try { copy(vaultLink(window.location.origin, { kind: mode === 'giveaway' ? 'giveaway' : 'claim', ticket }), 'Claim link copied.') }
-                catch (err) { setError(errorCopy(err)) }
-              }}>Copy claim link</button>
+              {preparedClaimShare?.hash === hash && <input aria-label="Claim link" readOnly value={preparedClaimShare.url} onFocus={event=>event.target.select()}/>}
+              <button type="button" disabled={preparingClaimShare!==null} onClick={()=>{
+                if (preparedClaimShare?.hash === hash) copy(preparedClaimShare.url,'Claim link copied.')
+                else copyClaimShare(hash,ticket,mode === 'giveaway' ? 'giveaway' : 'claim')
+              }}>{preparingClaimShare===hash ? 'Preparing link…' : 'Copy claim link'}</button>
             </div>)}
           </details>}
         </>}

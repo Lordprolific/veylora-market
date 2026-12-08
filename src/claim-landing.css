@@ -1,0 +1,9 @@
+html:has(#claim-loading:not([hidden])) { color-scheme:dark; font-family:'Inter Tight Variable',sans-serif; }
+body:has(#claim-loading:not([hidden])) { margin:0; background:#090a0c; color:#fff; }
+#claim-loading { min-height:100svh; box-sizing:border-box; display:grid; place-items:center; padding:1.5rem; }
+#claim-loading[hidden], #claim-retry[hidden] { display:none; }
+#claim-loading article { width:min(100%,26rem); padding:2.25rem; box-sizing:border-box; border:1px solid #303039; background:#101116; }
+#claim-loading img { width:2rem; height:2rem; filter:invert(1); }
+#claim-loading h1 { margin:1.2rem 0 .45rem; font-size:clamp(1.75rem,7vw,2.6rem); font-weight:540; letter-spacing:-.045em; }
+#claim-loading p { margin:.5rem 0 1.15rem; color:#bfc2cb; }
+#claim-retry { border:1px solid #777; background:transparent; color:inherit; padding:.7rem .95rem; font:inherit; cursor:pointer; }
