@@ -3,7 +3,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { Activity, ArrowLeftRight, ArrowUpRight, ChevronRight, CircleAlert, FileText, LayoutGrid, LockKeyhole, RefreshCw, Search, Wallet } from 'lucide-react'
 import DashboardVault from './DashboardVault'
 import { readHypeVaultConfig } from './lib/hype-vault-config'
-import { connectElysiumMarket, linkedElysiumWallet, preferredMarketWallet, readMarketWallet, rememberMarketWallet, watchMarketWallets, type MarketWallet } from './lib/elysium-market-auth'
+import { connectElysiumMarket, isOkxWallet, linkedElysiumWallet, preferredMarketWallet, readMarketWallet, rememberMarketWallet, watchMarketWallets, type MarketWallet } from './lib/elysium-market-auth'
 import './dashboard.css'
 
 type MarketRow = { id: string; title: string; quantity: string; status: string; closes_at: string; created_at: string; currency: string; category: string }
@@ -52,6 +52,9 @@ export default function Dashboard() {
   const [walletBusy, setWalletBusy] = useState(false)
   const [walletMessage, setWalletMessage] = useState('')
   const connecting = useRef(false)
+  const showOkxApp = !wallets.some(isOkxWallet)
+  // Use a fixed public route: never transfer claim codes or query data to a wallet app link.
+  const okxVaultLink = 'okx://wallet/dapp/url?dappUrl=' + encodeURIComponent('https://veyloramarket.xyz/dashboard#vault')
   const selectedWallet = wallets.find(wallet => wallet.id === walletChoice) ?? preferredMarketWallet(wallets)
   const provider = selectedWallet?.provider
   const verified = Boolean(linkedAddress && linkedAddress === activeAddress)
@@ -236,13 +239,15 @@ export default function Dashboard() {
         </div>
         <div className="vy-dash-wallet-actions">
           {(__VEY_MARKET_PREVIEW__ || import.meta.env.VITE_HYPE_BRIDGE_ENABLED === 'true') && <a className="vy-dash-button" href="/private-bridge/"><ArrowLeftRight size={16} aria-hidden="true"/> Testnet Bridge</a>}
-          {wallets.length > 1 && <label><span>Wallet</span><select aria-label="Choose EVM wallet" value={selectedWallet?.id ?? ''} disabled={walletBusy} onChange={event => { setActiveAddress(null); setWalletChoice(event.target.value); setWalletMessage('') }}>
+          {wallets.length > 0 && <label><span>Wallet</span><select aria-label="Choose EVM wallet" value={selectedWallet?.id ?? ''} disabled={walletBusy} onChange={event => { setActiveAddress(null); setWalletChoice(event.target.value); setWalletMessage('') }}>
             {wallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
           </select></label>}
+          {showOkxApp && <a className="vy-dash-button" href={okxVaultLink}><Wallet size={16} aria-hidden="true"/> Open in OKX Wallet</a>}
           <button type="button" className="vy-dash-button" onClick={() => void connectWallet()} disabled={walletBusy || verified}>
             <Wallet size={16} aria-hidden="true"/>{walletBusy ? 'Connecting…' : verified ? 'Wallet verified' : 'Connect wallet'}
           </button>
         </div>
+        {showOkxApp && <p className="vy-dash-wallet-message">On mobile, open VeyLora in OKX Wallet’s Web3 browser to connect. Vault notes stay in the browser where you created them.</p>}
         {walletMessage && <p className="vy-dash-wallet-message" role="status">{walletMessage}</p>}
       </section>
       {vaultVisited && <div id="vault" className="vy-dash-vault" hidden={section !== 'vault'}><DashboardVault wallet={selectedWallet} db={db} /></div>}

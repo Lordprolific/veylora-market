@@ -19,21 +19,56 @@ type WalletResponse = {
   identity?: { identity_address: string; network: string } | null;
 }
 
-type InjectedProvider = Provider & { providers?: unknown[]; isRabby?: boolean; isMetaMask?: boolean; isOkxWallet?: boolean; isCoinbaseWallet?: boolean }
+type InjectedProvider = Provider & {
+  providers?: unknown[]; isRabby?: boolean; isMetaMask?: boolean; isOkxWallet?: boolean;
+  isOKExWallet?: boolean; isCoinbaseWallet?: boolean; isBraveWallet?: boolean;
+  isTrust?: boolean; isTrustWallet?: boolean; isBitKeep?: boolean; isPhantom?: boolean;
+}
+type WalletWindow = Window & {
+  ethereum?: InjectedProvider; okxwallet?: unknown; okexchain?: unknown; bitkeep?: unknown;
+  trustwallet?: unknown; coinbaseWalletExtension?: unknown; phantom?: unknown;
+}
 export type MarketWallet = { id: string; name: string; provider: Provider }
 const preferenceKey = 'veylora:evm-wallet'
 const isProvider = (value: unknown): value is InjectedProvider =>
   typeof value === 'object' && value !== null && typeof (value as Provider).request === 'function'
+const evm = (value: unknown) => {
+  const nested = (value as { ethereum?: unknown } | null)?.ethereum
+  return isProvider(nested) ? nested : isProvider(value) ? value : undefined
+}
+export const isOkxWallet = (wallet: MarketWallet) => /^(?:com\.(?:okex|okx)\.wallet|com\.okx)$/i.test(wallet.id.split(':')[1] ?? '') ||
+  /^(?:okx|okex)(?: wallet)?$/i.test(wallet.name)
+
+function walletProduct(provider: InjectedProvider): [string, string] | undefined {
+  if (provider.isOkxWallet || provider.isOKExWallet) return ['com.okex.wallet', 'OKX Wallet']
+  if (provider.isRabby) return ['io.rabby', 'Rabby']
+  if (provider.isCoinbaseWallet) return ['com.coinbase.wallet', 'Coinbase Wallet']
+  if (provider.isTrust || provider.isTrustWallet) return ['com.trustwallet.app', 'Trust Wallet']
+  if (provider.isBitKeep) return ['com.bitget.web3', 'Bitget Wallet']
+  if (provider.isPhantom) return ['app.phantom', 'Phantom']
+  if (provider.isBraveWallet) return ['com.brave.wallet', 'Brave Wallet']
+  if (provider.isMetaMask) return ['io.metamask', 'MetaMask']
+}
 
 function legacyWallets(): MarketWallet[] {
-  const host = window as Window & { ethereum?: InjectedProvider; okxwallet?: unknown }
-  const okx = host.okxwallet && (host.okxwallet as { ethereum?: unknown }).ethereum || host.okxwallet
-  const items = [...(Array.isArray(host.ethereum?.providers) ? host.ethereum.providers : []), host.ethereum].filter(p => p !== okx)
-  return [okx, ...items].filter(isProvider).map((provider, i) => {
-    const label = provider === okx || provider.isOkxWallet ? ['com.okex.wallet', 'OKX Wallet']
-      : provider.isRabby ? ['io.rabby', 'Rabby'] : provider.isCoinbaseWallet ? ['com.coinbase.wallet', 'Coinbase Wallet']
-      : provider.isMetaMask ? ['io.metamask', 'MetaMask'] : ['browser-' + i, 'Browser wallet' + (i > 0 ? ' ' + (i + 1) : '')]
-    return { id: 'legacy:' + label[0] + ':' + i, name: label[1], provider }
+  const host = window as WalletWindow
+  const explicit = new Map<Provider, [string, string]>()
+  const register = (provider: Provider | undefined, id: string, name: string) => {
+    if (provider && !explicit.has(provider)) explicit.set(provider, [id, name])
+  }
+  register(evm(host.okxwallet) ?? evm(host.okexchain), 'com.okex.wallet', 'OKX Wallet')
+  register(evm(host.bitkeep), 'com.bitget.web3', 'Bitget Wallet')
+  register(evm(host.trustwallet), 'com.trustwallet.app', 'Trust Wallet')
+  register(evm(host.coinbaseWalletExtension), 'com.coinbase.wallet', 'Coinbase Wallet')
+  // Phantom's top-level object can expose non-EVM wallets as well.
+  register(evm((host.phantom as { ethereum?: unknown } | undefined)?.ethereum), 'app.phantom', 'Phantom')
+  const items = [...explicit.keys(), ...(Array.isArray(host.ethereum?.providers) ? host.ethereum.providers : []), host.ethereum]
+  const counts = new Map<string, number>()
+  return [...new Set(items.filter(isProvider))].map((provider, i) => {
+    const [id, name] = explicit.get(provider) ?? walletProduct(provider) ?? ['browser-' + i, 'Browser wallet' + (i > 0 ? ' ' + (i + 1) : '')]
+    const order = counts.get(id) ?? 0
+    counts.set(id, order + 1)
+    return { id: 'legacy:' + id + ':' + order, name, provider }
   })
 }
 
@@ -56,7 +91,11 @@ export function watchMarketWallets(onChange: (wallets: MarketWallet[]) => void) 
   const announced = new Map<string, MarketWallet>()
   const update = () => {
     const seen = new Set<Provider>()
-    onChange([...announced.values(), ...legacyWallets()].filter(({ provider }) => {
+    const legacy = legacyWallets()
+    const okxProviders = new Set(legacy.filter(isOkxWallet).map(wallet => wallet.provider))
+    onChange([...announced.values(), ...legacy].map(wallet =>
+      okxProviders.has(wallet.provider) ? { ...wallet, name: 'OKX Wallet' } : wallet,
+    ).filter(({ provider }) => {
       if (seen.has(provider)) return false
       seen.add(provider)
       return true
@@ -75,9 +114,16 @@ export function watchMarketWallets(onChange: (wallets: MarketWallet[]) => void) 
   window.addEventListener('ethereum#initialized', update)
   window.dispatchEvent(new Event('eip6963:requestProvider'))
   update()
-  const timer = window.setTimeout(update, 800)
+  // Extensions and wallet WebViews do not all inject before page scripts.
+  const timers = [250, 800, 1800, 3500].map(delay => window.setTimeout(update, delay))
+  window.addEventListener('okxwallet#initialized', update)
+  window.addEventListener('pageshow', update)
+  window.addEventListener('focus', update)
   return () => {
-    window.clearTimeout(timer)
+    timers.forEach(timer => window.clearTimeout(timer))
+    window.removeEventListener('okxwallet#initialized', update)
+    window.removeEventListener('pageshow', update)
+    window.removeEventListener('focus', update)
     window.removeEventListener('eip6963:announceProvider', accept)
     window.removeEventListener('ethereum#initialized', update)
   }
