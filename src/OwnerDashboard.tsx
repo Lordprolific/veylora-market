@@ -11,7 +11,8 @@ type Metrics = {
   vault: { block: string; balanceHype: string; deposits: Money | null; withdrawals: Money | null } | null
 }
 type Panel =
-  | { view: 'loading' | 'sign_in' | 'forbidden' | 'unavailable' | 'busy' | 'setup' | 'setup_verified' }
+  | { view: 'loading' | 'sign_in' | 'forbidden' | 'unavailable' | 'busy' | 'setup_verified' }
+  | { view: 'setup'; pendingFactorId: string | null }
   | { view: 'mfa' }
   | { view: 'data'; metrics: Metrics }
 
@@ -28,6 +29,7 @@ export default function OwnerDashboard() {
   const [verifying, setVerifying] = useState(false)
   const [enrollment, setEnrollment] = useState<{ factorId: string; image: string; secret: string } | null>(null)
   const authEpoch = useRef(0)
+  const signedInAs = useRef<string | null>(null)
   const mfaPending = useRef(false)
 
   async function load() {
@@ -40,6 +42,7 @@ export default function OwnerDashboard() {
     try {
       const { data } = await db.auth.getSession()
       if (!current()) return
+      signedInAs.current = data.session?.user.id ?? null
       if (!data.session || data.session.user.is_anonymous) { setPanel({ view: 'sign_in' }); return }
       const res = await fetch('/api/owner-stats', {
         headers: { Authorization: 'Bearer ' + data.session.access_token },
@@ -50,7 +53,8 @@ export default function OwnerDashboard() {
       if (!current()) return
       if (res.ok && result.ok) { setPanel({ view: 'data', metrics: result }); return }
       if (res.status === 401) setPanel({ view: 'sign_in' })
-      else if (res.status === 403) setPanel({ view: ['mfa', 'setup', 'setup_verified'].includes(result.code) ? result.code : 'forbidden' })
+      else if (res.status === 403 && result.code === 'setup') setPanel({ view: 'setup', pendingFactorId: typeof result.pendingFactorId === 'string' ? result.pendingFactorId : null })
+      else if (res.status === 403) setPanel({ view: ['mfa', 'setup_verified'].includes(result.code) ? result.code : 'forbidden' })
       else if (res.status === 429) setPanel({ view: 'busy' })
       else setPanel({ view: 'unavailable' })
     } catch {
@@ -63,9 +67,12 @@ export default function OwnerDashboard() {
     if (!db) { setPanel({ view: 'unavailable' }); return }
     let timer: number | undefined
     void load()
-    const { data } = db.auth.onAuthStateChange((event) => {
+    const { data } = db.auth.onAuthStateChange((event, session) => {
       if (event === 'INITIAL_SESSION') return
-      if (event === 'SIGNED_OUT' || event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+      const nextId = session?.user.id ?? null
+      if (event === 'SIGNED_IN' && nextId && nextId === signedInAs.current) return
+      if (event === 'SIGNED_OUT' || nextId !== signedInAs.current) {
+        signedInAs.current = nextId
         authEpoch.current++
         setEnrollment(null)
         setAuthCode('')
@@ -114,10 +121,14 @@ export default function OwnerDashboard() {
     const code = authCode
     setAuthCode('')
     try {
-      const factors = await db.auth.mfa.listFactors()
-      if (factors.error) throw factors.error
-      const factorId = panel.view === 'setup' && enrollment ? enrollment.factorId : factors.data.totp.find(item => item.status === 'verified')?.id
-      if (!factorId) { setMfaError('No verified authenticator is enrolled for this account. Owner access stays locked.'); return }
+      const pendingId = panel.view === 'setup' ? enrollment?.factorId ?? panel.pendingFactorId : undefined
+      let factorId = pendingId
+      if (!factorId) {
+        const factors = await db.auth.mfa.listFactors()
+        if (factors.error) throw factors.error
+        factorId = factors.data.totp.find(item => item.status === 'verified')?.id
+      }
+      if (!factorId) { setMfaError('Set up an authenticator first, then enter its code here.'); return }
       const verified = await db.auth.mfa.challengeAndVerify({ factorId, code })
       if (verified.error) { setMfaError('That code could not be verified. Try a fresh code from your authenticator.'); return }
       setEnrollment(null)
@@ -156,7 +167,7 @@ export default function OwnerDashboard() {
       {panel.view === 'forbidden' && <><h2>Access restricted</h2><p>This account isn’t authorised to view owner metrics.</p></>}
       {panel.view === 'setup_verified' && <><h2>Authenticator verified</h2><p>Setup is complete. Owner metrics stay locked until access is approved.</p></>}
       {(panel.view === 'mfa' || panel.view === 'setup') && <><h2>{panel.view === 'setup' ? 'Set up your authenticator' : 'Verify your authenticator'}</h2>
-        {panel.view === 'setup' && !enrollment && <><p>Already set up? Verify your authenticator below.</p><button type="button" className="vey-owner-button" disabled={verifying} onClick={() => void startEnrollment()}>Set up an authenticator</button></>}
+        {panel.view === 'setup' && !enrollment && <>{panel.pendingFactorId ? <p>Finish setup with a fresh code from the Veylora entry in your authenticator. You do not need to scan a new QR code.</p> : <><p>Already set up? Verify your authenticator below.</p><button type="button" className="vey-owner-button" disabled={verifying} onClick={() => void startEnrollment()}>Set up an authenticator</button></>}</>}
         {panel.view === 'setup' && enrollment && <><p>Scan this QR code in your authenticator. Do not share it.</p><img src={enrollment.image} width={176} height={176} alt="Authenticator setup QR code"/><details><summary>Using this phone? Enter the setup key manually</summary><code style={{overflowWrap:'anywhere'}}>{enrollment.secret}</code></details></>}
         <form onSubmit={event => void unlock(event)}>
         <label>Authenticator code<input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={authCode} onChange={e => setAuthCode(e.target.value.replace(/\D/g, ''))} required /></label>

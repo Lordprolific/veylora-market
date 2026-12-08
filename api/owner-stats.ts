@@ -22,7 +22,14 @@ export default async function handler(req: Request, res: Response) {
     const decision = ownerAccess(owner, user, data.claims)
     // No metrics access is implemented in this enrollment-only release.
     if (decision === 'denied') return sendJson(res, 403, { ok: false, code: 'forbidden' })
-    return sendJson(res, 403, { ok: false, code: decision === 'allowed' ? 'setup_verified' : 'setup' })
+    if (decision === 'allowed') return sendJson(res, 403, { ok: false, code: 'setup_verified' })
+    const factors = await db.auth.admin.mfa.listFactors({ userId: user.id })
+    if (factors.error) return sendJson(res, 503, { ok: false, code: 'unavailable' })
+    const totp = factors.data.factors.filter(factor => factor.factor_type === 'totp')
+    const pending = totp.some(factor => factor.status === 'verified') ? null
+      : totp.filter(factor => factor.status === 'unverified')
+        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0]
+    return sendJson(res, 403, { ok: false, code: 'setup', pendingFactorId: configuredOwner(pending?.id) })
   } catch (error) {
     if (error instanceof SupabaseRequestError) return sendJson(res, 401, { ok: false, code: 'sign_in' })
     return sendJson(res, 503, { ok: false, code: 'unavailable' })
