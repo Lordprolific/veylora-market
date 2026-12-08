@@ -170,3 +170,27 @@
 .vy-dash-wallet-actions label{display:grid;gap:.3rem;font-size:.75rem}
 .vy-dash-wallet-actions select{min-height:2.5rem;max-width:100%;border:1px solid currentColor;border-radius:.5rem;background:var(--vey-paper, Canvas);color:inherit;padding:.3rem .45rem}
 .vy-dash-wallet-message{flex-basis:100%}
+
+.vy-dash-vault-nav {
+  display: grid;
+  gap: .15rem;
+  margin: .05rem 0 .36rem .95rem;
+  padding-inline-start: .45rem;
+  border-inline-start: 1px solid var(--vey-line);
+}
+.vy-dash-nav .vy-dash-vault-nav a { padding: .49rem .56rem; font-size: .85rem; }
+.vy-dash-nav .vy-dash-vault-nav a[aria-current=location] { color: var(--vey-ink); background: var(--vey-panel); }
+@media (max-width:690px) {
+  .vy-dash-vault-nav {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .15rem .3rem;
+    margin: .15rem 0 0;
+    padding: .35rem 0 0;
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--vey-line);
+  }
+  .vy-dash-nav .vy-dash-vault-nav a { flex-direction: row; min-height: 36px; padding: .38rem .48rem; }
+}

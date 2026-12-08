@@ -32,3 +32,6 @@
 .hype-vault-footnote{display:flex;align-items:flex-start;gap:8px;margin-top:10px!important}
 .hype-vault-footnote svg{flex:none;margin-top:3px}
 @media(max-width:760px){.hype-vault-split{grid-template-columns:1fr}}
+
+.hype-vault-panel-title h3 { margin: 0; font-size: 1.15rem; letter-spacing: -.02em; }
+.hype-vault-panel-title p { margin: .38rem 0 0; }

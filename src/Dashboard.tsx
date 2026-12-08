@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { Activity, ArrowLeftRight, ArrowUpRight, ChevronRight, CircleAlert, FileText, LayoutGrid, LockKeyhole, RefreshCw, Search, Wallet } from 'lucide-react'
 import DashboardVault from './DashboardVault'
 import { readHypeVaultConfig } from './lib/hype-vault-config'
 import { connectElysiumMarket, linkedElysiumWallet, preferredMarketWallet, readMarketWallet, rememberMarketWallet, watchMarketWallets, type MarketWallet } from './lib/elysium-market-auth'
+import { vaultActions, vaultViewFromHash, vaultViewHash, type VaultView } from './lib/vault-navigation'
 import './dashboard.css'
 
 type MarketRow = { id: string; title: string; quantity: string; status: string; closes_at: string; created_at: string; currency: string; category: string }
@@ -29,12 +30,14 @@ const dateSort = (a: RecordRow, b: RecordRow) => Date.parse(b.time) - Date.parse
 const marketColumns = 'id,title,quantity,status,closes_at,created_at,currency,category'
 const categories: Record<string, string> = { otc: 'OTC & token deals', 'dao-procurement': 'DAO procurement', 'web3-services': 'Web3 services' }
 function readSection(): Section {
+  if (vaultViewFromHash(window.location.hash)) return 'vault'
   const hash = window.location.hash.slice(1)
   return sections.find(item => item.id === hash)?.id ?? 'overview'
 }
 
 export default function Dashboard() {
   const [section, setSection] = useState(readSection)
+  const [vaultView, setVaultView] = useState<VaultView>(() => vaultViewFromHash(window.location.hash) ?? 'pay')
   const [vaultVisited, setVaultVisited] = useState(() => readSection() === 'vault')
   const [dealView, setDealView] = useState<DealView>('Requests')
   const [db] = useState(() => {
@@ -245,7 +248,14 @@ export default function Dashboard() {
     <aside className="vy-dash-sidebar">
       <a className="vy-dash-brand" href="/" aria-label="Veylora home"><img src="/veylora-mark.svg" alt="" width={29} height={29}/><span>Veylora Market</span></a>
       <nav className="vy-dash-nav" aria-label="Dashboard">
-        {sections.map(({ id, name, icon: Icon }) => <a key={id} href={'#' + id} aria-current={section === id ? 'page' : undefined}><Icon size={17} aria-hidden="true"/><span>{name}</span></a>)}
+        {sections.map(({ id, name, icon: Icon }) => <Fragment key={id}>
+          <a href={id === 'vault' ? vaultViewHash('pay') : '#' + id} aria-current={section === id ? 'page' : undefined}><Icon size={17} aria-hidden="true"/><span>{name}</span></a>
+          {id === 'vault' && <div className="vy-dash-vault-nav" role="group" aria-label="Vault actions">
+            {vaultActions.map(({ key, label, icon: ActionIcon }) => <a key={key} href={vaultViewHash(key)} aria-current={section === 'vault' && vaultView === key ? 'location' : undefined}>
+              <ActionIcon size={15} aria-hidden="true"/><span>{label}</span>
+            </a>)}
+          </div>}
+        </Fragment>)}
       </nav>
       <a className="vy-dash-explore" href="/marketplace">Explore marketplace <ArrowUpRight size={15} aria-hidden="true"/></a>
     </aside>
@@ -254,7 +264,7 @@ export default function Dashboard() {
       <div className="vy-dash-top"><span>Veylora <ChevronRight size={13} aria-hidden="true"/> {currentSection.name}</span><span className="vy-dash-badge">Elysium Testnet · HYPE</span></div>
       <div className="vy-dash-heading">
         <div><h1>{currentSection.title}</h1><p>{currentSection.description}</p></div>
-        {section !== 'vault' && <a className="vy-dash-button vy-dash-primary" href="#vault"><LockKeyhole size={16} aria-hidden="true"/> {vaultEnabled ? 'Pay privately' : 'Preview Vault'}</a>}
+        {section !== 'vault' && <a className="vy-dash-button vy-dash-primary" href={vaultViewHash('pay')}><LockKeyhole size={16} aria-hidden="true"/> {vaultEnabled ? 'Pay privately' : 'Preview Vault'}</a>}
       </div>
       <section className="vy-dash-panel vy-dash-wallet" aria-labelledby="dash-wallet-title">
         <div><div className="vy-dash-kicker"><Wallet size={15} aria-hidden="true"/> ELYSIUM TESTNET · 99801</div>
@@ -274,7 +284,7 @@ export default function Dashboard() {
         {!selectedWallet && !walletMessage && <p className="vy-dash-wallet-message">Open this page in your wallet’s browser or enable an EVM wallet extension.</p>}
         {walletMessage && <p className="vy-dash-wallet-message" role="status">{walletMessage}</p>}
       </section>
-      {vaultVisited && <div id="vault" className="vy-dash-vault" hidden={section !== 'vault'}><DashboardVault wallet={selectedWallet} db={db} visible={section === 'vault'} verifiedAddress={verified ? activeAddress : null} /></div>}
+      {vaultVisited && <div id="vault" className="vy-dash-vault" hidden={section !== 'vault'}><DashboardVault wallet={selectedWallet} db={db} visible={section === 'vault'} verifiedAddress={verified ? activeAddress : null} onViewChange={setVaultView} /></div>}
       {section !== 'vault' && <div id={section}>
         {error && <div className="vy-dash-notice" role="status"><CircleAlert size={18} aria-hidden="true"/>{error}</div>}
         {section === 'overview' && <div className="vy-dash-overview">

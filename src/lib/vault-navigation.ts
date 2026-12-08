@@ -1,0 +1,12 @@
+import { ArrowDownToLine, ArrowUpRight, FileText, LockKeyhole, QrCode } from 'lucide-react'
+
+export const vaultActions = [
+  { key: 'pay', label: 'Pay privately', title: 'Pay privately', icon: ArrowUpRight },
+  { key: 'receive', label: 'Receive', title: 'Receive a private payment', icon: QrCode },
+  { key: 'invoice', label: 'Invoice', title: 'Create an invoice', icon: FileText },
+  { key: 'deposit', label: 'Add HYPE', title: 'Add HYPE', icon: LockKeyhole },
+  { key: 'withdraw', label: 'Withdraw', title: 'Withdraw HYPE', icon: ArrowDownToLine },
+] as const
+export type VaultView = typeof vaultActions[number]['key']
+export const vaultViewHash = (view: VaultView) => '#vault-' + view
+export const vaultViewFromHash = (hash: string) => vaultActions.find(item => vaultViewHash(item.key) === hash)?.key
