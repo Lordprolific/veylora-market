@@ -15,6 +15,8 @@ type OfferMarket = Pick<MarketRow, 'id' | 'title' | 'currency' | 'status'> & { w
 type RecordRow = { id: string; title: string; time: string; description: string; status: string; amount: string; href: string }
 declare const __VEY_MARKET_PREVIEW__: boolean
 const vaultEnabled = readHypeVaultConfig() !== null
+const bridgeEnabled = __VEY_MARKET_PREVIEW__ || import.meta.env.VITE_HYPE_BRIDGE_ENABLED === 'true'
+const bridgePath = '/private-bridge/'
 const sections = [
   { id: 'overview', name: 'Overview', icon: LayoutGrid, title: 'Your workspace', description: 'Manage Elysium Testnet HYPE requests and the next step for each deal.' },
   { id: 'vault', name: 'Vault', icon: Wallet, title: 'Vault', description: vaultEnabled ? 'Manage private payments separately from your marketplace requests.' : 'Preview the Testnet Vault. Sending and receiving are not enabled yet.' },
@@ -330,6 +332,7 @@ export default function Dashboard() {
             </a>)}
           </div>}
         </Fragment>)}
+        {bridgeEnabled && <a href={bridgePath}><ArrowLeftRight size={17} aria-hidden="true"/><span>Bridge</span></a>}
       </nav>
       <a className="vy-dash-explore" href="/marketplace">Explore marketplace <ArrowUpRight size={15} aria-hidden="true"/></a>
     </aside>
@@ -346,7 +349,7 @@ export default function Dashboard() {
           <p>{verified && activeAddress ? `Verified · ${activeAddress.slice(0, 6)}…${activeAddress.slice(-4)}` : 'Connect an EVM wallet to verify your Veylora account. Sign-in does not send HYPE.'}</p>
         </div>
         <div className="vy-dash-wallet-actions">
-          {(__VEY_MARKET_PREVIEW__ || import.meta.env.VITE_HYPE_BRIDGE_ENABLED === 'true') && <a className="vy-dash-button" href="/private-bridge/"><ArrowLeftRight size={16} aria-hidden="true"/> Testnet Bridge</a>}
+          {bridgeEnabled && <a className="vy-dash-button" href={bridgePath}><ArrowLeftRight size={16} aria-hidden="true"/> Testnet Bridge</a>}
           <label><span>Wallet</span><select id="dash-wallet-picker" aria-label="Choose EVM wallet" value={selectedWallet?.id ?? ''} disabled={walletBusy || reviewingInvoice || !selectedWallet} onChange={event => { setActiveAddress(null); setWalletChoice(event.target.value); setWalletMessage('') }}>
             {!selectedWallet && <option value="">{reviewingInvoice ? 'Waiting for signed-in wallet' : 'No wallet detected'}</option>}
             {selectedWallet && !wallets.some(wallet => wallet.id === selectedWallet.id) && <option value={selectedWallet.id}>{selectedWallet.name}</option>}
@@ -424,6 +427,7 @@ export default function Dashboard() {
           {sections.filter(({ id }) => id !== 'vault').map(({ id, name, icon: Icon }) =>
             <a key={id} href={id === 'overview' ? '/dashboard' : '/dashboard#' + id} onClick={followMobileMenu}
               aria-current={section === id ? 'page' : undefined}><Icon size={18} aria-hidden="true"/>{name}</a>)}
+          {bridgeEnabled && <a href={bridgePath}><ArrowLeftRight size={18} aria-hidden="true"/>Bridge</a>}
           <a href="/marketplace"><ArrowUpRight size={18} aria-hidden="true"/>Markets</a>
           <div className="vy-dash-mobile-sheet-rule" aria-hidden="true"/>
           {secondaryVaultActions.map(({ key, label, icon: Icon }) =>
