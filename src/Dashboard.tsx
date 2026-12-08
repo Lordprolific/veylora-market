@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { Activity, ArrowLeftRight, ArrowUpRight, ChevronRight, CircleAlert, FileText, LayoutGrid, LockKeyhole, RefreshCw, Search, Wallet } from 'lucide-react'
+import { Activity, ArrowLeftRight, ArrowUpRight, ChevronRight, CircleAlert, FileText, LayoutGrid, LockKeyhole, Menu, RefreshCw, Search, Wallet, X } from 'lucide-react'
 import DashboardVault from './DashboardVault'
 import PaymentNotifications from './PaymentNotifications'
 import { isVaultPath, vaultEntryEvent, vaultEntryLink, vaultPath } from './lib/hype-payment-links'
@@ -22,6 +22,9 @@ const sections = [
   { id: 'activity', name: 'Activity', icon: Activity, title: 'Activity', description: 'A record of HYPE requests and offers from your marketplace account.' },
 ] as const
 type Section = typeof sections[number]['id']
+const mobileVaultActions = vaultActions.filter(action => action.key !== 'deposit' && action.key !== 'withdraw')
+const secondaryVaultActions = vaultActions.filter(action => action.key === 'deposit' || action.key === 'withdraw')
+const vaultHref = (view: VaultView) => view === 'pay' ? vaultPath : vaultPath + vaultViewHash(view)
 const dealViews = ['Requests', 'Offers', 'Settlement'] as const
 type DealView = typeof dealViews[number]
 const settlementStates = new Set(['awarded', 'settlement_submitted', 'settlement_confirmed', 'completed'])
@@ -49,6 +52,25 @@ function followWorkspaceLink(event: MouseEvent<HTMLAnchorElement>) {
 
 export default function Dashboard() {
   const [section, setSection] = useState(readSection)
+  const mobileMenu = useRef<HTMLDialogElement>(null)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  useEffect(() => {
+    const width = window.matchMedia('(max-width: 690px)')
+    const close = () => mobileMenu.current?.close()
+    const resize = () => { if (!width.matches) close() }
+    width.addEventListener('change', resize)
+    window.addEventListener('popstate', close)
+    return () => {
+      width.removeEventListener('change', resize)
+      window.removeEventListener('popstate', close)
+    }
+  }, [])
+  function followMobileMenu(event: MouseEvent<HTMLAnchorElement>) {
+    followWorkspaceLink(event)
+    if (!event.defaultPrevented) return
+    mobileMenu.current?.close()
+    if (!isVaultPath(window.location.pathname)) window.scrollTo({ top: 0, behavior: 'instant' })
+  }
   const [vaultView, setVaultView] = useState<VaultView>(() => vaultViewFromHash(window.location.hash) ?? 'pay')
   const [vaultVisited, setVaultVisited] = useState(() => readSection() === 'vault')
   const [dealView, setDealView] = useState<DealView>('Requests')
@@ -316,7 +338,7 @@ export default function Dashboard() {
       <div className="vy-dash-top"><span>Veylora <ChevronRight size={13} aria-hidden="true"/> {currentSection.name}</span><div className="vy-dash-top-actions"><span className="vy-dash-badge">Elysium Testnet · HYPE</span><PaymentNotifications key={(userId ?? '') + ':' + (linkedAddress ?? '')} account={linkedAddress} user={userId} db={db} vaultOpen={section === 'vault'}/></div></div>
       <div className="vy-dash-heading">
         <div><h1>{currentSection.title}</h1><p>{currentSection.description}</p></div>
-        {section !== 'vault' && <a className="vy-dash-button vy-dash-primary" onClick={followWorkspaceLink} href={vaultPath}><LockKeyhole size={16} aria-hidden="true"/> {vaultEnabled ? 'Pay privately' : 'Preview Vault'}</a>}
+        {section !== 'vault' && <a className="vy-dash-button vy-dash-primary vy-dash-desktop-pay" onClick={followWorkspaceLink} href={vaultPath}><LockKeyhole size={16} aria-hidden="true"/> {vaultEnabled ? 'Pay privately' : 'Preview Vault'}</a>}
       </div>
       <section className="vy-dash-panel vy-dash-wallet" aria-labelledby="dash-wallet-title">
         <div><div className="vy-dash-kicker"><Wallet size={15} aria-hidden="true"/> ELYSIUM TESTNET · 99801</div>
@@ -377,6 +399,39 @@ export default function Dashboard() {
       </div>}
 
     </main>
+    <nav className="vy-dash-mobile-nav" aria-label="Mobile payments">
+      {mobileVaultActions.map(({ key, label, icon: Icon }) =>
+        <a key={key} href={vaultHref(key)} onClick={followWorkspaceLink}
+          aria-current={section === 'vault' && vaultView === key ? 'location' : undefined}>
+          <Icon size={19} aria-hidden="true"/><span>{label}</span>
+        </a>)}
+      <button type="button" aria-haspopup="dialog" aria-controls="vy-dash-mobile-menu" aria-expanded={mobileMenuOpen}
+        onClick={() => { mobileMenu.current?.showModal(); setMobileMenuOpen(true) }}>
+        <Menu size={19} aria-hidden="true"/><span>Menu</span>
+      </button>
+    </nav>
+    <dialog id="vy-dash-mobile-menu" ref={mobileMenu} className="vy-dash-mobile-menu"
+      aria-labelledby="vy-dash-mobile-menu-title" onClose={() => setMobileMenuOpen(false)}
+      onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close() }}>
+      <div className="vy-dash-mobile-sheet">
+        <div className="vy-dash-mobile-sheet-head">
+          <h2 id="vy-dash-mobile-menu-title">Menu</h2>
+          <button type="button" aria-label="Close menu" onClick={() => mobileMenu.current?.close()} autoFocus>
+            <X size={20} aria-hidden="true"/>
+          </button>
+        </div>
+        <nav aria-label="Workspace and other Vault actions">
+          {sections.filter(({ id }) => id !== 'vault').map(({ id, name, icon: Icon }) =>
+            <a key={id} href={id === 'overview' ? '/dashboard' : '/dashboard#' + id} onClick={followMobileMenu}
+              aria-current={section === id ? 'page' : undefined}><Icon size={18} aria-hidden="true"/>{name}</a>)}
+          <a href="/marketplace"><ArrowUpRight size={18} aria-hidden="true"/>Markets</a>
+          <div className="vy-dash-mobile-sheet-rule" aria-hidden="true"/>
+          {secondaryVaultActions.map(({ key, label, icon: Icon }) =>
+            <a key={key} href={vaultHref(key)} onClick={followMobileMenu}
+              aria-current={section === 'vault' && vaultView === key ? 'location' : undefined}><Icon size={18} aria-hidden="true"/>{label}</a>)}
+        </nav>
+      </div>
+    </dialog>
   </div>
 }
 

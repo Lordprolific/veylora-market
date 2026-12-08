@@ -223,3 +223,78 @@
 }
 .vy-dash-notification-panel b,.vy-dash-notification-panel small,.vy-dash-notification-amount,
 .vy-dash-notification-heading h2,.vy-dash-notification-toast { line-height:1.4; }
+
+/* Mobile workspace controls: the desktop sidebar is intentionally unchanged. */
+.vy-dash-mobile-nav,.vy-dash-mobile-menu { display:none; }
+@media (max-width:690px) {
+  .vy-dashboard .vy-dash-sidebar { padding:.55rem 1rem; }
+  .vy-dashboard .vy-dash-sidebar .vy-dash-nav,
+  .vy-dashboard .vy-dash-desktop-pay { display:none; }
+  .vy-dashboard + .vey-footer { margin-bottom:calc(68px + env(safe-area-inset-bottom, 0px)); }
+  .vy-dash-mobile-nav {
+    position:fixed;
+    inset:auto 0 0;
+    z-index:20;
+    display:grid;
+    grid-template-columns:repeat(5,minmax(0,1fr));
+    gap:2px;
+    padding:5px max(6px, env(safe-area-inset-right, 0px)) calc(5px + env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-left, 0px));
+    border-top:1px solid var(--vey-line);
+    background:var(--vey-paper);
+    box-shadow:0 -8px 24px #0001;
+  }
+  .vy-dash-mobile-nav :is(a,button) {
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    flex-direction:column;
+    gap:4px;
+    min-width:0;
+    min-height:54px;
+    padding:3px 1px;
+    border:0;
+    border-radius:10px;
+    background:none;
+    color:var(--vey-muted);
+    font:550 clamp(.625rem,2.8vw,.76rem)/1.1 var(--vey-sans);
+    text-align:center;
+    text-decoration:none;
+    cursor:pointer;
+  }
+  .vy-dash-mobile-nav :is([aria-current=location],[aria-expanded=true]) {
+    color:var(--vey-ink);
+    background:var(--vey-panel);
+  }
+  .vy-dash-mobile-menu[open] {
+    position:fixed;
+    inset:auto 0 0;
+    display:block;
+    width:min(100%,31rem);
+    max-width:100%;
+    max-height:min(80dvh,35rem);
+    overflow:auto;
+    margin:0 auto;
+    padding:0;
+    border:1px solid var(--vey-line);
+    border-radius:20px 20px 0 0;
+    color:var(--vey-ink);
+    background:var(--vey-paper);
+    overscroll-behavior:contain;
+  }
+  .vy-dash-mobile-menu::backdrop { background:#0709129c; }
+  .vy-dash-mobile-sheet { padding:14px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .vy-dash-mobile-sheet-head { display:flex; align-items:center; justify-content:space-between; }
+  .vy-dashboard .vy-dash-mobile-sheet-head h2 { font-size:1.4rem; }
+  .vy-dash-mobile-sheet-head button {
+    display:grid; place-items:center; width:44px; height:44px;
+    border:1px solid var(--vey-line); border-radius:10px;
+    background:var(--vey-panel); color:var(--vey-ink); cursor:pointer;
+  }
+  .vy-dash-mobile-menu nav { display:grid; gap:3px; margin-top:7px; }
+  .vy-dash-mobile-menu a {
+    display:flex; align-items:center; gap:.75rem; min-height:44px; padding:6px 10px;
+    border-radius:8px; color:var(--vey-ink); font:500 .95rem/1.25 var(--vey-sans); text-decoration:none;
+  }
+  .vy-dash-mobile-menu a[aria-current] { background:var(--vey-panel); }
+  .vy-dash-mobile-sheet-rule { margin-block:4px; border-top:1px solid var(--vey-line); }
+}
