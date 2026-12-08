@@ -313,17 +313,16 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
           : <button type="button" className="hype-vault-button" disabled={busy} onClick={()=>void connect()}>{busy ? 'Opening Vault…' : 'Connect wallet to Vault'}</button>)}
       </div>
       <div className="hype-vault-controls">
-        <header className="hype-vault-panel-title">
+        <div className="hype-vault-panel-title">
           <h3>{vaultActions.find(action => action.key === mode)?.title}</h3>
-          <p>{actionDescriptions[mode]}</p>
-        </header>
+        </div>
           {link && <div className="hype-vault-state">
             <b>{invoice ? `Review request for ${invoice.amount} test HYPE` : 'Encrypted claim link loaded'}</b>
             <p>{invoice ? 'Confirm the receive tag with the person who sent you the link. Opening it does not send a payment.' : 'Connect the same wallet and browser that generated the original receive tag. Opening the link does not claim the payment.'}</p>
             {canReviewLink && <button type="button" disabled={busy} onClick={()=>setReviewDismissed(false)}>Review link</button>}
             <button type="button" disabled={busy} onClick={()=>setLink(null)}>Clear link</button>
           </div>}
-        {!config ? <div className="hype-vault-state"><b>Testnet payments not enabled</b><p>Transactions stay disabled until the test vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Connect on Elysium Testnet</b><p>Use a test-only wallet. No email or real funds are needed.</p>
+        {!config ? <div className="hype-vault-state"><b>Testnet payments not enabled</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the test vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Connect on Elysium Testnet</b><p>Use a test-only wallet. No email or real funds are needed.</p>
           {config.hosted && !signedIn && db && <details>
             <summary>Already use email to sign in?</summary>
             <form className="hype-vault-share" onSubmit={sendSignInLink}>

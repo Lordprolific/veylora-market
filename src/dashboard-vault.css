@@ -33,8 +33,12 @@
 .hype-vault-footnote svg{flex:none;margin-top:3px}
 @media(max-width:760px){.hype-vault-split{grid-template-columns:1fr}}
 
-.hype-vault-panel-title h3 { margin: 0; font-size: 1.15rem; letter-spacing: -.02em; }
-.hype-vault-panel-title p { margin: .38rem 0 0; }
+.hype-vault-panel-title h3 {
+  margin: 0 0 12px;
+  color: var(--hv-fg);
+  font: 550 1.15rem/1.25 var(--vey-sans);
+  letter-spacing: -.02em;
+}
 
 .hype-vault-review {
   width: min(100% - 28px, 476px);
@@ -50,6 +54,6 @@
 }
 .hype-vault-review::backdrop { background: #090a0bc4; }
 .hype-vault-review-top { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
-.hype-vault-review h3 { font-size: clamp(22px, 5vw, 30px); letter-spacing: -.035em; margin: 12px 0 7px; }
+.hype-vault-review h3 { font: 550 clamp(22px, 5vw, 30px)/1.2 var(--vey-sans); letter-spacing: -.035em; margin: 12px 0 7px; }
 .hype-vault-review .hype-vault-form { margin-top: 15px; }
 .hype-vault-review [role=alert] { color: var(--hv-fg); font-weight: 550; }
