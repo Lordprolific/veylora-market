@@ -1,7 +1,9 @@
 import { isAddress } from 'viem'
 import { allowRequest, clientKey } from '../server/rate-limit.js'
 import { sendJson, serviceClient } from '../server/supabase.js'
-import { claimShareBox, claimShareId } from '../src/lib/claim-share.js'
+
+const claimShareId = /^[0-9a-f]{64}$/
+const claimShareBox = /^[A-Za-z0-9_-]{64,8100}$/
 
 type Request = { method?: string; body?: unknown; headers?: Record<string,string|string[]|undefined> }
 type Response = { status:(code:number)=>{json:(body:unknown)=>unknown}; setHeader?:(name:string,value:string)=>unknown }
