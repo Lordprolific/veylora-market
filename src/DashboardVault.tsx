@@ -23,7 +23,6 @@ const actions = [
   { key: 'withdraw', label: 'Withdraw', icon: ArrowDownToLine },
 ] as const
 const config = readHypeVaultConfig()
-const emailRequired = import.meta.env.VITE_HYPE_VAULT_EMAIL_LOGIN === 'true'
 const errorCopy = (err: unknown) => err instanceof Error ? err.message.split('\n')[0].slice(0, 220) : 'Could not complete this vault action.'
 function readEntry(hash: string): { link: VaultLink | null; error: string } {
   if (!hash) return { link: null, error: '' }
@@ -47,7 +46,7 @@ export default function DashboardVault({ wallet, db }: { wallet?: MarketWallet; 
   const [busy, setBusy] = useState(false)
   const [signedIn, setSignedIn] = useState(false)
   useEffect(() => {
-    if (!config?.hosted || !emailRequired || !db) return
+    if (!config?.hosted || !db) return
     let active = true
     void db.auth.getSession().then(({ data }) => {
       if (active) setSignedIn(Boolean(data.session?.user.email && !data.session.user.is_anonymous))
@@ -136,21 +135,23 @@ export default function DashboardVault({ wallet, db }: { wallet?: MarketWallet; 
   }
   function sendSignInLink(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!db || !emailRequired || !config?.hosted) return
+    if (!db || !config?.hosted) return
     const email = String(new FormData(event.currentTarget).get('email') ?? '').trim()
     if (!email || email.length > 254) return
     void withStatus(async id => {
       const { error } = await db.auth.signInWithOtp({
         email,
-        options: { emailRedirectTo: window.location.origin + '/dashboard' },
+        options: { emailRedirectTo: window.location.origin + '/dashboard', shouldCreateUser: false },
       })
-      if (error) throw new Error('Could not send a sign-in link. Wait a moment and try again.')
+      if (error) {
+        if (error.status === 429) throw new Error('Email limit reached. Try again later or connect your wallet.')
+        throw new Error('Could not send a link. Use the email already on your account.')
+      }
       if (epoch.current === id) setNotice('Check your inbox for a sign-in link. Open it in this browser, then return to the vault.')
     })
   }
   async function connect() {
     if (!config) return
-    if (config.hosted && emailRequired && !signedIn) { setError('Sign in by email before connecting your testnet wallet.'); return }
     if (!provider) { setError('Open Veylora in an EVM wallet browser to connect. Never enter a recovery phrase here.'); return }
     // Wallet account and chain events can fire during the switch; finish by using the
     // account and network reported afterward, not stale data from before switching.
@@ -248,7 +249,7 @@ export default function DashboardVault({ wallet, db }: { wallet?: MarketWallet; 
         <span>Private HYPE balance</span>
         <strong>{snapshot ? snapshot.balance : '—'} <small>HYPE</small></strong>
         <p>{snapshot ? 'Confirmed notes held by this browser.' : 'A balance appears only after a verified testnet connection.'}</p>
-        {config && (!emailRequired || !config.hosted || signedIn) && (vault
+        {config && (vault
           ? <button type="button" className="hype-vault-button" disabled={busy} onClick={refresh}>Refresh balance</button>
           : <button type="button" className="hype-vault-button" disabled={busy} onClick={()=>void connect()}>{wallet ? `Connect ${wallet.name} to vault` : 'Connect testnet wallet'}</button>)}
       </div>
@@ -258,12 +259,15 @@ export default function DashboardVault({ wallet, db }: { wallet?: MarketWallet; 
             <Icon size={16} aria-hidden="true"/> {label}
           </button>)}
         </nav>
-        {!config ? <div className="hype-vault-state"><b>Testnet payments not enabled</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the test vault and relay pass a live end-to-end test.</p></div> : config.hosted && emailRequired && !signedIn && !snapshot ? <form className="hype-vault-state hype-vault-share" onSubmit={sendSignInLink}>
-          <b>Sign in to the testnet vault</b>
-          <p>Use email to start a session, then connect your Elysium Testnet wallet. Come back to this tab if you opened a payment link.</p>
-          <label htmlFor="hype-vault-email">Email address</label>
-          <div><input id="hype-vault-email" type="email" name="email" autoComplete="email" maxLength={254} required/><button type="submit" disabled={busy || !db}>Send sign-in link</button></div>
-        </form> : !snapshot ? <div className="hype-vault-state"><b>Connect on Elysium Testnet</b><p>Use a test-only wallet. No real funds or recovery phrase are needed.</p></div> : <>
+        {!config ? <div className="hype-vault-state"><b>Testnet payments not enabled</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the test vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Connect on Elysium Testnet</b><p>Use a test-only wallet. No email or real funds are needed.</p>
+          {config.hosted && !signedIn && db && <details>
+            <summary>Already use email to sign in?</summary>
+            <form className="hype-vault-share" onSubmit={sendSignInLink}>
+              <label htmlFor="hype-vault-email">Email on your existing account</label>
+              <div><input id="hype-vault-email" type="email" name="email" autoComplete="email" maxLength={254} required/><button type="submit" disabled={busy}>Send sign-in link</button></div>
+            </form>
+          </details>}
+        </div> : <>
           {link && <div className="hype-vault-state">
             <b>{invoice ? `Review request for ${invoice.amount} test HYPE` : 'Encrypted claim link loaded'}</b>
             <p>{invoice ? 'Confirm the receive tag with the person who sent you the link. Opening it does not send a payment.' : 'Connect the same wallet and browser that generated the original receive tag. Opening the link does not claim the payment.'}</p>
