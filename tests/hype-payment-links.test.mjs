@@ -89,3 +89,34 @@ test('legacy invoice and claim links work with the existing receive key', async 
   assert.equal(sdkReceiveTag(brandedTicket), null)
   assert.equal(sdkPaymentCode('veylorap1.' + 'x'.repeat(6000)), null)
 })
+
+test('only an invoice survives the tab reload and dismissal clears it', async () => {
+  const { captureVaultEntry, clearVaultEntry } = await import('../src/lib/hype-payment-links.ts')
+  const { vaultEntryLink: readAfterReload } = await import('../src/lib/hype-payment-links.ts?reload')
+  const receiver = await generateReceiveKey()
+  const invoice = new URL(vaultLink(origin, { kind: 'invoice', invoice: makeInvoice(pool, receiver.tag, '0.005') }))
+  const fakeWindow = new EventTarget()
+  const values = new Map()
+  fakeWindow.sessionStorage = {
+    getItem(key) { return values.get(key) ?? null },
+    setItem(key, value) { values.set(key, value) },
+    removeItem(key) { values.delete(key) },
+  }
+  fakeWindow.location = { pathname: invoice.pathname, search: '', hash: invoice.hash }
+  fakeWindow.history = {
+    state: null,
+    replaceState(_state, _title, next) { fakeWindow.location.hash = new URL(next, origin).hash },
+  }
+  globalThis.window = fakeWindow
+  try {
+    captureVaultEntry()
+    assert.equal(fakeWindow.location.hash, '#vault')
+    assert.equal(readAfterReload(), invoice.hash)
+    clearVaultEntry(invoice.hash)
+    assert.equal(readAfterReload(), '')
+    const ticket = await sealToReceiveTag('synthetic note', receiver.tag)
+    fakeWindow.location.hash = new URL(vaultLink(origin, { kind: 'claim', ticket })).hash
+    captureVaultEntry()
+    assert.equal(readAfterReload(), '')
+  } finally { delete globalThis.window }
+})

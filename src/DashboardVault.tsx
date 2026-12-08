@@ -2,10 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 're
 import { ShieldCheck } from 'lucide-react'
 import type { Address, EIP1193Provider } from 'viem'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { linkActiveElysiumWallet, linkedElysiumWallet, readMarketWallet, rememberMarketWallet, type MarketWallet } from './lib/elysium-market-auth'
+import { ELYSIUM_CHAIN_ID, linkActiveElysiumWallet, linkedElysiumWallet, readMarketWallet, rememberMarketWallet, type MarketWallet } from './lib/elysium-market-auth'
 import type { HypeVault, HypeVaultSnapshot, VaultCommand } from './lib/hype-vault'
 import { readHypeVaultConfig } from './lib/hype-vault-config'
-import { makeInvoice, parseVaultLink, vaultEntryEvent, vaultEntryLink, vaultLink, type VaultLink } from './lib/hype-payment-links'
+import { clearVaultEntry, makeInvoice, parseVaultLink, vaultEntryEvent, vaultEntryLink, vaultLink, type VaultLink } from './lib/hype-payment-links'
 import { openVaultWallet } from './lib/vault-wallet-connect'
 import { MAX_PAYMENT_CODE_LENGTH, VEYLORA_PAYMENT_PREFIX, VEYLORA_RECEIVE_PREFIX } from './lib/hype-vault-tags'
 import { vaultActions, vaultViewFromHash, type VaultView } from './lib/vault-navigation'
@@ -29,7 +29,12 @@ function readEntry(hash: string): { link: VaultLink | null; error: string } {
 
 export default function DashboardVault({ wallet, db, visible, verifiedAddress, onViewChange, onWalletVerified, onInvoiceReview }: { wallet?: MarketWallet; db: SupabaseClient | null; visible: boolean; verifiedAddress: string | null; onViewChange: (view: VaultView) => void; onWalletVerified: (id: string, address: string) => void; onInvoiceReview: (active: boolean) => void }) {
   const provider = wallet?.provider
-  const [entry] = useState(() => readEntry(vaultViewFromHash(window.location.hash) ? '' : vaultEntryLink()))
+  const [entry] = useState(() => {
+    const hash = vaultViewFromHash(window.location.hash) ? '' : vaultEntryLink()
+    return { ...readEntry(hash), hash }
+  })
+  const currentEntryHash = useRef(entry.hash)
+  useEffect(() => { if (entry.error) clearVaultEntry(entry.hash) }, [entry])
   const [link, setLink] = useState(entry.link)
   const [createdInvoice, setCreatedInvoice] = useState('')
   const [reviewDismissed, setReviewDismissed] = useState(false)
@@ -72,9 +77,17 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
   const queuedEntry = useRef('')
   const queuedView = useRef<VaultView | null>(null)
   const vaultReady = useRef(false)
+  const vaultAddress = useRef<string | null>(null)
   const restoreAttempt = useRef<{ provider: typeof provider; address: string } | null>(null)
+  function removeCurrentEntry() {
+    clearVaultEntry(currentEntryHash.current)
+    currentEntryHash.current = ''
+    setLink(null)
+  }
   function showEntry(hash: string) {
     const next = readEntry(hash)
+    currentEntryHash.current = hash
+    if (next.error) clearVaultEntry(hash)
     setLink(next.link)
     reopenAfterWallet.current = false
     setReviewDismissed(false)
@@ -87,7 +100,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
     setMode(next)
     reopenAfterWallet.current = false
     setReviewDismissed(false)
-    setLink(null)
+    removeCurrentEntry()
     setCreatedInvoice('')
     setNotice('')
     setError('')
@@ -118,6 +131,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
     const onChange = () => {
       const wasReady = vaultReady.current
       vaultReady.current = false
+      vaultAddress.current = null
       epoch.current += 1
       handshake.current = null
       restoreAttempt.current = null
@@ -135,10 +149,15 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
       onChange()
     }
     const onAccounts = (accounts: unknown) => {
-      if (!handshake.current?.acceptAccounts(accounts)) onChange()
+      if (handshake.current?.acceptAccounts(accounts)) return
+      const current = Array.isArray(accounts) ? accounts[0] : null
+      if (vaultAddress.current && typeof current === 'string' && current.toLowerCase() === vaultAddress.current) return
+      onChange()
     }
     const onChain = (chain: unknown) => {
-      if (!handshake.current?.acceptChain(chain)) onChange()
+      if (handshake.current?.acceptChain(chain)) return
+      if (vaultAddress.current && typeof chain === 'string' && chain.toLowerCase() === ELYSIUM_CHAIN_ID) return
+      onChange()
     }
     provider?.on?.('accountsChanged', onAccounts)
     provider?.on?.('chainChanged', onChain)
@@ -238,6 +257,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
       setReviewDismissed(false)
     }
     vaultReady.current = true
+    vaultAddress.current = address
     setVault(client)
     setSnapshot(next)
   }
@@ -274,7 +294,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
     void withStatus(async id => {
       try {
         const message = await vault.run(command)
-        if (epoch.current === id) { setNotice(message); setLink(null); form.reset() }
+        if (epoch.current === id) { setNotice(message); removeCurrentEntry(); form.reset() }
       } finally {
         const next = await vault.refresh().catch(() => null)
         if (next && epoch.current === id) setSnapshot(next)
@@ -331,7 +351,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
             <b>{invoice ? `Review request for ${invoice.amount} test HYPE` : 'Encrypted claim link loaded'}</b>
             <p>{invoice ? 'Confirm the receive tag with the person who sent you the link. Opening it does not send a payment.' : 'Connect the same wallet and browser that generated the original receive tag. Opening the link does not claim the payment.'}</p>
             <button type="button" disabled={busy} onClick={()=>setReviewDismissed(false)}>Review link</button>
-            <button type="button" disabled={busy} onClick={()=>setLink(null)}>Clear link</button>
+            <button type="button" disabled={busy} onClick={removeCurrentEntry}>Clear link</button>
           </div>}
         {!config ? <div className="hype-vault-state"><b>Testnet payments not enabled</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the test vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Connect on Elysium Testnet</b><p>Use a test-only wallet. No email or real funds are needed.</p>
           {config.hosted && !signedIn && db && <details>
@@ -408,7 +428,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
                   : 'Waiting for your signed-in Vault. The request is ready to review; nothing has been sent.'}</p>}
                 <div className="hype-vault-review-actions">
                   <button type="button" autoFocus disabled={busy} onClick={() => {
-                    setLink(null)
+                    removeCurrentEntry()
                     setReviewDismissed(false)
                     setError('')
                     setNotice('Request dismissed. No payment was sent.')
