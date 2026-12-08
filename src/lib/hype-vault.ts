@@ -13,6 +13,7 @@ import {
 } from 'viem'
 import { HYPE_RPC, HYPE_TEST_CHAIN_ID, type HypeVaultConfig } from './hype-vault-config'
 import { validateInvoice, type VaultInvoice } from './hype-payment-links'
+import { sdkPaymentCode, sdkReceiveTag, veyloraPaymentCode, veyloraReceiveTag } from './hype-vault-tags'
 import { vaultJournal, type VaultJournal } from './hype-vault-storage'
 
 export type VaultCommand =
@@ -238,9 +239,9 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     await reconcile(j)
     const [notes, fee] = await Promise.all([liveNotes(j), cashOutFeeLive(api, pool, parseEther('1'))])
     return {
-      receiveTag: j.receive.tag, balance: formatEther(notes.reduce((total, n) => total + BigInt(n.amountWei), 0n)),
+      receiveTag: veyloraReceiveTag(j.receive.tag), balance: formatEther(notes.reduce((total, n) => total + BigInt(n.amountWei), 0n)),
       notes: notes.map(n => ({ commitment: n.commitment, amount: formatEther(BigInt(n.amountWei)) })),
-      feeBps: fee.feeBps, pending: j.operation?.kind ?? null, outbox: j.outbox,
+      feeBps: fee.feeBps, pending: j.operation?.kind ?? null, outbox: j.outbox.map(entry => ({ ...entry, ticket: veyloraPaymentCode(entry.ticket) })),
     }
   })
 
@@ -317,8 +318,8 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
           throw new Error('This browser already paid this request, or its payment details changed. Check your claim links.')
         }
       }
-      const tag = command.recipient.trim()
-      if (!isReceiveTag(tag)) throw new Error('Enter the recipient’s Veylora receive tag.')
+      const tag = sdkReceiveTag(command.recipient.trim())
+      if (!tag || !isReceiveTag(tag)) throw new Error('Enter the recipient’s Veylora receive tag.')
       const notes = await liveNotes(j)
       const input = notes.filter(n => BigInt(n.amountWei) >= amount).sort((a, b) => BigInt(a.amountWei) < BigInt(b.amountWei) ? -1 : 1)[0]
       if (!input) throw new Error('No single confirmed deposit covers this payment. Make a smaller payment.')
@@ -336,8 +337,8 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       return 'Transfer confirmed. Share the encrypted code with the recipient so they can claim it.'
     }
     if (command.type === 'receive') {
-      const ticket = command.ticket.trim()
-      if (ticket.length > 6000 || !isSealedTicket(ticket)) throw new Error('Enter the encrypted payment code shared by the payer.')
+      const ticket = sdkPaymentCode(command.ticket.trim())
+      if (!ticket || !isSealedTicket(ticket)) throw new Error('Enter the encrypted payment code shared by the payer.')
       const decoded = decodeNotePackage(await openSealedTicket(ticket, j.receive))
       if (decoded.chainId !== chain.id || decoded.pool.toLowerCase() !== pool.toLowerCase() || decoded.asset.toLowerCase() !== NATIVE_ASSET) {
         throw new Error('This payment is not for the Veylora HYPE test vault.')

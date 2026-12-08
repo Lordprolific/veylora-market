@@ -1,3 +1,5 @@
+import { sdkPaymentCode, sdkReceiveTag, veyloraPaymentCode, veyloraReceiveTag } from './hype-vault-tags.ts'
+
 export type VaultInvoice = {
   id: string
   pool: string
@@ -11,8 +13,6 @@ const maxLinkLength = 6300
 const maxLifetimeMs = 7 * 24 * 60 * 60 * 1000
 const prefix = '#vault/'
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
-const tagPattern = /^gloamr1\.[A-Za-z0-9_-]{121,122}$/
-const ticketPattern = /^gloam2t\.[A-Za-z0-9_.-]+$/
 function fail(): never { throw new Error('This is not a supported Veylora testnet vault link.') }
 
 export function invoiceAmount(input: string): string {
@@ -24,18 +24,18 @@ export function invoiceAmount(input: string): string {
   return String(BigInt(integer)) + (decimals ? '.' + decimals : '')
 }
 export function makeInvoice(pool: string, recipient: string, amount: string, now = Date.now()): VaultInvoice {
-  if (!/^0x[\da-f]{40}$/i.test(pool) || !tagPattern.test(recipient)) fail()
-  return { pool: pool.toLowerCase(), recipient, amount: invoiceAmount(amount.trim()), id: crypto.randomUUID(), expires: now + maxLifetimeMs }
+  if (!/^0x[\da-f]{40}$/i.test(pool) || !sdkReceiveTag(recipient)) fail()
+  return { pool: pool.toLowerCase(), recipient: veyloraReceiveTag(recipient), amount: invoiceAmount(amount.trim()), id: crypto.randomUUID(), expires: now + maxLifetimeMs }
 }
 export function validateInvoice(invoice: VaultInvoice, pool: string, now = Date.now()) {
   if (!invoice || !idPattern.test(invoice.id) || !/^0x[\da-f]{40}$/i.test(invoice.pool) ||
-      invoice.pool.toLowerCase() !== pool.toLowerCase() || !tagPattern.test(invoice.recipient) ||
+      invoice.pool.toLowerCase() !== pool.toLowerCase() || !sdkReceiveTag(invoice.recipient) ||
       typeof invoice.amount !== 'string' || invoiceAmount(invoice.amount) !== invoice.amount ||
       !Number.isSafeInteger(invoice.expires) || invoice.expires > now + maxLifetimeMs) fail()
   if (invoice.expires <= now) throw new Error('This payment request has expired. Ask the recipient for a new link.')
 }
 export function vaultLink(origin: string, link: VaultLink): string {
-  const payload = link.kind === 'invoice' ? JSON.stringify(link.invoice) : link.ticket
+  const payload = link.kind === 'invoice' ? JSON.stringify({ ...link.invoice, recipient: veyloraReceiveTag(link.invoice.recipient) }) : veyloraPaymentCode(link.ticket)
   const hash = prefix + link.kind + '/' + encodeURIComponent(payload)
   if (hash.length > maxLinkLength) fail()
   return new URL('/dashboard' + hash, origin).href
@@ -47,12 +47,12 @@ export function parseVaultLink(hash: string, pool: string): VaultLink {
   const kind = path.slice(0, divider)
   let value: string
   try { value = decodeURIComponent(path.slice(divider + 1)) } catch { return fail() }
-  if (kind === 'claim' && value.length <= 6000 && ticketPattern.test(value)) return { kind, ticket: value }
+  if (kind === 'claim' && sdkPaymentCode(value)) return { kind, ticket: value }
   if (kind !== 'invoice' || value.length > 520) fail()
   let invoice: VaultInvoice
   try { invoice = JSON.parse(value) as VaultInvoice } catch { return fail() }
   validateInvoice(invoice, pool)
-  return { kind, invoice }
+  return { kind, invoice: { ...invoice, recipient: veyloraReceiveTag(invoice.recipient) } }
 }
 export const isVaultPaymentHash = (hash: string) => hash.startsWith(prefix)
 export const vaultEntryEvent = 'veylora:vault-entry'

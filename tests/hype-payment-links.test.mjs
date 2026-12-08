@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { generateReceiveKey, sealToReceiveTag, openSealedTicket } from '@gloamtrade/sdk'
+import { sdkPaymentCode, sdkReceiveTag, veyloraPaymentCode, veyloraReceiveTag } from '../src/lib/hype-vault-tags.ts'
 import { invoiceAmount, makeInvoice, parseVaultLink, validateInvoice, vaultLink } from '../src/lib/hype-payment-links.ts'
 
 const pool = '0x1234567890abcdef1234567890abcdef12345678'
@@ -15,6 +16,8 @@ test('invoice round trips with exact HYPE amount and receive tag', async () => {
   assert.equal(url.pathname, '/dashboard')
   assert.equal(url.search, '')
   assert.equal(invoice.amount, '0.0004')
+  assert.match(invoice.recipient, /^veylorar1\./)
+  assert.equal(sdkReceiveTag(invoice.recipient), receiver.tag)
   assert.deepEqual(parseVaultLink(url.hash, pool), { kind: 'invoice', invoice })
   assert.throws(() => parseVaultLink(url.hash, otherPool))
   assert.throws(() => validateInvoice(invoice, pool, invoice.expires))
@@ -40,8 +43,9 @@ test('claim links carry recipient-encrypted ciphertext only in the fragment', as
   assert(!url.href.includes('synthetic note'))
   const claim = parseVaultLink(url.hash, pool)
   assert.equal(claim.kind, 'claim')
-  assert.equal(await openSealedTicket(claim.ticket, receiver), 'synthetic note')
-  await assert.rejects(() => openSealedTicket(claim.ticket, wrong))
+  assert.match(claim.ticket, /^veylorap1\./)
+  assert.equal(await openSealedTicket(sdkPaymentCode(claim.ticket), receiver), 'synthetic note')
+  await assert.rejects(() => openSealedTicket(sdkPaymentCode(claim.ticket), wrong))
   for (const hash of ['#vault/claim/', '#vault/claim/%XX', '#vault/claim/gloam2t.' + 'x'.repeat(6000), '#vault/unknown/whatever', '#vault/invoice/null']) {
     assert.throws(() => parseVaultLink(hash, pool))
   }
@@ -66,4 +70,22 @@ test('same-page vault entries are scrubbed before the dashboard receives them', 
     captureVaultEntry()
     assert.equal(received.length, 1)
   } finally { delete globalThis.window }
+})
+
+test('legacy invoice and claim links work with the existing receive key', async () => {
+  const key = await generateReceiveKey()
+  const invoice = { ...makeInvoice(pool, key.tag, '0.01'), recipient: key.tag }
+  const parsed = parseVaultLink('#vault/invoice/' + encodeURIComponent(JSON.stringify(invoice)), pool)
+  assert.equal(parsed.invoice.recipient, veyloraReceiveTag(key.tag))
+  const payload = 'existing encrypted note'
+  const legacy = await sealToReceiveTag(payload, key.tag)
+  const old = parseVaultLink('#vault/claim/' + encodeURIComponent(legacy), pool)
+  assert.equal(old.ticket, legacy)
+  const freshTag = veyloraReceiveTag(key.tag)
+  const brandedTicket = veyloraPaymentCode(await sealToReceiveTag(payload, sdkReceiveTag(freshTag)))
+  assert.equal(await openSealedTicket(sdkPaymentCode(brandedTicket), key), payload)
+  assert.equal(await openSealedTicket(sdkPaymentCode(old.ticket), key), payload)
+  assert.equal(sdkPaymentCode(freshTag), null)
+  assert.equal(sdkReceiveTag(brandedTicket), null)
+  assert.equal(sdkPaymentCode('veylorap1.' + 'x'.repeat(6000)), null)
 })
