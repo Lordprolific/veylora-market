@@ -87,8 +87,10 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
   type CachedPass = { message: string; signature: string }
   const passCache = previewKey ? `veylora-relay-passes-v1:${pool.toLowerCase()}:${previewKey}` : ''
   let volatilePasses: CachedPass[] = []
+  let memoryOnly = false
   function readPasses(): CachedPass[] {
     if (!passCache) return []
+    if (memoryOnly) return volatilePasses
     try {
       const items = JSON.parse(localStorage.getItem(passCache) ?? '[]')
       return Array.isArray(items) ? items.slice(0,4).filter(p =>
@@ -98,13 +100,13 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
   }
   function writePasses(passes: CachedPass[]) {
     volatilePasses = passes
-    try { localStorage.setItem(passCache, JSON.stringify(passes)) } catch { /* private browser: use memory */ }
+    try { localStorage.setItem(passCache, JSON.stringify(passes)) } catch { memoryOnly = true }
   }
   async function passLock<T>(work: () => Promise<T>): Promise<T> {
     return navigator.locks ? navigator.locks.request(passCache, work) : work()
   }
-  let passReady: Promise<void> | null = null
-  const ensurePasses = () => passReady ??= passLock(async () => {
+  // Caller holds the cache lock for the refill and (when sending) removal.
+  const ensurePasses = async () => {
     if (readPasses().length) return
 
     const token = await getRelayToken?.()
@@ -123,7 +125,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       throw new Error(typeof result.error === 'string' ? result.error : 'Relay passes are unavailable.')
     }
     writePasses(await Promise.all(batch.map((pass, i) => pass.finalize(result.signatures[i]))))
-  }).catch(() => undefined)
+  }
   const relayOptionsFor = (delivery?: string) => ({ url: config.relay, fetch: (async (input, init) => {
     const headers = new Headers(init?.headers)
     let body = init?.body
@@ -132,17 +134,25 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       if (previewKey) {
         headers.delete('Authorization')
         if (init?.method === 'POST') {
-          await ensurePasses()
-          const pass = await passLock(async () => {
-            const passes = readPasses()
-            const next = passes.shift()
-            writePasses(passes)
-            return next
-          })
-          if (!pass || typeof body !== 'string') return new Response(JSON.stringify({
-            ok: false, code: 'rejected', error: 'No one-time relay passes are available in this session.',
-          }), { status: 401 })
-          body = JSON.stringify({ ...JSON.parse(body), pass, ...(delivery ? { action: 'invoice', delivery } : {}) })
+          try {
+            if (typeof body !== 'string') throw new Error('Invalid relay request.')
+            const payload = JSON.parse(body)
+            const pass = await passLock(async () => {
+              await ensurePasses()
+              const passes = readPasses()
+              const next = passes.shift()
+              if (!next) throw new Error('Could not get a testnet relay pass. Try again.')
+              writePasses(passes)
+              return next
+            })
+            body = JSON.stringify({ ...payload, pass, ...(delivery ? { action: 'invoice', delivery } : {}) })
+          } catch (error) {
+            // The relay was never called, so a pending journal can safely retry.
+            return new Response(JSON.stringify({
+              ok: false, code: 'rejected',
+              error: error instanceof Error ? error.message : 'Could not get a testnet relay pass. Try again.',
+            }), { status: 400, headers: { 'Content-Type': 'application/json' } })
+          }
         }
       } else {
         const token = await getRelayToken?.().catch(() => null)
@@ -155,12 +165,11 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
   }) as typeof fetch })
   const relayOptions = relayOptionsFor()
   const relayReady = async () => {
-    if (previewKey) {
-      await ensurePasses()
-      if (!readPasses().length) throw new Error('No one-time relay passes are available. Reconnect tomorrow for a new batch.')
-    }
     const state = (await relayStatus(relayOptions)).find(item => item.chainId === chain.id)
-    if (!state?.enabled || !state.relayer || state.lowBalance || state.gasHigh) throw new Error('The testnet relay is unavailable.')
+    if (state?.lowBalance) throw new Error('The testnet relay needs a gas top-up. Try again later.')
+    if (state?.gasHigh) throw new Error('Testnet gas is high right now. Try again shortly.')
+    if (!state?.enabled || !state.relayer) throw new Error('The testnet relay is busy or unavailable. Try again shortly.')
+    if (previewKey) await passLock(ensurePasses)
   }
   const ensureWallet = async () => {
     if (!wallet) throw new Error('Connect your original Elysium Testnet wallet for this action.')

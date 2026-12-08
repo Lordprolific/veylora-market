@@ -168,7 +168,7 @@ export default async function handler(req:Request,res:Response){
     const data=call.functionName==='transfer'
       ?encodeFunctionData({abi:funcs,functionName:call.functionName,args:call.args})
       :encodeFunctionData({abi:funcs,functionName:call.functionName,args:call.args})
-    const job=await access<LaneResult>(db,passMode?'hype_relay_pass_take':'hype_relay_v1_take',{
+    const job=await access<LaneResult>(db,passMode?'hype_relay_pass_take_on_demand':'hype_relay_v1_take',{
       p_relayer:c.relayer,p_pool:c.pool.toLowerCase(),p_nullifier:call.nullifier,p_digest:delivery?keccak256(stringToHex(data+':'+delivery)):keccak256(data),...(passMode?{p_pass:passId}:{p_actor:actor}),p_id:id,
     })
     if(job.state==='replay'&&hex(job.hash,32))return sendJson(res,200,{ok:true,hash:job.hash})
@@ -200,7 +200,7 @@ export default async function handler(req:Request,res:Response){
       if(result.error)throw missing()
     }
     preparationStarted=true
-    const ok=await access<boolean>(db,'hype_relay_v1_prepare',{p_relayer:c.relayer,p_id:id,p_hash:hash,p_nonce:nonce,p_fee_wei:(gas*price).toString()})
+    const ok=await access<boolean>(db,passMode?'hype_relay_pass_prepare_on_demand':'hype_relay_v1_prepare',{p_relayer:c.relayer,p_id:id,p_hash:hash,p_nonce:nonce,p_fee_wei:(gas*price).toString()})
     if(!ok){preparationStarted=false;throw missing()}
     prepared=true
     preparedHash=hash
