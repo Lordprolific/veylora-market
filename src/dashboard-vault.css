@@ -57,3 +57,4 @@
 .hype-vault-review h3 { font: 550 clamp(22px, 5vw, 30px)/1.2 var(--vey-sans); letter-spacing: -.035em; margin: 12px 0 7px; }
 .hype-vault-review .hype-vault-form { margin-top: 15px; }
 .hype-vault-review [role=alert] { color: var(--hv-fg); font-weight: 550; }
+.hype-vault-review-actions { display: grid; grid-template-columns: 1fr 1.3fr; gap: 8px; }

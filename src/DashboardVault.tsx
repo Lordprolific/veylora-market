@@ -27,7 +27,7 @@ function readEntry(hash: string): { link: VaultLink | null; error: string } {
   catch (err) { return { link: null, error: errorCopy(err) } }
 }
 
-export default function DashboardVault({ wallet, db, visible, verifiedAddress, onViewChange, onWalletVerified }: { wallet?: MarketWallet; db: SupabaseClient | null; visible: boolean; verifiedAddress: string | null; onViewChange: (view: VaultView) => void; onWalletVerified: (id: string, address: string) => void }) {
+export default function DashboardVault({ wallet, db, visible, verifiedAddress, onViewChange, onWalletVerified, onInvoiceReview }: { wallet?: MarketWallet; db: SupabaseClient | null; visible: boolean; verifiedAddress: string | null; onViewChange: (view: VaultView) => void; onWalletVerified: (id: string, address: string) => void; onInvoiceReview: (active: boolean) => void }) {
   const provider = wallet?.provider
   const [entry] = useState(() => readEntry(vaultViewFromHash(window.location.hash) ? '' : vaultEntryLink()))
   const [link, setLink] = useState(entry.link)
@@ -36,6 +36,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
   const reviewDialog = useRef<HTMLDialogElement>(null)
   const reopenAfterWallet = useRef(false)
   const invoice = link?.kind === 'invoice' ? link.invoice : undefined
+  useLayoutEffect(() => { onInvoiceReview(Boolean(visible && invoice && !reviewDismissed)) }, [visible, invoice, reviewDismissed, onInvoiceReview])
   const claim = link?.kind === 'claim' ? link.ticket : undefined
   const [mode, setMode] = useState<VaultView>(() => claim ? 'receive' : entry.link ? 'pay' : vaultViewFromHash(window.location.hash) ?? 'pay')
   useEffect(() => { onViewChange(mode) }, [mode, onViewChange])
@@ -265,7 +266,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
     const form = event.currentTarget
     const data = new FormData(form)
     const value = (name: string) => String(data.get(name) ?? '')
-    if (!vault || mode === 'invoice') return
+    if (!vault || mode === 'invoice' || (link && !canReviewLink)) return
     const command: VaultCommand = mode === 'receive' ? { type: 'receive', ticket: claim ?? value('ticket') } :
       mode === 'withdraw' ? { type: 'withdraw', commitment: value('note'), recipient: value('recipient') } :
       mode === 'deposit' ? { type: 'deposit', amount: value('amount') } :
@@ -388,7 +389,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
           >
             <div className="hype-vault-review-top">
               <span className="hype-vault-ident"><ShieldCheck size={16} aria-hidden="true"/> Elysium Testnet</span>
-              <button type="button" autoFocus disabled={busy} onClick={()=>setReviewDismissed(true)}>Close</button>
+              {!invoice && <button type="button" autoFocus disabled={busy} onClick={()=>setReviewDismissed(true)}>Close</button>}
             </div>
             <h3 id="hype-vault-review-title">{invoice ? 'Review payment request' : 'Claim private payment'}</h3>
             <p>{invoice
@@ -401,9 +402,20 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, o
               </> : <p>Keep this browser’s site data to retain access to your Vault balance.</p>}
               {busy && <p role="status">Checking the Vault. This may take a moment.</p>}
               {error && <p role="alert">{error}</p>}
-              {canReviewLink ? <button type="submit" className="hype-vault-button" disabled={busy}>
-                {invoice ? `Pay ${invoice.amount} test HYPE` : 'Verify and claim'}
-              </button> : <>
+              {invoice ? <>
+                {!canReviewLink && !busy && <p role="status">{snapshot?.pending
+                  ? 'Finish verifying the previous Vault transaction before paying.'
+                  : 'Waiting for your signed-in Vault. The request is ready to review; nothing has been sent.'}</p>}
+                <div className="hype-vault-review-actions">
+                  <button type="button" autoFocus disabled={busy} onClick={() => {
+                    setLink(null)
+                    setReviewDismissed(false)
+                    setError('')
+                    setNotice('Request dismissed. No payment was sent.')
+                  }}>Reject</button>
+                  <button type="submit" className="hype-vault-button" disabled={busy || !canReviewLink}>Confirm payment</button>
+                </div>
+              </> : canReviewLink ? <button type="submit" className="hype-vault-button" disabled={busy}>Verify and claim</button> : <>
                 <p>{snapshot?.pending
                   ? 'Finish verifying your previous Vault transaction first.'
                   : 'You can review the request now. Connect your Elysium Testnet wallet before confirming.'}</p>

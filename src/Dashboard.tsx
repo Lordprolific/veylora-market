@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { Activity, ArrowLeftRight, ArrowUpRight, ChevronRight, CircleAlert, FileText, LayoutGrid, LockKeyhole, RefreshCw, Search, Wallet } from 'lucide-react'
 import DashboardVault from './DashboardVault'
+import { vaultEntryLink } from './lib/hype-payment-links'
 import { readHypeVaultConfig } from './lib/hype-vault-config'
 import { connectElysiumMarket, linkedElysiumWallet, preferredMarketWallet, readMarketWallet, rememberMarketWallet, watchMarketWallets, type MarketWallet } from './lib/elysium-market-auth'
 import { vaultActions, vaultViewFromHash, vaultViewHash, type VaultView } from './lib/vault-navigation'
@@ -52,13 +53,16 @@ export default function Dashboard() {
   const [activeAddress, setActiveAddress] = useState<string | null>(null)
   const [wallets, setWallets] = useState<MarketWallet[]>([])
   const [walletChoice, setWalletChoice] = useState('')
+  const [reviewingInvoice, setReviewingInvoice] = useState(() => vaultEntryLink().startsWith('#vault/invoice/'))
   const [walletBusy, setWalletBusy] = useState(false)
   const [walletMessage, setWalletMessage] = useState('')
   const connecting = useRef(false)
   const [matchedWallet, setMatchedWallet] = useState<{ id: string; address: string }>()
-  const selectedWallet = wallets.find(wallet => wallet.id === walletChoice)
-    ?? wallets.find(wallet => matchedWallet?.address === linkedAddress && wallet.id === matchedWallet?.id)
-    ?? preferredMarketWallet(wallets)
+  const sessionWallet = wallets.find(wallet => matchedWallet?.address === linkedAddress && wallet.id === matchedWallet?.id)
+  // Invoices are bound to this browser's verified Vault session. An installed
+  // provider alone is not evidence that it is the wallet for that session.
+  const selectedWallet = reviewingInvoice ? sessionWallet
+    : wallets.find(wallet => wallet.id === walletChoice) ?? sessionWallet ?? preferredMarketWallet(wallets)
   const provider = selectedWallet?.provider
   const verified = Boolean(linkedAddress && linkedAddress === activeAddress)
   const [loading, setLoading] = useState(!!db)
@@ -128,30 +132,46 @@ export default function Dashboard() {
   }, [db])
 
   useEffect(() => watchMarketWallets(setWallets), [])
-  // A new tab may see multiple injected providers. Find the authorised account
-  // for this session with passive reads only; never override an explicit choice.
+  // Repeat passive detection for extensions that inject late or expose their
+  // accounts only after unlocking. No account prompt, chain switch or signature.
   useEffect(() => {
-    if (!linkedAddress || walletChoice) return
+    if (!linkedAddress || (!reviewingInvoice && walletChoice)) return
     let active = true
+    let generation = 0
     const preferred = preferredMarketWallet(wallets)
     const candidates = preferred ? [preferred, ...wallets.filter(wallet => wallet !== preferred)] : wallets
-    void Promise.all(candidates.map(async wallet => {
-      let timer: ReturnType<typeof setTimeout> | undefined
-      try {
-        const found = await Promise.race([
-          readMarketWallet(wallet.provider),
-          new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 1200) }),
-        ])
-        return found === linkedAddress ? wallet.id : undefined
-      } catch { return undefined }
-      finally { clearTimeout(timer) }
-    })).then(found => {
-      if (!active) return
-      const id = found.find(Boolean)
-      setMatchedWallet(id ? { id, address: linkedAddress } : undefined)
-    })
-    return () => { active = false }
-  }, [wallets, linkedAddress, walletChoice])
+    const sync = async () => {
+      const check = ++generation
+      const found = (await Promise.all(candidates.map(async wallet => {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        try {
+          const address = await Promise.race([
+            readMarketWallet(wallet.provider),
+            new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 900) }),
+          ])
+          return address === linkedAddress ? wallet.id : undefined
+        } catch { return undefined }
+        finally { clearTimeout(timer) }
+      }))).filter((id): id is string => Boolean(id))
+      if (!active || check !== generation) return
+      setMatchedWallet(previous => {
+        if (previous?.address === linkedAddress && found.includes(previous.id)) return previous
+        return found[0] ? { id: found[0], address: linkedAddress } : undefined
+      })
+    }
+    const check = () => { void sync() }
+    check()
+    const events = ['accountsChanged', 'chainChanged', 'disconnect']
+    candidates.forEach(({ provider }) => events.forEach(event => provider.on?.(event, check)))
+    window.addEventListener('focus', check)
+    const timers = [450, 1500, 3200, 5500, 8000, 12000, 17000].map(delay => window.setTimeout(check, delay))
+    return () => {
+      active = false
+      window.removeEventListener('focus', check)
+      timers.forEach(timer => window.clearTimeout(timer))
+      candidates.forEach(({ provider }) => events.forEach(event => provider.removeListener?.(event, check)))
+    }
+  }, [wallets, linkedAddress, walletChoice, reviewingInvoice])
   useEffect(() => {
     setActiveAddress(null)
     if (!provider) return
@@ -188,6 +208,7 @@ export default function Dashboard() {
       const result = await connectElysiumMarket(db, selectedWallet.provider)
       rememberMarketWallet(selectedWallet)
       setWalletChoice(selectedWallet.id)
+      setMatchedWallet({ id: selectedWallet.id, address: result.address })
       setActiveAddress(result.address)
       await load(db)
     } catch (failure) {
@@ -275,19 +296,20 @@ export default function Dashboard() {
         </div>
         <div className="vy-dash-wallet-actions">
           {(__VEY_MARKET_PREVIEW__ || import.meta.env.VITE_HYPE_BRIDGE_ENABLED === 'true') && <a className="vy-dash-button" href="/private-bridge/"><ArrowLeftRight size={16} aria-hidden="true"/> Testnet Bridge</a>}
-          <label><span>Wallet</span><select id="dash-wallet-picker" aria-label="Choose EVM wallet" value={selectedWallet?.id ?? ''} disabled={walletBusy || !selectedWallet} onChange={event => { setActiveAddress(null); setWalletChoice(event.target.value); setWalletMessage('') }}>
-            {!selectedWallet && <option value="">No wallet detected</option>}
+          <label><span>Wallet</span><select id="dash-wallet-picker" aria-label="Choose EVM wallet" value={selectedWallet?.id ?? ''} disabled={walletBusy || reviewingInvoice || !selectedWallet} onChange={event => { setActiveAddress(null); setWalletChoice(event.target.value); setWalletMessage('') }}>
+            {!selectedWallet && <option value="">{reviewingInvoice ? 'Waiting for signed-in wallet' : 'No wallet detected'}</option>}
             {wallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
           </select></label>
-          <button type="button" className="vy-dash-button" onClick={() => void connectWallet()} disabled={walletBusy || verified}>
+          <button type="button" className="vy-dash-button" onClick={() => void connectWallet()} disabled={walletBusy || verified || reviewingInvoice}>
             <Wallet size={16} aria-hidden="true"/>{walletBusy ? 'Connecting…' : verified ? 'Wallet verified' : 'Connect wallet'}
           </button>
         </div>
         {!selectedWallet && !walletMessage && <p className="vy-dash-wallet-message">Open this page in your wallet’s browser or enable an EVM wallet extension.</p>}
         {walletMessage && <p className="vy-dash-wallet-message" role="status">{walletMessage}</p>}
       </section>
-      {vaultVisited && <div id="vault" className="vy-dash-vault" hidden={section !== 'vault'}><DashboardVault wallet={selectedWallet} db={db} visible={section === 'vault'} verifiedAddress={verified ? activeAddress : null} onViewChange={setVaultView} onWalletVerified={(id, address) => {
+      {vaultVisited && <div id="vault" className="vy-dash-vault" hidden={section !== 'vault'}><DashboardVault wallet={selectedWallet} db={db} visible={section === 'vault'} verifiedAddress={verified ? activeAddress : null} onViewChange={setVaultView} onInvoiceReview={setReviewingInvoice} onWalletVerified={(id, address) => {
         setWalletChoice(id)
+        setMatchedWallet({ id, address })
         setLinkedAddress(address)
         setActiveAddress(address)
       }} /></div>}
