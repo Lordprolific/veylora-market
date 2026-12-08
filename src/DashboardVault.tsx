@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 're
 import { ArrowDownToLine, ArrowUpRight, LockKeyhole, QrCode, ShieldCheck } from 'lucide-react'
 import type { Address, EIP1193Provider } from 'viem'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { linkActiveElysiumWallet, linkedElysiumWallet, type MarketWallet } from './lib/elysium-market-auth'
+import { linkActiveElysiumWallet, linkedElysiumWallet, readMarketWallet, rememberMarketWallet, type MarketWallet } from './lib/elysium-market-auth'
 import type { HypeVault, HypeVaultSnapshot, VaultCommand } from './lib/hype-vault'
 import { readHypeVaultConfig } from './lib/hype-vault-config'
 import { makeInvoice, parseVaultLink, vaultEntryEvent, vaultEntryLink, vaultLink, type VaultLink } from './lib/hype-payment-links'
@@ -32,7 +32,7 @@ function readEntry(hash: string): { link: VaultLink | null; error: string } {
   catch (err) { return { link: null, error: errorCopy(err) } }
 }
 
-export default function DashboardVault({ wallet, db }: { wallet?: MarketWallet; db: SupabaseClient | null }) {
+export default function DashboardVault({ wallet, db, visible, verifiedAddress }: { wallet?: MarketWallet; db: SupabaseClient | null; visible: boolean; verifiedAddress: string | null }) {
   const provider = wallet?.provider
   const [entry] = useState(() => readEntry(vaultEntryLink()))
   const [link, setLink] = useState(entry.link)
@@ -62,6 +62,7 @@ export default function DashboardVault({ wallet, db }: { wallet?: MarketWallet; 
   const handshake = useRef<ReturnType<typeof openVaultWallet> | null>(null)
   const previousProvider = useRef(provider)
   const queuedEntry = useRef('')
+  const restoreAttempt = useRef<{ provider: typeof provider; address: string } | null>(null)
   function showEntry(hash: string) {
     const next = readEntry(hash)
     setLink(next.link)
@@ -84,6 +85,7 @@ export default function DashboardVault({ wallet, db }: { wallet?: MarketWallet; 
     const onChange = () => {
       epoch.current += 1
       handshake.current = null
+      restoreAttempt.current = null
       running.current = false
       setBusy(false)
       setVault(null)
@@ -163,31 +165,51 @@ export default function DashboardVault({ wallet, db }: { wallet?: MarketWallet; 
       try { address = await wallet.connect() }
       finally { if (handshake.current === wallet) handshake.current = null }
       if (epoch.current !== id) return
-      let getRelayToken: (() => Promise<string | null>) | undefined
       if (config.hosted) {
         if (!db) throw new Error('Veylora account services are unavailable. Please try again.')
-        const verified = await linkActiveElysiumWallet(db, provider, address, () => epoch.current === id)
-        if (verified.address !== address.toLowerCase()) throw new Error('The connected wallet changed. Please reconnect.')
-        getRelayToken = async () => {
-          const { data, error } = await db.auth.getSession()
-          const token = data.session?.access_token
-          return !error && token && await linkedElysiumWallet(token) === verified.address ? token : null
-        }
+        await linkActiveElysiumWallet(db, provider, address, () => epoch.current === id)
       }
-      if (epoch.current !== id) return
-      // The lazy-loaded Circom prover expects the Node Buffer global. Set only
-      // the browser implementation, and only when a user opens a configured vault.
-      if (!('Buffer' in globalThis)) {
-        const { Buffer } = await import('buffer')
-        Object.defineProperty(globalThis, 'Buffer', { value: Buffer, configurable: true })
-      }
-      const { createHypeVault } = await import('./lib/hype-vault')
-      if (epoch.current !== id) return
-      const client = createHypeVault(config, address as Address, provider as EIP1193Provider, getRelayToken)
-      const next = await client.refresh()
-      if (epoch.current === id) { setVault(client); setSnapshot(next) }
+      await openVerifiedVault(id, address)
     })
   }
+
+  async function openVerifiedVault(id: number, address: string) {
+    if (!config || !provider || epoch.current !== id) return
+    const boundDb = db
+    const relayToken = config.hosted && boundDb ? async () => {
+      const { data, error } = await boundDb.auth.getSession()
+      const token = data.session?.access_token
+      return !error && token && await linkedElysiumWallet(token) === address ? token : null
+    } : undefined
+    if (!('Buffer' in globalThis)) {
+      const { Buffer } = await import('buffer')
+      Object.defineProperty(globalThis, 'Buffer', { value: Buffer, configurable: true })
+    }
+    const { createHypeVault } = await import('./lib/hype-vault')
+    if (epoch.current !== id || await readMarketWallet(provider) !== address || epoch.current !== id) return
+    const client = createHypeVault(config, address as Address, provider as EIP1193Provider, relayToken)
+    const next = await client.refresh()
+    if (epoch.current !== id || await readMarketWallet(provider) !== address || epoch.current !== id) return
+    if (wallet) rememberMarketWallet(wallet)
+    setVault(client)
+    setSnapshot(next)
+  }
+
+  useEffect(() => {
+    // Resume the already-verified wallet on either deep link. This path cannot
+    // request accounts, switch chains, ask for a signature, pay or claim.
+    if (!visible || !config?.hosted || !db || !provider || !verifiedAddress || vault || busy) return
+    const attempt = restoreAttempt.current
+    if (attempt?.provider === provider && attempt.address === verifiedAddress) return
+    restoreAttempt.current = { provider, address: verifiedAddress }
+    void withStatus(async id => {
+      const { data, error } = await db.auth.getSession()
+      const token = data.session?.access_token
+      if (error || !token || await linkedElysiumWallet(token) !== verifiedAddress || epoch.current !== id) return
+      await openVerifiedVault(id, verifiedAddress)
+    })
+  }, [visible, db, provider, verifiedAddress, vault, busy])
+
   const refresh = () => { if (vault) void withStatus(async id => {
     const next = await vault.refresh()
     if (epoch.current === id) setSnapshot(next)
@@ -252,7 +274,7 @@ export default function DashboardVault({ wallet, db }: { wallet?: MarketWallet; 
         <p>{snapshot ? 'Confirmed notes held by this browser.' : 'A balance appears only after a verified testnet connection.'}</p>
         {config && (vault
           ? <button type="button" className="hype-vault-button" disabled={busy} onClick={refresh}>Refresh balance</button>
-          : <button type="button" className="hype-vault-button" disabled={busy} onClick={()=>void connect()}>{wallet ? `Connect ${wallet.name} to vault` : 'Connect testnet wallet'}</button>)}
+          : <button type="button" className="hype-vault-button" disabled={busy} onClick={()=>void connect()}>{busy ? 'Opening Vault…' : 'Connect wallet to Vault'}</button>)}
       </div>
       <div className="hype-vault-controls">
         <nav className="hype-vault-actions" aria-label="Private payment actions">
@@ -260,6 +282,11 @@ export default function DashboardVault({ wallet, db }: { wallet?: MarketWallet; 
             <Icon size={16} aria-hidden="true"/> {label}
           </button>)}
         </nav>
+          {link && <div className="hype-vault-state">
+            <b>{invoice ? `Review request for ${invoice.amount} test HYPE` : 'Encrypted claim link loaded'}</b>
+            <p>{invoice ? 'Confirm the receive tag with the person who sent you the link. Opening it does not send a payment.' : 'Connect the same wallet and browser that generated the original receive tag. Opening the link does not claim the payment.'}</p>
+            <button type="button" disabled={busy} onClick={()=>setLink(null)}>Clear link</button>
+          </div>}
         {!config ? <div className="hype-vault-state"><b>Testnet payments not enabled</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the test vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Connect on Elysium Testnet</b><p>Use a test-only wallet. No email or real funds are needed.</p>
           {config.hosted && !signedIn && db && <details>
             <summary>Already use email to sign in?</summary>
@@ -269,11 +296,6 @@ export default function DashboardVault({ wallet, db }: { wallet?: MarketWallet; 
             </form>
           </details>}
         </div> : <>
-          {link && <div className="hype-vault-state">
-            <b>{invoice ? `Review request for ${invoice.amount} test HYPE` : 'Encrypted claim link loaded'}</b>
-            <p>{invoice ? 'Confirm the receive tag with the person who sent you the link. Opening it does not send a payment.' : 'Connect the same wallet and browser that generated the original receive tag. Opening the link does not claim the payment.'}</p>
-            <button type="button" disabled={busy} onClick={()=>setLink(null)}>Clear link</button>
-          </div>}
           {mode === 'receive' && !claim && <div className="hype-vault-share">
             <label htmlFor="hype-vault-tag">Your receive tag</label>
             <div><input id="hype-vault-tag" readOnly value={snapshot.receiveTag}/><button type="button" onClick={()=>copy(snapshot.receiveTag,'Receive tag copied.')}>Copy</button></div>

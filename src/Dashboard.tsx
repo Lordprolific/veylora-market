@@ -52,7 +52,10 @@ export default function Dashboard() {
   const [walletBusy, setWalletBusy] = useState(false)
   const [walletMessage, setWalletMessage] = useState('')
   const connecting = useRef(false)
-  const selectedWallet = wallets.find(wallet => wallet.id === walletChoice) ?? preferredMarketWallet(wallets)
+  const [matchedWallet, setMatchedWallet] = useState<{ id: string; address: string }>()
+  const selectedWallet = wallets.find(wallet => wallet.id === walletChoice)
+    ?? wallets.find(wallet => matchedWallet?.address === linkedAddress && wallet.id === matchedWallet?.id)
+    ?? preferredMarketWallet(wallets)
   const provider = selectedWallet?.provider
   const verified = Boolean(linkedAddress && linkedAddress === activeAddress)
   const [loading, setLoading] = useState(!!db)
@@ -120,6 +123,30 @@ export default function Dashboard() {
   }, [db])
 
   useEffect(() => watchMarketWallets(setWallets), [])
+  // A new tab may see multiple injected providers. Find the authorised account
+  // for this session with passive reads only; never override an explicit choice.
+  useEffect(() => {
+    if (!linkedAddress || walletChoice) return
+    let active = true
+    const preferred = preferredMarketWallet(wallets)
+    const candidates = preferred ? [preferred, ...wallets.filter(wallet => wallet !== preferred)] : wallets
+    void Promise.all(candidates.map(async wallet => {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        const found = await Promise.race([
+          readMarketWallet(wallet.provider),
+          new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 1200) }),
+        ])
+        return found === linkedAddress ? wallet.id : undefined
+      } catch { return undefined }
+      finally { clearTimeout(timer) }
+    })).then(found => {
+      if (!active) return
+      const id = found.find(Boolean)
+      setMatchedWallet(id ? { id, address: linkedAddress } : undefined)
+    })
+    return () => { active = false }
+  }, [wallets, linkedAddress, walletChoice])
   useEffect(() => {
     setActiveAddress(null)
     if (!provider) return
@@ -247,7 +274,7 @@ export default function Dashboard() {
         {!selectedWallet && !walletMessage && <p className="vy-dash-wallet-message">Open this page in your wallet’s browser or enable an EVM wallet extension.</p>}
         {walletMessage && <p className="vy-dash-wallet-message" role="status">{walletMessage}</p>}
       </section>
-      {vaultVisited && <div id="vault" className="vy-dash-vault" hidden={section !== 'vault'}><DashboardVault wallet={selectedWallet} db={db} /></div>}
+      {vaultVisited && <div id="vault" className="vy-dash-vault" hidden={section !== 'vault'}><DashboardVault wallet={selectedWallet} db={db} visible={section === 'vault'} verifiedAddress={verified ? activeAddress : null} /></div>}
       {section !== 'vault' && <div id={section}>
         {error && <div className="vy-dash-notice" role="status"><CircleAlert size={18} aria-hidden="true"/>{error}</div>}
         {section === 'overview' && <div className="vy-dash-overview">

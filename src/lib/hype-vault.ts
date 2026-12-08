@@ -100,7 +100,8 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
   async function passLock<T>(work: () => Promise<T>): Promise<T> {
     return navigator.locks ? navigator.locks.request(passCache, work) : work()
   }
-  const passReady = previewKey ? passLock(async () => {
+  let passReady: Promise<void> | null = null
+  const ensurePasses = () => passReady ??= passLock(async () => {
     if (readPasses().length) return
 
     const token = await getRelayToken?.()
@@ -119,16 +120,16 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       throw new Error(typeof result.error === 'string' ? result.error : 'Relay passes are unavailable.')
     }
     writePasses(await Promise.all(batch.map((pass, i) => pass.finalize(result.signatures[i]))))
-  }).catch(() => undefined) : null
+  }).catch(() => undefined)
   const relayOptions = { url: config.relay, fetch: (async (input, init) => {
     const headers = new Headers(init?.headers)
     let body = init?.body
     if (config.hosted) {
       if (input !== '/api/hype-relay' || window.location.protocol !== 'https:') throw new Error('Expected the same-origin test relay.')
-      if (passReady) {
+      if (previewKey) {
         headers.delete('Authorization')
         if (init?.method === 'POST') {
-          await passReady
+          await ensurePasses()
           const pass = await passLock(async () => {
             const passes = readPasses()
             const next = passes.shift()
@@ -150,8 +151,8 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(45_000) })
   }) as typeof fetch }
   const relayReady = async () => {
-    if (passReady) {
-      await passReady
+    if (previewKey) {
+      await ensurePasses()
       if (!readPasses().length) throw new Error('No one-time relay passes are available. Reconnect tomorrow for a new batch.')
     }
     const state = (await relayStatus(relayOptions)).find(item => item.chainId === chain.id)
