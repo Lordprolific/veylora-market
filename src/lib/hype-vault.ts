@@ -221,6 +221,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     rememberPayment(j, p, p.hash)
     j.operation = null
     await storage.save(j)
+    return p
   }
   async function checkOutcome(p: NonNullable<VaultJournal['operation']>, tx: Awaited<ReturnType<typeof receipt>>) {
     return tx.logs.some(log => {
@@ -322,28 +323,35 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       },
       submit: async intent => { const hash = await relayWithJournal(intent); await saveHash(hash); return hash },
     })
-    if (result.status === 'already_spent') return false
-    if (!result.final || !result.hash) throw new Error(j.operation ? 'The claim has not been verified. Refresh before continuing.' : 'The claim did not complete. Check the payment code and relay, then try again.')
+    if (result.status === 'already_spent') return null
+    if (!result.final || !result.hash || !result.freshNote) throw new Error(j.operation ? 'The claim has not been verified. Refresh before continuing.' : 'The claim did not complete. Check the payment code and relay, then try again.')
     await finalize(result.hash)
-    return true
+    return result.freshNote
   }
+  const balanceEntry = (note: NoteExport) => ({
+    amount: formatEther(BigInt(note.amountWei)), commitment: note.commitment,
+  })
 
   // Every Vault downloads the same encrypted feed by an opaque sequence number.
   // Never send a receive tag, invoice, session, account, or decryption result.
   const syncIncoming = () => exclusive(async () => {
-    if (!previewKey || !config.hosted || window.location.protocol !== 'https:') return false
+    if (!previewKey || !config.hosted || window.location.protocol !== 'https:') return null
     const j = await getJournal()
-    await reconcile(j)
-    if (j.operation) return false
+    const confirmed = await reconcile(j)
+    if (confirmed?.kind === 'receive') {
+      const note = j.notes.find(n=>n.commitment === confirmed.target)
+      if (note) return balanceEntry(note)
+    }
+    if (j.operation) return null
     j.incoming ??= []
     if (j.incoming.length < 72) {
       const response = await fetch('/api/hype-inbox?after=' + (j.deliveryCursor ?? 0), {
         redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
         signal: AbortSignal.timeout(10_000),
       })
-      if (!response.ok) return false
+      if (!response.ok) return null
       const feed = await response.json()
-      if (feed.pool !== pool.toLowerCase() || !Array.isArray(feed.entries) || feed.entries.length > 24) return false
+      if (feed.pool !== pool.toLowerCase() || !Array.isArray(feed.entries) || feed.entries.length > 24) return null
       let after = j.deliveryCursor ?? 0
       for (const row of feed.entries) {
         if (!Number.isInteger(row?.id) || row.id <= after || !hashOk(row.tx_hash) ||
@@ -360,7 +368,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
         await storage.save(j)
       }
     }
-    if (!j.incoming.length) return false
+    if (!j.incoming.length) return null
     await check()
     const height = await api.getBlockNumber({ cacheTime: 0 })
     const remove = async (hash: Hex) => {
@@ -380,9 +388,9 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       await relayReady()
       const secured = await secureNote(j, clear)
       await remove(row.hash)
-      return secured
+      return secured ? balanceEntry(secured) : null
     }
-    return false
+    return null
   })
 
   const run = (command: VaultCommand) => exclusive(async () => {

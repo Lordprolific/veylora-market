@@ -1,7 +1,7 @@
 import { giveawayMode, type ClaimLockMode } from './lib/vault-giveaway'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { ShieldCheck } from 'lucide-react'
-import type { Address, EIP1193Provider } from 'viem'
+import { formatEther, parseEther, type Address, type EIP1193Provider } from 'viem'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ELYSIUM_CHAIN_ID, linkActiveElysiumWallet, linkedElysiumWallet, readMarketWallet, rememberMarketWallet, type MarketWallet } from './lib/elysium-market-auth'
 import type { HypeVault, HypeVaultSnapshot, VaultCommand } from './lib/hype-vault'
@@ -382,19 +382,36 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
     if (!visible || !vault || link || !handoffScope) return
     let stopped = false
     let polling = false
+    let refreshNeeded = false
     const scan = async () => {
       if (document.visibilityState !== 'visible' || polling || running.current) return
       polling = true
       const id = epoch.current
       try {
-        if (await vault.syncIncoming()) {
-          const next = await vault.refresh()
+        const received = await vault.syncIncoming()
+        if (received) {
+          refreshNeeded = true
           if (!stopped && epoch.current === id) {
-            setSnapshot(next)
+            // The client has verified the receipt and saved the new local note.
+            // Don't wait for a second chain read before showing the confirmed credit.
+            setSnapshot(current => {
+              if (!current) return current
+              const notes = current.notes.some(note => note.commitment === received.commitment)
+                ? current.notes : [...current.notes, received]
+              return { ...current, notes, pending: null,
+                balance: formatEther(notes.reduce((sum, note) => sum + parseEther(note.amount), 0n)) }
+            })
             setNotice('Invoice payment received in your private Vault.')
           }
         }
-      } catch { /* A temporary relay outage should not trigger a wallet prompt. Retry on the next scan. */ }
+        if (refreshNeeded && !stopped && epoch.current === id && !running.current) {
+          const next = await vault.refresh()
+          if (!stopped && epoch.current === id) {
+            setSnapshot(next)
+            refreshNeeded = false
+          }
+        }
+      } catch { /* Retry both receive and balance refresh after a transient RPC failure. */ }
       finally { polling = false }
     }
     void scan()
