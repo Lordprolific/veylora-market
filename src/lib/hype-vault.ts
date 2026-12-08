@@ -78,7 +78,7 @@ function getProver(circuit: 'shield' | 'transfer' | 'unshield'): Promise<Prover>
   return work
 }
 
-export function createHypeVault(config: HypeVaultConfig, account: Address, provider: EIP1193Provider | undefined, getRelayToken?: () => Promise<string | null>) {
+export function createHypeVault(config: HypeVaultConfig, account: Address, provider: EIP1193Provider | undefined, getRelayToken?: () => Promise<string | null>, allowFreshGiveawayVault = false) {
   const pool = getAddress(config.pool)
   const api = createPublicClient({ chain, transport: http(HYPE_RPC, { timeout: 20_000, retryCount: 1 }), pollingInterval: 1_250 })
   const wallet = provider ? createWalletClient({ chain, account, transport: custom(provider) }) : null
@@ -194,7 +194,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
   async function getJournal(): Promise<VaultJournal> {
     const existing = await storage.load()
     if (existing) return existing
-    if (!wallet) throw new Error('This profile does not hold your private Vault. Open the browser where you set it up.')
+    if (!wallet && !allowFreshGiveawayVault) throw new Error('This profile does not hold your private Vault. Open the browser where you set it up.')
     const created: VaultJournal = { version: 1, notes: [], receive: await generateReceiveKey(), operation: null, outbox: [] }
     await storage.save(created)
     return created
