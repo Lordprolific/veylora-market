@@ -6,7 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { ELYSIUM_CHAIN_ID, linkActiveElysiumWallet, linkedElysiumWallet, readMarketWallet, rememberMarketWallet, type MarketWallet } from './lib/elysium-market-auth'
 import type { HypeVault, HypeVaultSnapshot, VaultCommand } from './lib/hype-vault'
 import { readHypeVaultConfig } from './lib/hype-vault-config'
-import { clearVaultEntry, makeInvoice, parseVaultLink, presentVaultEntry, vaultEntryEvent, vaultEntryLink, vaultLink, type VaultLink } from './lib/hype-payment-links'
+import { isVaultPath, clearVaultEntry, makeInvoice, parseVaultLink, presentVaultEntry, vaultEntryEvent, vaultEntryLink, vaultLink, type VaultLink } from './lib/hype-payment-links'
 import { openVaultWallet } from './lib/vault-wallet-connect'
 import { MAX_PAYMENT_CODE_LENGTH, VEYLORA_PAYMENT_PREFIX, VEYLORA_RECEIVE_PREFIX } from './lib/hype-vault-tags'
 import { vaultActions, vaultViewFromHash, type VaultView } from './lib/vault-navigation'
@@ -145,9 +145,20 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
       if (running.current) queuedView.current = next
       else showView(next)
     }
+    const navigateHome = () => {
+      if (!isVaultPath(window.location.pathname) || window.location.hash) return
+      queuedEntry.current = ''
+      if (running.current) queuedView.current = 'pay'
+      else showView('pay')
+    }
+    const restoreHome = () => { if (!vaultEntryLink()) navigateHome() }
+    window.addEventListener('popstate', restoreHome)
+    window.addEventListener('veylora:workspace-navigation', navigateHome)
     window.addEventListener(vaultEntryEvent, accept)
     window.addEventListener('hashchange', navigate)
     return () => {
+      window.removeEventListener('popstate', restoreHome)
+      window.removeEventListener('veylora:workspace-navigation', navigateHome)
       window.removeEventListener(vaultEntryEvent, accept)
       window.removeEventListener('hashchange', navigate)
     }

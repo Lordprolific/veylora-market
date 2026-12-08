@@ -1,9 +1,9 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { Activity, ArrowLeftRight, ArrowUpRight, ChevronRight, CircleAlert, FileText, LayoutGrid, LockKeyhole, RefreshCw, Search, Wallet } from 'lucide-react'
 import DashboardVault from './DashboardVault'
 import PaymentNotifications from './PaymentNotifications'
-import { vaultEntryLink } from './lib/hype-payment-links'
+import { isVaultPath, vaultEntryEvent, vaultEntryLink, vaultPath } from './lib/hype-payment-links'
 import { readHypeVaultConfig } from './lib/hype-vault-config'
 import { connectElysiumMarket, linkedElysiumWallet, preferredMarketWallet, readMarketWallet, rememberMarketWallet, watchMarketWallets, type MarketWallet } from './lib/elysium-market-auth'
 import { vaultActions, vaultViewFromHash, vaultViewHash, type VaultView } from './lib/vault-navigation'
@@ -34,7 +34,17 @@ const categories: Record<string, string> = { otc: 'OTC & token deals', 'dao-proc
 function readSection(): Section {
   if (vaultViewFromHash(window.location.hash)) return 'vault'
   const hash = window.location.hash.slice(1)
+  if (isVaultPath(window.location.pathname)) return 'vault'
   return sections.find(item => item.id === hash)?.id ?? 'overview'
+}
+
+function followWorkspaceLink(event: MouseEvent<HTMLAnchorElement>) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.defaultPrevented) return
+  event.preventDefault()
+  const target = event.currentTarget
+  if (target.href !== window.location.href) window.history.pushState(window.history.state, '', target.href)
+  window.dispatchEvent(new Event('veylora:workspace-navigation'))
+  window.dispatchEvent(new Event('hashchange'))
 }
 
 export default function Dashboard() {
@@ -241,7 +251,13 @@ export default function Dashboard() {
       setQuery('')
     }
     window.addEventListener('hashchange', update)
-    return () => window.removeEventListener('hashchange', update)
+    window.addEventListener('popstate', update)
+    window.addEventListener(vaultEntryEvent, update)
+    return () => {
+      window.removeEventListener('hashchange', update)
+      window.removeEventListener('popstate', update)
+      window.removeEventListener(vaultEntryEvent, update)
+    }
   }, [])
 
   const currentSection = sections.find(item => item.id === section) ?? sections[0]
@@ -285,9 +301,9 @@ export default function Dashboard() {
       <a className="vy-dash-brand" href="/" aria-label="Veylora home"><img src="/veylora-mark.svg" alt="" width={29} height={29}/><span>Veylora Market</span></a>
       <nav className="vy-dash-nav" aria-label="Dashboard">
         {sections.map(({ id, name, icon: Icon }) => <Fragment key={id}>
-          <a href={id === 'vault' ? vaultViewHash('pay') : '#' + id} aria-current={section === id ? 'page' : undefined}><Icon size={17} aria-hidden="true"/><span>{name}</span></a>
+          <a onClick={followWorkspaceLink} href={id === 'vault' ? vaultPath : id === 'overview' ? '/dashboard' : '/dashboard#' + id} aria-current={section === id ? 'page' : undefined}><Icon size={17} aria-hidden="true"/><span>{name}</span></a>
           {id === 'vault' && <div className="vy-dash-vault-nav" role="group" aria-label="Vault actions">
-            {vaultActions.map(({ key, label, icon: ActionIcon }) => <a key={key} href={vaultViewHash(key)} aria-current={section === 'vault' && vaultView === key ? 'location' : undefined}>
+            {vaultActions.map(({ key, label, icon: ActionIcon }) => <a key={key} onClick={followWorkspaceLink} href={key === 'pay' ? vaultPath : vaultPath + vaultViewHash(key)} aria-current={section === 'vault' && vaultView === key ? 'location' : undefined}>
               <ActionIcon size={15} aria-hidden="true"/><span>{label}</span>
             </a>)}
           </div>}
@@ -300,7 +316,7 @@ export default function Dashboard() {
       <div className="vy-dash-top"><span>Veylora <ChevronRight size={13} aria-hidden="true"/> {currentSection.name}</span><div className="vy-dash-top-actions"><span className="vy-dash-badge">Elysium Testnet · HYPE</span><PaymentNotifications key={(userId ?? '') + ':' + (linkedAddress ?? '')} account={linkedAddress} user={userId} db={db} vaultOpen={section === 'vault'}/></div></div>
       <div className="vy-dash-heading">
         <div><h1>{currentSection.title}</h1><p>{currentSection.description}</p></div>
-        {section !== 'vault' && <a className="vy-dash-button vy-dash-primary" href={vaultViewHash('pay')}><LockKeyhole size={16} aria-hidden="true"/> {vaultEnabled ? 'Pay privately' : 'Preview Vault'}</a>}
+        {section !== 'vault' && <a className="vy-dash-button vy-dash-primary" onClick={followWorkspaceLink} href={vaultPath}><LockKeyhole size={16} aria-hidden="true"/> {vaultEnabled ? 'Pay privately' : 'Preview Vault'}</a>}
       </div>
       <section className="vy-dash-panel vy-dash-wallet" aria-labelledby="dash-wallet-title">
         <div><div className="vy-dash-kicker"><Wallet size={15} aria-hidden="true"/> ELYSIUM TESTNET · 99801</div>
@@ -345,7 +361,7 @@ export default function Dashboard() {
           <section className="vy-dash-panel vy-dash-balance" data-scroll-reveal="0" aria-labelledby="dash-private">
             <div className="vy-dash-kicker"><LockKeyhole size={13} aria-hidden="true"/> PRIVATE PAYMENTS</div><h2 id="dash-private">{vaultEnabled ? 'Private balance' : 'Private payments preview'}</h2>
             <p>{vaultEnabled ? 'Open your Vault to view your verified balance, receive, or make a private payment.' : 'You can explore the Vault now. Deposits, payments, and withdrawals stay off until the public test passes.'}</p>
-            <a className="vy-dash-button" href="#vault">{vaultEnabled ? 'Open Vault' : 'Explore the Vault'} <ArrowUpRight size={15} aria-hidden="true"/></a>
+            <a className="vy-dash-button" onClick={followWorkspaceLink} href={vaultPath}>{vaultEnabled ? 'Open Vault' : 'Explore the Vault'} <ArrowUpRight size={15} aria-hidden="true"/></a>
           </section>
         </div>}
 

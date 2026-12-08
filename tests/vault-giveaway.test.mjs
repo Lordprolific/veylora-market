@@ -9,7 +9,7 @@ const base = 'https://veyloramarket.xyz'
 test('Open giveaway is a distinct fragment-only link, not an invoice or a recipient-bound code', async () => {
   const ticket = await createGiveawayTicket(note)
   const url = new URL(vaultLink(base, { kind: 'giveaway', ticket }))
-  assert.equal(url.pathname, '/dashboard')
+  assert.equal(url.pathname, '/vault')
   assert.equal(url.search, '')
   assert.equal(giveawayMode(ticket), 'open')
   assert.deepEqual(parseVaultLink(url.hash, pool), { kind: 'giveaway', ticket })

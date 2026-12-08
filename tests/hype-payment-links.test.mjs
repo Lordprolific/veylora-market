@@ -13,7 +13,7 @@ test('invoice round trips with exact HYPE amount and receive tag', async () => {
   const receiver = await generateReceiveKey()
   const invoice = makeInvoice(pool, receiver.tag, ' 0.0004000 ')
   const url = new URL(vaultLink(origin, { kind: 'invoice', invoice }))
-  assert.equal(url.pathname, '/dashboard')
+  assert.equal(url.pathname, '/vault')
   assert.equal(url.search, '')
   assert.equal(invoice.amount, '0.0004')
   assert.match(invoice.recipient, /^veylorar1\./)
@@ -39,7 +39,7 @@ test('claim links carry recipient-encrypted ciphertext only in the fragment', as
   const url = new URL(vaultLink(origin, { kind: 'claim', ticket: encoded }))
   assert.equal(url.origin, origin)
   assert.equal(url.search, '')
-  assert.equal(url.pathname, '/dashboard')
+  assert.equal(url.pathname, '/vault')
   assert(!url.href.includes('synthetic note'))
   const claim = parseVaultLink(url.hash, pool)
   assert.equal(claim.kind, 'claim')
@@ -56,17 +56,22 @@ test('same-page vault entries are scrubbed before the dashboard receives them', 
   const receiver = await generateReceiveKey()
   const url = new URL(vaultLink(origin, { kind: 'invoice', invoice: makeInvoice(pool, receiver.tag, '0.0004') }))
   const fakeWindow = new EventTarget()
-  fakeWindow.location = { pathname: url.pathname, search: '', hash: url.hash }
+  fakeWindow.location = { pathname: '/dashboard', search: '', hash: url.hash }
   fakeWindow.history = {
     state: null,
-    replaceState(_state, _title, next) { fakeWindow.location.hash = new URL(next, origin).hash },
+    replaceState(_state, _title, next) {
+      const clean = new URL(next, origin)
+      fakeWindow.location.pathname = clean.pathname
+      fakeWindow.location.hash = clean.hash
+    },
   }
   const received = []
   fakeWindow.addEventListener(vaultEntryEvent, e => received.push([fakeWindow.location.hash, e.detail, vaultEntryLink()]))
   globalThis.window = fakeWindow
   try {
     captureVaultEntry()
-    assert.deepEqual(received, [['#vault', undefined, url.hash]])
+    assert.deepEqual(received, [['', undefined, url.hash]])
+    assert.equal(fakeWindow.location.pathname, '/vault')
     captureVaultEntry()
     assert.equal(received.length, 1)
   } finally { delete globalThis.window }
@@ -105,12 +110,17 @@ test('only an invoice survives the tab reload and dismissal clears it', async ()
   fakeWindow.location = { pathname: invoice.pathname, search: '', hash: invoice.hash }
   fakeWindow.history = {
     state: null,
-    replaceState(_state, _title, next) { fakeWindow.location.hash = new URL(next, origin).hash },
+    replaceState(_state, _title, next) {
+      const clean = new URL(next, origin)
+      fakeWindow.location.pathname = clean.pathname
+      fakeWindow.location.hash = clean.hash
+    },
   }
   globalThis.window = fakeWindow
   try {
     captureVaultEntry()
-    assert.equal(fakeWindow.location.hash, '#vault')
+    assert.equal(fakeWindow.location.hash, '')
+    assert.equal(fakeWindow.location.pathname, '/vault')
     assert.equal(readAfterReload(), invoice.hash)
     clearVaultEntry(invoice.hash)
     assert.equal(readAfterReload(), '')

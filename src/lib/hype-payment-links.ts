@@ -12,6 +12,8 @@ export type VaultLink = { kind: 'invoice'; invoice: VaultInvoice } | { kind: 'cl
 
 const maxLinkLength = 6300
 const maxLifetimeMs = 7 * 24 * 60 * 60 * 1000
+export const vaultPath = '/vault'
+export const isVaultPath = (path: string) => /^\/vault\/?$/.test(path)
 const prefix = '#vault/'
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 function fail(): never { throw new Error('This is not a supported Veylora testnet vault link.') }
@@ -39,7 +41,7 @@ export function vaultLink(origin: string, link: VaultLink): string {
   const payload = link.kind === 'invoice' ? JSON.stringify({ ...link.invoice, recipient: veyloraReceiveTag(link.invoice.recipient) }) : link.kind === 'giveaway' ? (giveawayMode(link.ticket) ? link.ticket : fail()) : veyloraPaymentCode(link.ticket)
   const hash = prefix + link.kind + '/' + encodeURIComponent(payload)
   if (hash.length > maxLinkLength) fail()
-  return new URL('/dashboard' + hash, origin).href
+  return new URL(vaultPath + hash, origin).href
 }
 export function parseVaultLink(hash: string, pool: string): VaultLink {
   if (!hash.startsWith(prefix) || hash.length > maxLinkLength) fail()
@@ -62,12 +64,13 @@ let entryLink = ''
 const pendingInvoiceKey = 'veylora:pending-invoice:v1'
 const invoicePrefix = prefix + 'invoice/'
 export function captureVaultEntry() {
-  if (typeof window === 'undefined' || !/^\/dashboard\/?$/.test(window.location.pathname) || !isVaultPaymentHash(window.location.hash)) return
+  if (typeof window === 'undefined') return
+  const { pathname, hash } = window.location
+  if ((!isVaultPath(pathname) && !/^\/dashboard\/?$/.test(pathname)) || !isVaultPaymentHash(hash)) return
   presentVaultEntry(window.location.hash)
 }
 export function presentVaultEntry(hash: string) {
   if (!isVaultPaymentHash(hash)) return
-  const previousHash = window.location.hash
   entryLink = hash.length > maxLinkLength ? '#vault/invalid' : hash
   try {
     // The browser may ask for a reload to expose a wallet extension. Retain
@@ -75,12 +78,12 @@ export function presentVaultEntry(hash: string) {
     if (entryLink.startsWith(invoicePrefix)) window.sessionStorage.setItem(pendingInvoiceKey, entryLink)
     else window.sessionStorage.removeItem(pendingInvoiceKey)
   } catch { /* a blocked tab store does not prevent this visit from reviewing the link */ }
-  window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search + '#vault')
+  window.history.replaceState(window.history.state, '', vaultPath + window.location.search)
   window.dispatchEvent(new Event(vaultEntryEvent))
-  if (!isVaultPaymentHash(previousHash) && previousHash !== '#vault') window.dispatchEvent(new Event('hashchange'))
+  window.dispatchEvent(new Event('hashchange'))
 }
 export function vaultEntryLink() {
-  if (entryLink || typeof window === 'undefined' || window.location.hash !== '#vault') return entryLink
+  if (entryLink || typeof window === 'undefined' || !(window.location.hash === '#vault' || (isVaultPath(window.location.pathname) && !window.location.hash))) return entryLink
   try {
     const pending = window.sessionStorage.getItem(pendingInvoiceKey) ?? ''
     return pending.startsWith(invoicePrefix) && pending.length <= maxLinkLength ? pending : ''
