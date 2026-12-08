@@ -1,0 +1,24 @@
+.vey-owner{width:min(100%,1120px);margin:auto;min-height:100vh;padding:clamp(20px,5vw,66px);color:var(--vey-ink);font-family:var(--vey-sans)}
+.vey-owner-brand,.vey-owner-button,.vey-owner-title>span,.vey-owner section h2{display:flex;align-items:center;gap:.65rem}
+.vey-owner-brand{width:max-content;font-weight:650;text-decoration:none;color:inherit}
+[data-theme=dark] .vey-owner-brand img{filter:invert(1)}
+.vey-owner-title{margin:3rem 0 2rem}
+.vey-owner-title>span{font-size:.72rem;letter-spacing:.1em;color:var(--vey-muted);font-weight:600}
+.vey-owner h1{margin:.7rem 0 0;font:400 clamp(2.3rem,6vw,4.4rem)/.98 var(--vey-sans);letter-spacing:-.06em}
+.vey-owner p,.vey-owner small{color:var(--vey-muted)}
+.vey-owner-title p{margin:.75rem 0 0}
+.vey-owner-toolbar{display:flex;justify-content:space-between;align-items:center;gap:.75rem;padding-block:1rem;border-block:1px solid var(--vey-line)}
+.vey-owner-toolbar small{display:block;margin-top:.25rem}
+.vey-owner-button{width:max-content;min-height:44px;justify-content:center;padding:.55rem .85rem;border:1px solid var(--vey-line);border-radius:9px;color:var(--vey-ink);background:var(--vey-panel);text-decoration:none;font:inherit;cursor:pointer}
+.vey-owner-button:disabled{opacity:.6;cursor:default}
+.vey-owner section{margin-top:1.7rem}
+.vey-owner section h2{font-size:1.12rem;font-weight:600;margin-bottom:.75rem}
+.vey-owner-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:.75rem}
+.vey-owner-card{border:1px solid var(--vey-line);border-radius:14px;background:var(--vey-paper);padding:clamp(15px,3vw,24px);min-width:0}
+.vey-owner-card h3{font-size:.88rem;font-weight:550;margin:0}
+.vey-owner-card strong{display:block;margin-top:.4rem;font-weight:550;font-size:clamp(1.25rem,3vw,1.9rem);overflow-wrap:anywhere}
+.vey-owner-card strong small{font-size:.75rem}
+.vey-owner-card p,.vey-owner-note{font-size:.84rem;margin:.55rem 0 0}
+.vey-owner-card form,.vey-owner-card label{display:grid;gap:.7rem;margin-top:.7rem}
+.vey-owner-card input{width:min(100%,240px);min-height:44px;border:1px solid var(--vey-line);border-radius:8px;padding:8px 12px;background:var(--vey-paper);color:var(--vey-ink);font:inherit}
+.vey-owner-card>a{margin-top:.9rem}

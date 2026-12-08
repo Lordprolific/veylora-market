@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
 import { connectElysiumMarket, linkedElysiumWallet, preferredMarketWallet, readMarketWallet, watchMarketWallets, type Provider } from './lib/elysium-market-auth'
 import { Check, ChevronRight, LockKeyhole, X } from 'lucide-react'
@@ -13,6 +13,7 @@ import { categoryLabels, parseQuoteDraft, type DealCategory, type Market } from 
 
 declare const __VEY_MARKET_PREVIEW__: boolean
 const readOnlyPreview = __VEY_MARKET_PREVIEW__
+const OwnerDashboard = lazy(() => import('./OwnerDashboard'))
 
 const categoryLabel=(category:string)=>categoryLabels[category as DealCategory]??categoryLabels.otc
 const demos:Market[] = [
@@ -30,6 +31,7 @@ function readSelectedId() {
 }
 export default function App() {
  const route = window.location.pathname.replace(/\/$/, '') || '/'
+ if (route === '/owner') return <Suspense fallback={null}><OwnerDashboard /></Suspense>
  if (route === '/dashboard' || route === '/vault') return <><Dashboard /><SiteFooter /></>
  if (route !== '/' && route !== '/index.html' && route !== '/explore' && route !== '/marketplace') return <div className="shell site-shell"><SitePage /></div>
  return <MarketApp isMarketplacePage={route === '/marketplace'} />

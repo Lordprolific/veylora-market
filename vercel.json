@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "headers": [{ "source": "/owner/:path*", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }, { "key": "Cache-Control", "value": "private, no-store" }] }],
   "rewrites": [
+    { "source": "/owner", "destination": "/index.html" },
+    { "source": "/owner/", "destination": "/index.html" },
     {
       "source": "/explore",
       "destination": "/index.html"
