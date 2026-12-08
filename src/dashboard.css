@@ -194,3 +194,30 @@
   }
   .vy-dash-nav .vy-dash-vault-nav a { flex-direction: row; min-height: 36px; padding: .38rem .48rem; }
 }
+
+.vy-dash-top-actions { display:flex; align-items:center; gap:10px; position:relative; }
+.vy-dash-top-actions > .vy-dash-badge { background:var(--vey-panel); white-space:nowrap; }
+.vy-dash-notification { position:relative; }
+.vy-dash-bell { display:grid; place-items:center; position:relative; width:36px; height:36px; padding:0; border:1px solid var(--vey-line); border-radius:10px; background:var(--vey-panel); color:var(--vey-ink); cursor:pointer; }
+.vy-dash-bell:hover,.vy-dash-bell[aria-expanded=true] { border-color:var(--vey-muted); }
+.vy-dash-bell:focus-visible,.vy-dash-notification-toast:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
+.vy-dash-bell-dot { position:absolute; top:5px; right:5px; width:7px; height:7px; border-radius:50%; background:var(--vey-ink); box-shadow:0 0 0 2px var(--vey-panel); }
+.vy-dash-notification-panel,.vy-dash-notification-toast { position:absolute; z-index:12; right:0; top:calc(100% + 8px); background:var(--vey-panel); color:var(--vey-ink); border:1px solid var(--vey-line); border-radius:14px; box-shadow:0 10px 30px #0002; }
+.vy-dash-notification-panel { width:min(340px, calc(100vw - 36px)); }
+.vy-dash-notification-heading { display:flex; align-items:center; justify-content:space-between; padding:10px 12px 10px 16px; border-bottom:1px solid var(--vey-line); }
+.vy-dash-notification-heading h2 { font:inherit; font-size:1rem; font-weight:650; margin:0; color:inherit; }
+.vy-dash-notification-heading .vy-dash-bell { border:0; width:32px; height:32px; }
+.vy-dash-notification-panel ul { margin:0; padding:0; max-height:min(400px, 64vh); overflow-y:auto; list-style:none; }
+.vy-dash-notification-panel li { display:grid; grid-template-columns:32px minmax(0, 1fr) auto; align-items:center; gap:9px; padding:12px; border-bottom:1px solid var(--vey-line); }
+.vy-dash-notification-panel li:last-child { border-bottom:0; }
+.vy-dash-notification-panel b,.vy-dash-notification-panel small { display:block; }
+.vy-dash-notification-panel small,.vy-dash-notification-empty { color:var(--vey-muted); }
+.vy-dash-notification-icon { display:grid; place-items:center; width:30px; height:30px; border-radius:8px; border:1px solid var(--vey-line); }
+.vy-dash-notification-amount { text-align:right; font-size:.76rem; overflow-wrap:anywhere; max-width:12ch; }
+.vy-dash-notification-empty { margin:0; padding:18px 16px; }
+.vy-dash-notification-toast { padding:10px 14px; width:max-content; max-width:calc(100vw - 36px); font:inherit; cursor:pointer; }
+.vy-dash-notification-live { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+@media(max-width:440px) {
+  .vy-dash-top-actions { gap:6px; }
+  .vy-dash-top-actions > .vy-dash-badge { font-size:.59rem; padding-inline:6px; }
+}

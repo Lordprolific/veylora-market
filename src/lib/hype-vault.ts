@@ -15,7 +15,8 @@ import { HYPE_RPC, HYPE_TEST_CHAIN_ID, type HypeVaultConfig } from './hype-vault
 import { validateInvoice, type VaultInvoice } from './hype-payment-links'
 import { sdkPaymentCode, sdkReceiveTag, veyloraPaymentCode, veyloraReceiveTag } from './hype-vault-tags'
 import { createGiveawayTicket, giveawayMode, readGiveawayTicket, validateClaimLock, type ClaimLockMode } from './vault-giveaway'
-import { vaultJournal, type VaultJournal } from './hype-vault-storage'
+import { addPaymentActivity, vaultActivityChanged, type PaymentActivity } from './vault-activity'
+import { localVaultId, vaultJournal, type VaultJournal } from './hype-vault-storage'
 
 export type VaultCommand =
   | { type: 'deposit'; amount: string }
@@ -178,7 +179,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     if (!hashOk(hash)) throw new Error('The relay did not return a valid transaction hash.')
     return hash
   }
-  const id = `${chain.id}:${pool.toLowerCase()}:${account.toLowerCase()}`
+  const id = localVaultId(chain.id, pool, account)
   const storage = vaultJournal(id)
   const tree = sweepChainFromClient(api, { pool, fromBlock: config.block, chunkSize: BigInt(ELYSIUM_LOG_RANGE_DEFAULT) })
   const check = async () => {
@@ -203,6 +204,15 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     api.readContract({ address: pool, abi: POOL_STATE_ABI, functionName: fn, args: [value], blockNumber })
   const receipt = (hash: Hex) => api.waitForTransactionReceipt({ hash, confirmations: 2, timeout: 36_000 })
   function rememberPayment(j: VaultJournal, operation: NonNullable<VaultJournal['operation']>, hash?: Hex) {
+    if (hash && (operation.kind === 'pay' || operation.kind === 'receive')) {
+      const localNote = operation.kind === 'receive' ? j.notes.find(note => note.commitment === operation.target) : undefined
+      const amount = operation.amount ?? localNote?.amountWei
+      if (amount) j.activity = addPaymentActivity(j.activity, {
+        id: hash, direction: operation.kind === 'pay' ? 'sent' : 'received',
+        kind: operation.paymentKind ?? (operation.invoiceId ? 'invoice' : 'payment'),
+        amount: formatEther(BigInt(amount)), at: Date.now(),
+      })
+    }
     if (operation.ticket && hash && !j.outbox.some(entry => entry.hash === hash)) {
       j.outbox.unshift({ ticket: operation.ticket, hash, invoiceId: operation.invoiceId })
     }
@@ -221,6 +231,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     rememberPayment(j, p, p.hash)
     j.operation = null
     await storage.save(j)
+    window.dispatchEvent(new Event(vaultActivityChanged))
     return p
   }
   async function checkOutcome(p: NonNullable<VaultJournal['operation']>, tx: Awaited<ReturnType<typeof receipt>>) {
@@ -299,6 +310,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       rememberPayment(j, op, hash)
       j.operation = null
       await save()
+      window.dispatchEvent(new Event(vaultActivityChanged))
     }
     return { save, keep, saveHash, relayWithJournal, finalize }
   }
@@ -310,7 +322,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     }
     return decoded
   }
-  async function secureNote(j: VaultJournal, clear: string) {
+  async function secureNote(j: VaultJournal, clear: string, paymentKind: PaymentActivity['kind']) {
     const { save, keep, saveHash, relayWithJournal, finalize } = mutations(j)
     const note = await notePackageToExport(validatePaymentPackage(clear))
     const result = await sweepReceivedNote({
@@ -318,7 +330,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       beforeSubmit: async (fresh) => {
         await authorizePrivate()
         keep(fresh)
-        j.operation = { kind: 'receive', target: fresh.commitment, input: note.nullifier }
+        j.operation = { kind: 'receive', target: fresh.commitment, input: note.nullifier, amount: note.amountWei, paymentKind }
         await save()
       },
       submit: async intent => { const hash = await relayWithJournal(intent); await saveHash(hash); return hash },
@@ -337,6 +349,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
   const syncIncoming = () => exclusive(async () => {
     if (!previewKey || !config.hosted || window.location.protocol !== 'https:') return null
     const j = await getJournal()
+    if (j.operation) await check()
     const confirmed = await reconcile(j)
     if (confirmed?.kind === 'receive') {
       const note = j.notes.find(n=>n.commitment === confirmed.target)
@@ -386,7 +399,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       if (!await verifyPaymentNoteBinding(note) || await state('isSpent', note.nullifier, height)) { await remove(row.hash); continue }
       await authorizePrivate()
       await relayReady()
-      const secured = await secureNote(j, clear)
+      const secured = await secureNote(j, clear, 'invoice')
       await remove(row.hash)
       return secured ? balanceEntry(secured) : null
     }
@@ -457,7 +470,8 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       await authorizePrivate()
       if (invoice) validateInvoice(invoice, pool)
       keep(intent.changeNote)
-      j.operation = { kind: 'pay', input: input.nullifier, target: intent.paymentNote.commitment, ticket: invoice ? undefined : ticket, invoiceId: invoice?.id }
+      j.operation = { kind: 'pay', input: input.nullifier, target: intent.paymentNote.commitment, ticket: invoice ? undefined : ticket, invoiceId: invoice?.id,
+        amount: amount.toString(), paymentKind: invoice ? 'invoice' : command.type === 'giveaway' ? 'giveaway' : 'payment' }
       await save()
       await finalize(await relayWithJournal(intent, invoice ? ticket : undefined))
       if (invoice) return 'Invoice paid. The payment will appear automatically when the recipient opens their Vault.'
@@ -474,7 +488,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       }
       validatePaymentPackage(clear)
       await relayReady()
-      if (!await secureNote(j, clear)) throw new Error('This payment has already been claimed or spent.')
+      if (!await secureNote(j, clear, giveawayMode(command.ticket) ? 'giveaway' : 'payment')) throw new Error('This payment has already been claimed or spent.')
       return 'Payment received and secured in your private balance.'
     }
     await relayReady()

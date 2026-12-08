@@ -1,3 +1,4 @@
+import { readPaymentActivity, vaultActivityChanged, type PaymentActivity } from './vault-activity'
 import type { NoteExport, ReceiveKey } from '@gloamtrade/sdk'
 import type { Address, Hex } from 'viem'
 
@@ -5,11 +6,13 @@ export type VaultJournal = {
   version: 1
   receive: ReceiveKey
   notes: NoteExport[]
+  activity?: PaymentActivity[]
   deliveryCursor?: number
   incoming?: { hash: Hex; ticket: string }[]
   paidInvoices?: string[]
   operation: {
     kind: 'deposit' | 'pay' | 'receive' | 'withdraw'
+    paymentKind?: PaymentActivity['kind']
     target?: Hex
     input?: Hex
     hash?: Hex
@@ -62,4 +65,20 @@ export function vaultJournal(id: string) {
       await access('readwrite', store => store.put({ key, iv, ciphertext } satisfies Stored, id))
     },
   }
+}
+
+export function localVaultId(chain: number, pool: string, address: string) {
+  return chain + ':' + pool.toLowerCase() + ':' + address.toLowerCase()
+}
+
+export async function markVaultActivityRead(id: string, entries: readonly string[]) {
+  if (!navigator.locks || !entries.length) return
+  await navigator.locks.request('veylora-hype:' + id, async () => {
+    const store = vaultJournal(id)
+    const journal = await store.load()
+    if (!journal?.activity?.some(entry => !entry.read && entries.includes(entry.id))) return
+    journal.activity = readPaymentActivity(journal.activity, entries)
+    await store.save(journal)
+    window.dispatchEvent(new Event(vaultActivityChanged))
+  })
 }
