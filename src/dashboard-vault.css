@@ -58,3 +58,6 @@
 .hype-vault-review .hype-vault-form { margin-top: 15px; }
 .hype-vault-review [role=alert] { color: var(--hv-fg); font-weight: 550; }
 .hype-vault-review-actions { display: grid; grid-template-columns: 1fr 1.3fr; gap: 8px; }
+
+.hype-vault-controls { scroll-margin-block-start: 1rem; }
+.hype-vault-state .hype-vault-connect { margin-block: 12px; }

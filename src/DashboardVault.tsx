@@ -44,6 +44,9 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
   const [handoff, setHandoff] = useState<'looking' | 'opened' | 'unavailable' | null>(null)
   const [handoffRetry, setHandoffRetry] = useState(0)
   const reviewDialog = useRef<HTMLDialogElement>(null)
+  const paymentPanel = useRef<HTMLDivElement>(null)
+  const actionHeading = useRef<HTMLHeadingElement>(null)
+  const [actionNavigation, setActionNavigation] = useState(0)
   const reopenAfterWallet = useRef(false)
   const invoice = link?.kind === 'invoice' ? link.invoice : undefined
   useLayoutEffect(() => { onInvoiceReview(Boolean(visible && invoice && !reviewDismissed)) }, [visible, invoice, reviewDismissed, onInvoiceReview])
@@ -59,6 +62,25 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
   const [busy, setBusy] = useState(false)
   const [signedIn, setSignedIn] = useState(false)
   const canReviewLink = Boolean(link && snapshot && !snapshot.pending)
+  useEffect(() => {
+    const replayAction = () => {
+      if (isVaultPath(window.location.pathname)) setActionNavigation(count => count + 1)
+    }
+    window.addEventListener('veylora:workspace-navigation', replayAction)
+    return () => window.removeEventListener('veylora:workspace-navigation', replayAction)
+  }, [])
+  useEffect(() => {
+    // Deep payment links are handled by the review dialog, not by a scroll.
+    if (!visible || link) return
+    const frame = window.requestAnimationFrame(() => {
+      if (reviewDialog.current?.open || !paymentPanel.current?.getClientRects().length) return
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      actionHeading.current?.focus({ preventScroll: true })
+      paymentPanel.current.scrollIntoView({ block: 'start', behavior: reduced ? 'instant' : 'smooth' })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [visible, link, mode, actionNavigation])
+
   useEffect(() => {
     const dialog = reviewDialog.current
     if (!dialog) return
@@ -496,14 +518,12 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
         <span>Private HYPE balance</span>
         <strong>{snapshot ? snapshot.balance : '—'} <small>HYPE</small></strong>
         <p>{snapshot ? 'Confirmed notes held by this browser.' : 'A balance appears only after a verified testnet connection.'}</p>
-        {config && (vault
-          ? <button type="button" className="hype-vault-button" disabled={busy} onClick={refresh}>Refresh balance</button>
-          : <button type="button" className="hype-vault-button" disabled={busy} onClick={()=>void connect()}>{busy ? 'Opening Vault…' : 'Connect wallet to Vault'}</button>)}
+        {config && vault && <button type="button" className="hype-vault-button" disabled={busy} onClick={refresh}>Refresh balance</button>}
         {vault?.sessionOnly && !link && <button type="button" disabled={busy} onClick={()=>void connect()}>Connect wallet for deposits and withdrawals</button>}
       </div>
-      <div className="hype-vault-controls">
+      <div className="hype-vault-controls" ref={paymentPanel}>
         <div className="hype-vault-panel-title">
-          <h3>{vaultActions.find(action => action.key === mode)?.title}</h3>
+          <h3 ref={actionHeading} tabIndex={-1}>{vaultActions.find(action => action.key === mode)?.title}</h3>
         </div>
           {link && <div className="hype-vault-state">
             <b>{invoice ? `Review request for ${invoice.amount} test HYPE` : giveaway ? 'Giveaway link loaded' : 'Encrypted claim link loaded'}</b>
@@ -512,6 +532,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
             <button type="button" disabled={busy} onClick={removeCurrentEntry}>Clear link</button>
           </div>}
         {!config ? <div className="hype-vault-state"><b>Testnet payments not enabled</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the test vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Connect on Elysium Testnet</b><p>Use a test-only wallet. No email or real funds are needed.</p>
+          {!vault && <button type="button" className="hype-vault-button hype-vault-connect" disabled={busy} onClick={()=>void connect()}>{busy ? 'Opening Vault…' : 'Connect wallet to Vault'}</button>}
           {config.hosted && !signedIn && db && <details>
             <summary>Already use email to sign in?</summary>
             <form className="hype-vault-share" onSubmit={sendSignInLink}>
