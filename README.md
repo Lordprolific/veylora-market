@@ -4,6 +4,17 @@ VeyLora is a privacy-first OTC and procurement desk on **Elysium Testnet (chain 
 
 [Website](https://veyloramarket.xyz/) · [OTC Desk](https://veyloramarket.xyz/marketplace) · [Dashboard](https://veyloramarket.xyz/dashboard) · [Roadmap](https://veyloramarket.xyz/roadmap/) · [Tokenomics](https://veyloramarket.xyz/tokenomics/) · [Official X](https://x.com/veyloramarket)
 
+## Planned launch schedule
+
+Monday, 14 December 2026 (UTC):
+
+| Milestone | Target time |
+| --- | --- |
+| Elysium mainnet, subject to readiness checks | 10:00 UTC |
+| Token launch on Montra | 12:00 UTC |
+
+Until mainnet availability is confirmed, use test HYPE only. See the [release checklist](docs/RELEASE-CHECKLIST.md) for the mainnet criteria.
+
 ## Testnet status
 
 | Area | Status |

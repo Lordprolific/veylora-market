@@ -18,5 +18,7 @@
 
 ## Mainnet
 
+**Target:** Monday, 14 December 2026 at 10:00 UTC, subject to the checks below. The separate Montra token launch is planned for 12:00 UTC that day. The token launch does not enable real-funds features.
+
 - [ ] Review contract, wallet, Vault, relay and data isolation from testnet. Verify the final limits, gas estimates, operations, incident response and rollback plan.
 - [ ] Require a separate release decision and independent review before accepting real funds.
