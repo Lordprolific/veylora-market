@@ -13,7 +13,7 @@ type Metrics = {
 type Panel =
   | { view: 'loading' | 'sign_in' | 'forbidden' | 'unavailable' | 'busy' | 'setup_verified' }
   | { view: 'setup'; pendingFactorId: string | null }
-  | { view: 'mfa' }
+  | { view: 'mfa'; factorId: string | null }
   | { view: 'data'; metrics: Metrics }
 
 export default function OwnerDashboard() {
@@ -54,7 +54,8 @@ export default function OwnerDashboard() {
       if (res.ok && result.ok) { setPanel({ view: 'data', metrics: result }); return }
       if (res.status === 401) setPanel({ view: 'sign_in' })
       else if (res.status === 403 && result.code === 'setup') setPanel({ view: 'setup', pendingFactorId: typeof result.pendingFactorId === 'string' ? result.pendingFactorId : null })
-      else if (res.status === 403) setPanel({ view: ['mfa', 'setup_verified'].includes(result.code) ? result.code : 'forbidden' })
+      else if (res.status === 403 && result.code === 'mfa') setPanel({ view: 'mfa', factorId: typeof result.factorId === 'string' ? result.factorId : null })
+      else if (res.status === 403) setPanel({ view: result.code === 'setup_verified' ? 'setup_verified' : 'forbidden' })
       else if (res.status === 429) setPanel({ view: 'busy' })
       else setPanel({ view: 'unavailable' })
     } catch {
@@ -121,7 +122,7 @@ export default function OwnerDashboard() {
     const code = authCode
     setAuthCode('')
     try {
-      const pendingId = panel.view === 'setup' ? enrollment?.factorId ?? panel.pendingFactorId : undefined
+      const pendingId = panel.view === 'setup' ? enrollment?.factorId ?? panel.pendingFactorId : panel.view === 'mfa' ? panel.factorId : undefined
       let factorId = pendingId
       if (!factorId) {
         const factors = await db.auth.mfa.listFactors()
