@@ -5,11 +5,14 @@ import { createRequire } from 'node:module'
 import { createHash } from 'node:crypto'
 import solc from 'solc'
 import { circuitArtifactFiles } from '@gloamtrade/sdk'
-import { createPublicClient, createWalletClient, defineChain, encodeDeployData, encodeFunctionData, formatEther, getAddress, http, isAddress, keccak256, parseEther, parseGwei, zeroAddress } from 'viem'
+import { createPublicClient, createWalletClient, defineChain, encodeDeployData, encodeFunctionData, erc20Abi, formatEther, getAddress, http, isAddress, keccak256, parseEther, parseGwei, zeroAddress } from 'viem'
+import { vaultPaymentAssets } from '../src/lib/vault-payment-assets.ts'
 import { privateKeyToAccount } from 'viem/accounts'
 
 const EXPECTED_SOURCE = '0879ef37d9f85c80cab2d36589367eb8afeb7e9e'
 const id = 99801
+const symbol=process.argv.includes('--usdc')?'USDC':'HYPE'
+const capsForAsset=symbol==='USDC'?[1_000_000n,25_000_000n]:[parseEther('0.1'),parseEther('10')]
 const local = process.argv.includes('--local')
 const live = process.argv.includes('--broadcast-testnet')
 if (local === live) throw new Error('Choose exactly one of --local or --broadcast-testnet.')
@@ -36,6 +39,11 @@ const pub=createPublicClient({chain,transport,pollingInterval:local?50:1_250})
 if(await pub.getChainId()!==id) throw new Error('For safety, this deployment requires chain 99801.')
 const key=process.env.HYPE_TESTNET_DEPLOYER_KEY
 if(live&&!/^0x[\da-f]{64}$/i.test(key??'')) throw new Error('A disposable testnet-only signer is required.')
+if(live&&symbol==='USDC'){
+  const address=vaultPaymentAssets.USDC.address
+  const [name,decimals]=await Promise.all(['symbol','decimals'].map(functionName=>pub.readContract({address,abi:erc20Abi,functionName})))
+  if(name!=='USDC'||decimals!==6)throw new Error('Canonical Elysium test USDC could not be verified.')
+}
 const account=local?(await createWalletClient({chain,transport}).getAddresses())[0]:privateKeyToAccount(key)
 const deployer=typeof account==='string'?account:account.address
 if (!deployer) throw new Error('No test deployer found.')
@@ -55,6 +63,21 @@ function collect(dir) {
   }
 }
 collect('src')
+if(local&&symbol==='USDC') sources['UsdcRehearsal.sol']={content:`
+pragma solidity ^0.8.20;
+contract UsdcRehearsal {
+  uint8 constant public decimals=6;
+  string constant public symbol="USDC";
+  mapping(address=>uint256) public balanceOf;
+  mapping(address=>mapping(address=>uint256)) public allowance;
+  constructor(){balanceOf[msg.sender]=10_000_000;}
+  function approve(address to,uint256 n) external returns(bool){allowance[msg.sender][to]=n;return true;}
+  function transfer(address to,uint256 n) external returns(bool){balanceOf[msg.sender]-=n;balanceOf[to]+=n;return true;}
+  function transferFrom(address from,address to,uint256 n) external returns(bool){
+    allowance[from][msg.sender]-=n;balanceOf[from]-=n;balanceOf[to]+=n;return true;
+  }
+}`}
+
 const output=JSON.parse(solc.compile(JSON.stringify({language:'Solidity',sources,settings:{optimizer:{enabled:true,runs:200},evmVersion:'shanghai',outputSelection:{'*':{'*':['abi','evm.bytecode.object']}}}})))
 if(output.errors?.some(e=>e.severity==='error'))throw new Error('Pinned Gloam contracts did not compile.')
 const contracts=Object.assign({},...Object.values(output.contracts))
@@ -77,7 +100,7 @@ if(live){
   const exists=existsSync(journal)
   if(exists){
     const [header,...rows]=readFileSync(journal,'utf8').trim().split('\n').map(line=>JSON.parse(line))
-    if(header.chainId!==id||header.source!==EXPECTED_SOURCE||header.deployer!==deployer||header.controller!==controller||
+    if(header.chainId!==id||header.source!==EXPECTED_SOURCE||header.deployer!==deployer||header.controller!==controller||(header.asset??'HYPE')!==symbol||
       !Number.isSafeInteger(header.startNonce)||header.startNonce<0)throw new Error('Deployment journal belongs to a different run.')
     startNonce=header.startNonce
     for(const row of rows)if(row.phase==='prepared'){
@@ -90,7 +113,7 @@ if(live){
     if(pending!==confirmed||confirmed!==0)throw new Error('Fresh run requires the unused deployer; recover from the prior deployment journal instead.')
     startNonce=confirmed
     journalFd=openSync(journal,'ax',0o600)
-    save({phase:'start',chainId:id,source:EXPECTED_SOURCE,deployer,controller,startNonce})
+    save({phase:'start',chainId:id,source:EXPECTED_SOURCE,deployer,controller,startNonce,asset:symbol})
   }
 }
 async function sendSigned(label,{data,to}){
@@ -149,6 +172,7 @@ async function write(c,name,args=[]){
   const {request}=await pub.simulateContract({address:c.address,abi:c.abi,account:deployer,functionName:name,args})
   return confirm(name,await signer.writeContract({...request,account}))
 }
+const asset=symbol==='HYPE'?zeroAddress:local?(await named('UsdcRehearsal')).address:vaultPaymentAssets.USDC.address
 const poseidon=await deploy('PoseidonT3',poseidonContract.generateABI(2),poseidonContract.createCode(2))
 const shield=await named('ShieldVerifierFinal')
 const transfer=await named('TransferVerifierFinal')
@@ -161,7 +185,7 @@ const vault=await named('ShieldPoolPayments',[poseidon.address,dual.address])
 const guard=await named('VaultOwnerGuard',[vault.address,deployer])
 await write(vault,'turnOnDepositLimits')
 await write(vault,'setShieldVerifier',[shieldI.address])
-await write(vault,'setDepositLimit',[zeroAddress,parseEther('0.1'),parseEther('10')])
+await write(vault,'setDepositLimit',[asset,...capsForAsset])
 await write(vault,'transferOwnership',[guard.address])
 await write(vault,'endSetup')
 await write(guard,'acceptVaultOwnership')
@@ -169,12 +193,12 @@ if(controller.toLowerCase()!==deployer.toLowerCase())await write(guard,'transfer
 const read=(contract,functionName,args=[])=>pub.readContract({address:contract.address,abi:contract.abi,functionName,args})
 const [owner,setup,limits,shieldAddress,verifierAddress,caps,target,liveController,pendingController,bytecode]=await Promise.all([
   read(vault,'owner'),read(vault,'setupMode'),read(vault,'depositLimitsOn'),read(vault,'shieldVerifier'),read(vault,'verifier'),
-  read(vault,'depositLimit',[zeroAddress]),read(guard,'vault'),read(guard,'controller'),read(guard,'pendingController'),pub.getCode({address:vault.address}),
+  read(vault,'depositLimit',[asset]),read(guard,'vault'),read(guard,'controller'),read(guard,'pendingController'),pub.getCode({address:vault.address}),
 ])
 const same=(a,b)=>a.toLowerCase()===b.toLowerCase()
 if(!bytecode||!same(owner,guard.address)||!same(target,vault.address)||setup||!limits||
   !same(shieldAddress,shieldI.address)||!same(verifierAddress,dual.address)||
-  caps[0]!==parseEther('0.1')||caps[1]!==parseEther('10')||!same(liveController,deployer)||
+  caps[0]!==capsForAsset[0]||caps[1]!==capsForAsset[1]||!same(liveController,deployer)||
   !same(pendingController,same(controller,deployer)?zeroAddress:controller)) throw new Error('Deployment verification failed. Do not enable the UI.')
 if(live)closeSync(journalFd)
-console.log(JSON.stringify({local,chainId:id,pool:vault.address,poolBlock:String(vault.block),codeHash:keccak256(bytecode),guard:guard.address,controller:liveController,pendingController,gasPaidHype:formatEther(gasPaid),transactions},null,2))
+console.log(JSON.stringify({local,chainId:id,asset,symbol,depositCaps:caps.map(String),pool:vault.address,poolBlock:String(vault.block),codeHash:keccak256(bytecode),guard:guard.address,controller:liveController,pendingController,gasPaidHype:formatEther(gasPaid),transactions},null,2))

@@ -1,3 +1,4 @@
+import { isVaultPaymentAsset, type VaultPaymentAsset } from './vault-payment-assets'
 // The production build stays read-only until a specific Veylora testnet deployment
 // and relay are both verified. Never infer a pool from the chain or default to mainnet.
 export const HYPE_TEST_CHAIN_ID = 99801
@@ -11,10 +12,13 @@ export type HypeVaultConfig = {
   block: bigint
   relay: string
   hosted: boolean
+  asset?: VaultPaymentAsset
 }
 
 export function readHypeVaultConfig(env = import.meta.env): HypeVaultConfig | null {
   if (env.VITE_HYPE_VAULT_ENABLED !== 'true') return null
+  const asset = env.VITE_TESTNET_VAULT_ASSET ?? 'HYPE'
+  if (!isVaultPaymentAsset(asset) || (asset === 'USDC' && env.VITE_USDC_VAULT_PREVIEW !== 'true')) return null
   const pool = String(env.VITE_HYPE_VAULT_ADDRESS ?? '')
   const codeHash = String(env.VITE_HYPE_VAULT_CODE_HASH ?? '')
   const block = String(env.VITE_HYPE_VAULT_BLOCK ?? '')
@@ -22,9 +26,9 @@ export function readHypeVaultConfig(env = import.meta.env): HypeVaultConfig | nu
   if (!/^0x[\da-f]{40}$/i.test(pool) || /^0x0+$/i.test(pool) ||
     !/^0x[\da-f]{64}$/i.test(codeHash) || /^0x0+$/i.test(codeHash) || !/^[1-9]\d{0,12}$/.test(block)) return null
   try {
-    if (relay === '/api/hype-relay') return { pool: pool as HypeVaultConfig['pool'], codeHash: codeHash as HypeVaultConfig['codeHash'], block: BigInt(block), relay, hosted: true }
+    if (relay === '/api/hype-relay') return { pool: pool as HypeVaultConfig['pool'], codeHash: codeHash as HypeVaultConfig['codeHash'], block: BigInt(block), relay, hosted: true, asset }
     const url = new URL(relay)
     if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return null
-    return { pool: pool as HypeVaultConfig['pool'], codeHash: codeHash as HypeVaultConfig['codeHash'], block: BigInt(block), relay: url.href, hosted: false }
+    return { pool: pool as HypeVaultConfig['pool'], codeHash: codeHash as HypeVaultConfig['codeHash'], block: BigInt(block), relay: url.href, hosted: false, asset }
   } catch { return null }
 }

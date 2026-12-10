@@ -4,6 +4,8 @@ import {
   type Address, type Hex,
 } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
+import { hostedTestnetVaultAsset } from '../server/testnet-vault-asset.js'
+import { vaultPaymentAssets, type VaultPaymentAsset } from '../src/lib/vault-payment-assets.js'
 import { allowRequest, clientKey } from '../server/rate-limit.js'
 import { verifyRelayPass } from '../src/lib/hype-relay-pass.js'
 import { relayPassKey, relayPassEnabled } from '../server/hype-relay-pass-config.js'
@@ -17,7 +19,6 @@ const MAX_BODY=6144
 const MAX_GAS=2_500_000n
 const MAX_PRICE=parseGwei('0.2')
 const FLOOR=parseEther('0.001')
-const MAX_EXIT=parseEther('0.1')
 const DEFAULT_RPC='https://elysium-testnet-rpc.hypedexer.com'
 const funcs=parseAbi([
   'function transfer(bytes proof,bytes32 root,bytes32 nullifier,bytes32[2] newCommitments)',
@@ -44,7 +45,8 @@ export function permitsRelayWallet(environment:string|undefined,previewAllowlist
   return allowed.some(entry=>isAddress(entry)&&entry===address.toLowerCase())
 }
 
-export function parseRelayPayload(raw:unknown):Parsed {
+export function parseRelayPayload(raw:unknown,symbol:VaultPaymentAsset='HYPE'):Parsed {
+  const asset=vaultPaymentAssets[symbol]
   if(!object(raw)||JSON.stringify(raw).length>MAX_BODY||raw.chainId!==CHAIN_ID||!hex(raw.proof,256)||!hex(raw.root,32)||!hex(raw.nullifier,32))throw rejected('Invalid test relay request.')
   const normalized=[raw.proof.toLowerCase(),raw.root.toLowerCase(),raw.nullifier.toLowerCase()] as [Hex,Hex,Hex]
   if(raw.action==='transfer'||raw.action==='invoice'){
@@ -56,12 +58,12 @@ export function parseRelayPayload(raw:unknown):Parsed {
     return {functionName:'transfer',args:[...normalized,outputs],nullifier:normalized[2],...(raw.action==='invoice'?{delivery:raw.delivery as string}:{})}
   }
   if(raw.action==='unshield'){
-    if(raw.asset!==zeroAddress||typeof raw.to!=='string'||!isAddress(raw.to)||getAddress(raw.to)===zeroAddress||typeof raw.amount!=='string'||!/^[1-9][0-9]{0,17}$/.test(raw.amount))throw rejected('Invalid public withdrawal.')
+    if(typeof raw.asset!=='string'||raw.asset.toLowerCase()!==asset.address||typeof raw.to!=='string'||!isAddress(raw.to)||getAddress(raw.to)===zeroAddress||typeof raw.amount!=='string'||!/^[1-9][0-9]{0,17}$/.test(raw.amount))throw rejected('Invalid public withdrawal.')
     const amount=BigInt(raw.amount)
-    if(amount>MAX_EXIT)throw rejected('Withdrawals are capped at 0.1 test HYPE per operation.')
-    return {functionName:'unshield',args:[...normalized,zeroAddress,getAddress(raw.to),amount],nullifier:normalized[2]}
+    if(amount>asset.maxInvoice)throw rejected('Withdrawal exceeds the test ' + symbol + ' cap.')
+    return {functionName:'unshield',args:[...normalized,asset.address,getAddress(raw.to),amount],nullifier:normalized[2]}
   }
-  throw rejected('Only test HYPE transfers and withdrawals are supported.')
+  throw rejected('Only test ' + symbol + ' transfers and withdrawals are supported.')
 }
 
 function config(){
@@ -135,7 +137,9 @@ export default async function handler(req:Request,res:Response){
   let preparedHash:Hex|undefined
   let active:{db:Database;relayer:string;id:string}|undefined
   try{
-    const call=req.method==='POST'?parseRelayPayload(req.body):null
+    let symbol:VaultPaymentAsset
+    try{symbol=hostedTestnetVaultAsset()}catch{throw missing()}
+    const call=req.method==='POST'?parseRelayPayload(req.body,symbol):null
     const delivery=call?.functionName==='transfer'?call.delivery:undefined
     if(delivery&&!passMode)throw missing()
     const pass=passMode&&call?(req.body as Record<string,unknown>).pass:null
@@ -162,7 +166,7 @@ export default async function handler(req:Request,res:Response){
     const status=await lane(db,c)
     if(!call){
       const {lowBalance,gasHigh}=await balanceCheck(c)
-      return sendJson(res,200,{networks:[{chainId:CHAIN_ID,key:'elysium',relayer:c.account.address,enabled:status.state==='ready',memo:false,lowBalance,gasHigh}]})
+      return sendJson(res,200,{networks:[{chainId:CHAIN_ID,key:'elysium',relayer:c.account.address,enabled:status.state==='ready',memo:false,lowBalance,gasHigh,...(symbol==='USDC'?{asset:symbol,pool:c.pool.toLowerCase()}:{})}]})
     }
     const id=randomUUID()
     const data=call.functionName==='transfer'

@@ -2,20 +2,21 @@ import {
   artifactProver, buildPrivateSendIntent, buildShieldBoundIntent, buildUnshieldIntent,
   cashOutFeeLive, circuitArtifactFiles, circuitArtifactUrls, decodeNotePackage, encodeNotePackage,
   ELYSIUM_LOG_RANGE_DEFAULT, generateReceiveKey, GloamRelayError, isReceiveTag, isSealedTicket,
-  NATIVE_ASSET, notePackageToExport, openSealedTicket, POOL_STATE_ABI,
+  notePackageToExport, openSealedTicket, POOL_STATE_ABI,
   readDepositLimit, receiptInsertsCommitment, relayIntent, relayStatus,
   sealToReceiveTag, sweepChainFromClient, sweepReceivedNote, verifyPaymentNoteBinding,
   type GloamIntent, type NoteExport, type Prover,
 } from '@gloamtrade/sdk'
 import {
-  createPublicClient, createWalletClient, custom, decodeEventLog, defineChain, formatEther, getAddress,
-  http, isAddress, keccak256, parseAbi, parseEther, type Address, type EIP1193Provider, type Hex,
+  createPublicClient, createWalletClient, custom, decodeEventLog, defineChain, erc20Abi, formatUnits, getAddress,
+  http, isAddress, keccak256, parseAbi, type Address, type EIP1193Provider, type Hex,
 } from 'viem'
 import { HYPE_RPC, HYPE_TEST_CHAIN_ID, type HypeVaultConfig } from './hype-vault-config'
 import { validateInvoice, type VaultInvoice } from './hype-payment-links'
 import { sdkPaymentCode, sdkReceiveTag, veyloraPaymentCode, veyloraReceiveTag } from './hype-vault-tags'
 import { createGiveawayTicket, giveawayMode, readGiveawayTicket, validateClaimLock, type ClaimLockMode } from './vault-giveaway'
 import { addPaymentActivity, vaultActivityChanged, type PaymentActivity } from './vault-activity'
+import { parseVaultPaymentAmount, vaultPaymentAssets } from './vault-payment-assets'
 import { localVaultId, vaultJournal, type VaultJournal } from './hype-vault-storage'
 
 export type VaultCommand =
@@ -36,13 +37,6 @@ const vaultEvents = parseAbi([
   'event Unshielded(bytes32 indexed nullifier, address indexed asset, address indexed to, uint256 amount)',
   'event Transferred(bytes32 indexed nullifier, bytes32[2] newCommitments)',
 ])
-const MAX_DEPOSIT = parseEther('0.1')
-function positiveAmount(value: string) {
-  if (!/^\d{1,8}(\.\d{1,18})?$/.test(value.trim())) throw new Error('Enter a positive HYPE amount with up to 18 decimal places.')
-  const amount = parseEther(value.trim())
-  if (amount <= 0n) throw new Error('Enter an amount greater than zero.')
-  return amount
-}
 function hashOk(s: string): s is Hex { return /^0x[0-9a-f]{64}$/i.test(s) }
 function safeProviderError(error: unknown) {
   let cause: unknown = error
@@ -81,6 +75,11 @@ function getProver(circuit: 'shield' | 'transfer' | 'unshield'): Promise<Prover>
 
 export function createHypeVault(config: HypeVaultConfig, account: Address, provider: EIP1193Provider | undefined, getRelayToken?: () => Promise<string | null>, allowFreshGiveawayVault = false) {
   const pool = getAddress(config.pool)
+  const symbol = config.asset ?? 'HYPE'
+  const meta = vaultPaymentAssets[symbol]
+  const asset = meta.address
+  const fmt = (units: bigint) => formatUnits(units, meta.decimals)
+  const positiveAmount = (value: string) => parseVaultPaymentAmount(value.trim(), symbol).units
   const api = createPublicClient({ chain, transport: http(HYPE_RPC, { timeout: 20_000, retryCount: 1 }), pollingInterval: 1_250 })
   const wallet = provider ? createWalletClient({ chain, account, transport: custom(provider) }) : null
   const previewKey = config.hosted ? String(import.meta.env.VITE_HYPE_RELAY_PASS_VERIFY_JWK ?? '') : ''
@@ -166,6 +165,10 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
   const relayOptions = relayOptionsFor()
   const relayReady = async () => {
     const state = (await relayStatus(relayOptions)).find(item => item.chainId === chain.id)
+    if (symbol === 'USDC' && (!state || (state as { asset?: string }).asset !== symbol ||
+      (state as { pool?: string }).pool?.toLowerCase() !== pool.toLowerCase())) {
+      throw new Error('The USDC relay does not match this preview Vault. No funds moved.')
+    }
     if (state?.lowBalance) throw new Error('The testnet relay needs a gas top-up. Try again later.')
     if (state?.gasHigh) throw new Error('Testnet gas is high right now. Try again shortly.')
     if (!state?.enabled || !state.relayer) throw new Error('The testnet relay is busy or unavailable. Try again shortly.')
@@ -219,7 +222,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       if (amount) j.activity = addPaymentActivity(j.activity, {
         id: hash, direction: operation.kind === 'pay' ? 'sent' : 'received',
         kind: operation.paymentKind ?? (operation.invoiceId ? 'invoice' : 'payment'),
-        amount: formatEther(BigInt(amount)), at: Date.now(),
+        amount: fmt(BigInt(amount)), ...(symbol === 'USDC' ? { asset: symbol } : {}), at: Date.now(),
       })
     }
     if (operation.ticket && hash && !j.outbox.some(entry => entry.hash === hash)) {
@@ -252,11 +255,11 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
           return event.args.nullifier === p.input && !!p.target && receiptInsertsCommitment([log], pool, p.target)
         }
         if (p.kind === 'withdraw' && event.eventName === 'Unshielded') {
-          return event.args.nullifier === p.input && event.args.asset === NATIVE_ASSET &&
+          return event.args.nullifier === p.input && event.args.asset.toLowerCase() === asset &&
             event.args.to.toLowerCase() === p.recipient?.toLowerCase() && event.args.amount.toString() === p.amount
         }
         if (p.kind === 'deposit' && event.eventName === 'Shielded') {
-          return event.args.commitment === p.target && event.args.asset === NATIVE_ASSET &&
+          return event.args.commitment === p.target && event.args.asset.toLowerCase() === asset &&
             event.args.from.toLowerCase() === account.toLowerCase() && event.args.amount.toString() === p.amount
         }
       } catch { return false }
@@ -265,7 +268,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
   }
   async function liveNotes(j: VaultJournal) {
     const blockNumber = await api.getBlockNumber({ cacheTime: 0 })
-    const notes = await Promise.all(j.notes.filter(n => BigInt(n.amountWei) > 0n).map(async note => {
+    const notes = await Promise.all(j.notes.filter(n => n.asset.toLowerCase() === asset && BigInt(n.amountWei) > 0n).map(async note => {
       const [seen, spent] = await Promise.all([state('commitmentSeen', note.commitment, blockNumber), state('isSpent', note.nullifier, blockNumber)])
       return seen && !spent ? note : null
     }))
@@ -277,10 +280,10 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     await check()
     const j = await getJournal()
     await reconcile(j)
-    const [notes, fee] = await Promise.all([liveNotes(j), cashOutFeeLive(api, pool, parseEther('1'))])
+    const [notes, fee] = await Promise.all([liveNotes(j), cashOutFeeLive(api, pool, 10n ** BigInt(meta.decimals))])
     return {
-      receiveTag: veyloraReceiveTag(j.receive.tag), balance: formatEther(notes.reduce((total, n) => total + BigInt(n.amountWei), 0n)),
-      notes: notes.map(n => ({ commitment: n.commitment, amount: formatEther(BigInt(n.amountWei)) })),
+      receiveTag: veyloraReceiveTag(j.receive.tag), balance: fmt(notes.reduce((total, n) => total + BigInt(n.amountWei), 0n)),
+      notes: notes.map(n => ({ commitment: n.commitment, amount: fmt(BigInt(n.amountWei)) })),
       feeBps: fee.feeBps, pending: j.operation?.kind ?? null, outbox: j.outbox.map(entry => ({ ...entry, ticket: giveawayMode(entry.ticket) ? entry.ticket : veyloraPaymentCode(entry.ticket) })),
     }
   })
@@ -326,8 +329,8 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
   function validatePaymentPackage(clear: string) {
     const decoded = decodeNotePackage(clear)
     if (decoded.chainId !== chain.id || decoded.pool.toLowerCase() !== pool.toLowerCase() ||
-        decoded.asset.toLowerCase() !== NATIVE_ASSET || BigInt(decoded.amountWei) <= 0n) {
-      throw new Error('This payment is not for the Veylora HYPE test vault.')
+        decoded.asset.toLowerCase() !== asset || BigInt(decoded.amountWei) <= 0n) {
+      throw new Error('This payment is not for the Veylora ' + symbol + ' test vault.')
     }
     return decoded
   }
@@ -350,7 +353,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     return result.freshNote
   }
   const balanceEntry = (note: NoteExport) => ({
-    amount: formatEther(BigInt(note.amountWei)), commitment: note.commitment,
+    amount: fmt(BigInt(note.amountWei)), commitment: note.commitment,
   })
 
   // Every Vault downloads the same encrypted feed by an opaque sequence number.
@@ -429,21 +432,36 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       if (!wallet) throw new Error('Connect your original Elysium Testnet wallet to deposit.')
       await relayReady() // Don't take deposits while the test vault has no working exit path.
       const amount = positiveAmount(command.amount)
-      const cap = await readDepositLimit(api, pool, NATIVE_ASSET)
-      if (!cap.on || !cap.perDeposit || amount > cap.perDeposit || amount > cap.room || amount > MAX_DEPOSIT) {
-        throw new Error('That deposit exceeds the test vault capacity or the 0.1 HYPE test limit.')
+      const cap = await readDepositLimit(api, pool, asset)
+      if (!cap.on || !cap.perDeposit || amount > cap.perDeposit || amount > cap.room || amount > meta.maxInvoice) {
+        throw new Error('That deposit exceeds the configured test Vault limit for ' + symbol + '.')
       }
-      if (await api.getBalance({ address: account }) <= amount) throw new Error('Your test wallet needs enough HYPE for the deposit and network fee.')
-      const intent = await buildShieldBoundIntent({ chainId: chain.id, poolAddress: pool, asset: NATIVE_ASSET, amountWei: amount, client: api, prover: await getProver('shield') })
+      const value = symbol === 'HYPE' ? amount : 0n
+      if (await api.getBalance({ address: account }) <= value) throw new Error('Your test wallet needs HYPE for network gas.')
+      if (symbol === 'USDC' && await api.readContract({ address: asset, abi: erc20Abi, functionName: 'balanceOf', args: [account] }) < amount) {
+        throw new Error('Your test wallet does not have enough test USDC.')
+      }
+      const intent = await buildShieldBoundIntent({ chainId: chain.id, poolAddress: pool, asset, amountWei: amount, client: api, prover: await getProver('shield') })
       const args = intent.exec.args as readonly [Address, bigint, Hex, Hex]
-      await api.simulateContract({ account, address: pool, abi: shieldBound, functionName: 'shieldBound', args, value: amount })
       await ensureWallet()
-      keep({ secret: intent.note.secret, nullifier: intent.note.nullifier, commitment: intent.note.commitment, amountWei: amount.toString(), asset: NATIVE_ASSET })
+      if (symbol === 'USDC') {
+        const allowance = () => api.readContract({ address: asset, abi: erc20Abi, functionName: 'allowance', args: [account, pool] })
+        if (await allowance() < amount) {
+          const approval = await api.simulateContract({ account, address: asset, abi: erc20Abi, functionName: 'approve', args: [pool, amount] })
+          if (!approval.result) throw new Error('The test USDC contract rejected approval.')
+          await ensureWallet()
+          const approved = await receipt(await wallet.writeContract(approval.request))
+          if (approved.status !== 'success' || await allowance() < amount) throw new Error('USDC allowance was not confirmed. No deposit was sent.')
+        }
+      }
+      await api.simulateContract({ account, address: pool, abi: shieldBound, functionName: 'shieldBound', args, value })
+      await ensureWallet()
+      keep({ secret: intent.note.secret, nullifier: intent.note.nullifier, commitment: intent.note.commitment, amountWei: amount.toString(), asset })
       j.operation = { kind: 'deposit', target: intent.note.commitment, amount: amount.toString() }
       await save()
       let hash: Hex
       try {
-        hash = await wallet.writeContract({ address: pool, abi: shieldBound, functionName: 'shieldBound', args, value: amount })
+        hash = await wallet.writeContract({ address: pool, abi: shieldBound, functionName: 'shieldBound', args, value })
       } catch (error) {
         if (safeProviderError(error)) { j.operation = null; await save(); throw new Error('Deposit cancelled in your wallet.') }
         throw new Error('The wallet did not confirm submission. Do not retry until it has been checked.')
@@ -457,7 +475,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       const invoice = command.type === 'pay' ? command.invoice : undefined
       const amount = positiveAmount(command.amount)
       if (invoice && command.type === 'pay') {
-        validateInvoice(invoice, pool)
+        validateInvoice(invoice, pool, Date.now(), [symbol])
         if (invoice.amount !== command.amount || invoice.recipient !== command.recipient ||
             (j.paidInvoices?.includes(invoice.id) || j.outbox.some(entry => entry.invoiceId === invoice.id))) {
           throw new Error('This browser already paid this request, or its payment details changed.')
@@ -471,13 +489,13 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       if (!input) throw new Error('No single confirmed deposit covers this payment. Make a smaller payment.')
       const path = await tree.pathForCommitment(input.commitment)
       if (!path) throw new Error('The pool has not indexed this balance yet. Try refreshing.')
-      const intent = await buildPrivateSendIntent({ chainId: chain.id, poolAddress: pool, asset: NATIVE_ASSET, path,
+      const intent = await buildPrivateSendIntent({ chainId: chain.id, poolAddress: pool, asset, path,
         secretHex: input.secret, amountInWei: BigInt(input.amountWei), amountPayWei: amount, prove: await getProver('transfer') })
       const notePackage = encodeNotePackage({ ...intent.paymentNote, pool, chainId: chain.id })
       const ticket = command.type === 'giveaway' ? await createGiveawayTicket(notePackage, command.lock)
         : await sealToReceiveTag(notePackage, tag!)
       await authorizePrivate()
-      if (invoice) validateInvoice(invoice, pool)
+      if (invoice) validateInvoice(invoice, pool, Date.now(), [symbol])
       keep(intent.changeNote)
       j.operation = { kind: 'pay', input: input.nullifier, target: intent.paymentNote.commitment, ticket: invoice ? undefined : ticket, invoiceId: invoice?.id,
         amount: amount.toString(), paymentKind: invoice ? 'invoice' : command.type === 'giveaway' ? 'giveaway' : 'payment' }
@@ -506,7 +524,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     if (!note) throw new Error('Choose an available balance entry.')
     const path = await tree.pathForCommitment(note.commitment)
     if (!path) throw new Error('This entry has not been indexed yet.')
-    const intent = await buildUnshieldIntent({ chainId: chain.id, poolAddress: pool, asset: NATIVE_ASSET, path,
+    const intent = await buildUnshieldIntent({ chainId: chain.id, poolAddress: pool, asset, path,
       secretHex: note.secret, amountWei: BigInt(note.amountWei), to: getAddress(command.recipient), prove: await getProver('unshield'), client: api })
     await ensureWallet()
     j.operation = { kind: 'withdraw', input: note.nullifier, amount: note.amountWei, recipient: getAddress(command.recipient) }

@@ -1,10 +1,11 @@
 import { giveawayMode, type ClaimLockMode } from './lib/vault-giveaway'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { ShieldCheck } from 'lucide-react'
-import { formatEther, parseEther, type Address, type EIP1193Provider } from 'viem'
+import { formatUnits, parseUnits, type Address, type EIP1193Provider } from 'viem'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ELYSIUM_CHAIN_ID, linkActiveElysiumWallet, linkedElysiumWallet, readMarketWallet, rememberMarketWallet, type MarketWallet } from './lib/elysium-market-auth'
 import type { HypeVault, HypeVaultSnapshot, VaultCommand } from './lib/hype-vault'
+import { vaultPaymentAssets } from './lib/vault-payment-assets'
 import { readHypeVaultConfig } from './lib/hype-vault-config'
 import { claimSharePaths, createClaimShare } from './lib/claim-share'
 import { isVaultPath, clearVaultEntry, makeInvoice, parseVaultLink, presentVaultEntry, vaultEntryEvent, vaultEntryLink, vaultLink, type VaultLink } from './lib/hype-payment-links'
@@ -14,20 +15,22 @@ import { vaultActions, vaultViewFromHash, type VaultView } from './lib/vault-nav
 import { sendInvoiceHandoff, watchInvoiceHandoff } from './lib/vault-invoice-handoff'
 import './dashboard-vault.css'
 
+const config = readHypeVaultConfig()
+const asset = config?.asset ?? 'HYPE'
+const decimals = vaultPaymentAssets[asset].decimals
 const actionDescriptions: Record<VaultView, string> = {
-  pay: 'Pay someone directly from a private test HYPE balance.',
+  pay: `Pay someone directly from a private test ${asset} balance.`,
   receive: 'Share your receive tag or claim an encrypted payment.',
-  invoice: 'Create a payment request with a fixed test HYPE amount.',
-  giveaway: 'Create a single-use private HYPE claim link.',
-  deposit: 'Move test HYPE from your wallet into your private balance.',
+  invoice: `Create a payment request with a fixed test ${asset} amount.`,
+  giveaway: `Create a single-use private ${asset} claim link.`,
+  deposit: `Move test ${asset} from your wallet into your private balance.`,
   withdraw: 'Withdraw to an Elysium testnet address. The destination and amount are public.',
 }
-const config = readHypeVaultConfig()
 const errorCopy = (err: unknown) => err instanceof Error ? err.message.split('\n')[0].slice(0, 220) : 'Could not complete this vault action.'
 function readEntry(hash: string): { link: VaultLink | null; error: string } {
   if (!hash) return { link: null, error: '' }
   if (!config) return { link: null, error: 'Payment links are unavailable until this testnet vault is enabled.' }
-  try { return { link: parseVaultLink(hash, config.pool), error: '' } }
+  try { return { link: parseVaultLink(hash, config.pool, [asset]), error: '' } }
   catch (err) { return { link: null, error: errorCopy(err) } }
 }
 
@@ -437,7 +440,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
               const notes = current.notes.some(note => note.commitment === received.commitment)
                 ? current.notes : [...current.notes, received]
               return { ...current, notes, pending: null,
-                balance: formatEther(notes.reduce((sum, note) => sum + parseEther(note.amount), 0n)) }
+                balance: formatUnits(notes.reduce((sum, note) => sum + parseUnits(note.amount, decimals), 0n), decimals) }
             })
             setNotice('Invoice payment received in your private Vault.')
           }
@@ -488,7 +491,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
     if (!config || !snapshot) return
     const data = new FormData(event.currentTarget)
     try {
-      const next = makeInvoice(config.pool, snapshot.receiveTag, String(data.get('requestAmount') ?? ''))
+      const next = makeInvoice(config.pool, snapshot.receiveTag, String(data.get('requestAmount') ?? ''), Date.now(), asset)
       setCreatedInvoice(vaultLink(window.location.origin, { kind: 'invoice', invoice: next }))
       setError('')
       setNotice('')
@@ -547,12 +550,12 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
       <div className="hype-vault-ident"><ShieldCheck size={18} aria-hidden="true"/> Veylora Vault</div>
       <span className="hype-vault-status">Elysium testnet</span>
       <h2 id="hype-vault-title">Private payments</h2>
-      <p>Pay someone directly from a private test HYPE balance. No deal room required.</p>
+      <p>Pay someone directly from a private test {asset} balance. No deal room required.</p>
     </div>
     <div className="hype-vault-split">
       <div className="hype-vault-balance">
-        <span>Private HYPE balance</span>
-        <strong>{snapshot ? snapshot.balance : '—'} <small>HYPE</small></strong>
+        <span>Private {asset} balance</span>
+        <strong>{snapshot ? snapshot.balance : '—'} <small>{asset}</small></strong>
         <p>{snapshot ? 'Confirmed notes held by this browser.' : 'A balance appears only after a verified testnet connection.'}</p>
         {config && vault && <button type="button" className="hype-vault-button" disabled={busy} onClick={refresh}>Refresh balance</button>}
         {vault?.sessionOnly && !link && <button type="button" disabled={busy} onClick={()=>void connect()}>Connect wallet for deposits and withdrawals</button>}
@@ -562,7 +565,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
           <h3 ref={actionHeading} tabIndex={-1}>{vaultActions.find(action => action.key === mode)?.title}</h3>
         </div>
           {link && <div className="hype-vault-state">
-            <b>{invoice ? `Review request for ${invoice.amount} test HYPE` : giveaway ? 'Giveaway link loaded' : 'Encrypted claim link loaded'}</b>
+            <b>{invoice ? `Review request for ${invoice.amount} test ${asset}` : giveaway ? 'Giveaway link loaded' : 'Encrypted claim link loaded'}</b>
             <p>{invoice ? 'Confirm the receive tag with the person who sent you the link. Opening it does not send a payment.' : giveaway ? 'The first person to claim this link receives the payment.' : 'Open this in the original recipient’s Vault. Opening the link does not claim the payment.'}</p>
             <button type="button" disabled={busy} onClick={()=>setReviewDismissed(false)}>Review link</button>
             <button type="button" disabled={busy} onClick={removeCurrentEntry}>Clear link</button>
@@ -583,7 +586,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
           </div>}
           {mode === 'invoice' && !snapshot.pending && <div className="hype-vault-share">
             <form className="hype-vault-form" onSubmit={createInvoice}>
-              <label>Request amount in test HYPE<input name="requestAmount" inputMode="decimal" maxLength={27} required placeholder="0.001" onChange={()=>setCreatedInvoice('')}/></label>
+              <label>Request amount in test {asset}<input name="requestAmount" inputMode="decimal" maxLength={27} required placeholder="0.001" onChange={()=>setCreatedInvoice('')}/></label>
               <p>Anyone with the link can read the amount and receive tag. Share it privately. It expires in 7 days.</p>
               <button type="submit" disabled={busy}>Create payment request</button>
             </form>
@@ -610,14 +613,14 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
             </>}
             {mode === 'receive' && !claim && <label>Encrypted payment code<textarea name="ticket" rows={3} maxLength={MAX_PAYMENT_CODE_LENGTH} autoComplete="off" required placeholder={VEYLORA_PAYMENT_PREFIX + '…'}/></label>}
             {mode === 'withdraw' && <>
-              <label>Private balance entry<select name="note" defaultValue="" required><option value="" disabled>Choose a full note</option>{snapshot.notes.map(n=><option key={n.commitment} value={n.commitment}>{n.amount} HYPE · {n.commitment.slice(0, 10)}</option>)}</select></label>
+              <label>Private balance entry<select name="note" defaultValue="" required><option value="" disabled>Choose a full note</option>{snapshot.notes.map(n=><option key={n.commitment} value={n.commitment}>{n.amount} {asset} · {n.commitment.slice(0, 10)}</option>)}</select></label>
               <label>Public destination address<input name="recipient" maxLength={42} autoComplete="off" required placeholder="0x…"/></label>
               <p>Withdrawals spend the whole selected note. Current vault fee: {snapshot.feeBps / 100}%.</p>
             </>}
             {(mode === 'deposit' || mode === 'withdraw') && <label className="hype-vault-check"><input type="checkbox" required/>I understand the amount and wallet address will be public.</label>}
             {(mode === 'deposit' || (mode === 'receive' && claim)) && <p>Keep this browser’s site data to retain access to your Vault balance.</p>}
             <button type="submit" className="hype-vault-button" disabled={busy || (mode === 'withdraw' && !snapshot.notes.length)}>
-              {mode === 'receive' ? 'Verify and claim' : mode === 'giveaway' ? 'Create giveaway link' : mode === 'deposit' ? 'Review deposit in wallet' : mode === 'withdraw' ? 'Confirm public withdrawal' : 'Send test HYPE privately'}
+              {mode === 'receive' ? 'Verify and claim' : mode === 'giveaway' ? 'Create giveaway link' : mode === 'deposit' ? 'Review deposit in wallet' : mode === 'withdraw' ? 'Confirm public withdrawal' : `Send test ${asset} privately`}
             </button>
           </form>}
           {(mode === 'pay' || mode === 'giveaway') && !!shownOutbox.length && <details open className="hype-vault-share">

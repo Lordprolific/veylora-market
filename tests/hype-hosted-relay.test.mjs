@@ -94,3 +94,14 @@ test('pass preview rejects login cookies, bearer credentials and missing passes 
     }
   }
 })
+
+test('USDC preview relays only canonical Elysium test USDC withdrawals in six-decimal units', () => {
+  const asset = '0x7d29d8047b905000459c0e80c34a26ceedcb47b2'
+  const exit = { ...input, action: 'unshield', asset, to: hex(20), amount: '1000000' }
+  assert.throws(() => parseRelayPayload(exit))
+  assert.equal(parseRelayPayload(exit, 'USDC').args[3], asset)
+  assert.equal(parseRelayPayload(exit, 'USDC').args[5], 1000000n)
+  for (const patch of [{ asset: hex(20, '0') }, { amount: '1000001' }, { chainId: 99901 }]) {
+    assert.throws(() => parseRelayPayload({ ...exit, ...patch }, 'USDC'))
+  }
+})

@@ -1,3 +1,4 @@
+import { hostedTestnetVaultAsset } from '../server/testnet-vault-asset.js'
 import { isAddress } from 'viem'
 import { allowRequest, clientKey } from '../server/rate-limit.js'
 import { relayPassKey, relayPassEnabled } from '../server/hype-relay-pass-config.js'
@@ -27,6 +28,7 @@ export default async function handler(req:Request,res:Response) {
   try { for (const item of blinded) readPassHex(item,passModulusBits/8) }
   catch { return reply(400,'Invalid relay pass batch.') }
   try {
+    hostedTestnetVaultAsset()
     const pool = process.env.HYPE_VAULT_ADDRESS
     if (!pool || !isAddress(pool)) return reply(503,'Relay passes are unavailable.')
     const db=serviceClient()

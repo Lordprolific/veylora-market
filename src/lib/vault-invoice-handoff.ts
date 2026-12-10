@@ -1,9 +1,9 @@
 // Same-origin, same verified session only. This channel can open review, never
 // confirm a payment. Do not send a credential, private note, or claim code.
-const invoicePrefix = '#vault/invoice/'
+const invoicePrefix = /^#vault\/(?:usdc-)?invoice\//
 const idPattern = /^[0-9a-f-]{36}$/i
 const validInvoice = (value: unknown): value is string =>
-  typeof value === 'string' && value.startsWith(invoicePrefix) && value.length <= 6300
+  typeof value === 'string' && invoicePrefix.test(value) && value.length <= 6300
 type Message = { type?: string; request?: string; target?: string; hash?: string }
 const channelName = (scope: string) => 'veylora:vault-invoice:v1:' + scope
 

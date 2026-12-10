@@ -1,3 +1,4 @@
+import { hostedTestnetVaultAsset } from '../server/testnet-vault-asset.js'
 import { allowRequest, clientKey } from '../server/rate-limit.js'
 import { relayPassEnabled } from '../server/hype-relay-pass-config.js'
 import { sendJson, serviceClient } from '../server/supabase.js'
@@ -13,6 +14,7 @@ export default async function handler(req: Request, res: Response) {
   if (typeof after !== 'string' || !/^\d{1,10}$/.test(after) || Number(after) > 2147483647) {
     return sendJson(res, 400, { error: 'Invalid inbox cursor.' })
   }
+  try { hostedTestnetVaultAsset() } catch { return sendJson(res, 503, { error: 'Private invoice delivery is unavailable.' }) }
   const pool = process.env.HYPE_VAULT_ADDRESS?.toLowerCase()
   if (!pool || !/^0x[0-9a-f]{40}$/.test(pool) || process.env.HYPE_RELAY_FUNCTION_ENABLED !== 'true' || !relayPassEnabled()) {
     return sendJson(res, 503, { error: 'Private invoice delivery is unavailable.' })

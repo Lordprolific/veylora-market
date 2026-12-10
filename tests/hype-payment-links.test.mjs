@@ -130,3 +130,22 @@ test('only an invoice survives the tab reload and dismissal clears it', async ()
     assert.equal(readAfterReload(), '')
   } finally { delete globalThis.window }
 })
+
+test('USDC invoices preserve six decimals and never downgrade to HYPE', async () => {
+  const { parseVaultPaymentAmount } = await import('../src/lib/vault-payment-assets.ts')
+  assert.deepEqual(parseVaultPaymentAmount('00.123450', 'USDC'), { units: 123450n, canonical: '0.12345' })
+  for (const amount of ['0.0000001', '0', '1.000001', '-0.05', '1e-3']) {
+    assert.throws(() => parseVaultPaymentAmount(amount, 'USDC'), amount)
+  }
+  const receiver = await generateReceiveKey()
+  const invoice = makeInvoice(pool, receiver.tag, '0.000001', Date.now(), 'USDC')
+  const url = new URL(vaultLink(origin, { kind: 'invoice', invoice }))
+  assert.match(url.hash, /^#vault\/usdc-invoice\//)
+  assert.throws(() => parseVaultLink(url.hash.replace('/usdc-invoice/', '/invoice/'), pool, ['HYPE', 'USDC']))
+  assert.throws(() => parseVaultLink(url.hash, pool))
+  assert.deepEqual(parseVaultLink(url.hash, pool, ['HYPE', 'USDC']), { kind: 'invoice', invoice })
+  assert.throws(() => parseVaultLink(url.hash, otherPool, ['USDC']))
+  assert.throws(() => validateInvoice({ ...invoice, asset: null }, pool, Date.now(), ['USDC']))
+  assert.throws(() => validateInvoice({ ...invoice, asset: 'USDT' }, pool, Date.now(), ['USDC']))
+  assert.equal(makeInvoice(pool, receiver.tag, '0.01').asset, undefined)
+})

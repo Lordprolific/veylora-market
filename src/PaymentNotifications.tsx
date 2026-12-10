@@ -146,7 +146,7 @@ export default function PaymentNotifications({ account, user, db, vaultOpen }: {
         return <li key={entry.id}>
           <span className="vy-dash-notification-icon"><Icon size={16} aria-hidden="true"/></span>
           <div><b>{label}</b><small>{new Date(entry.at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</small></div>
-          <span className="vy-dash-notification-amount">{entry.amount} test HYPE</span>
+          <span className="vy-dash-notification-amount">{entry.amount} test {entry.asset ?? 'HYPE'}</span>
         </li>
       })}</ul> : <p className="vy-dash-notification-empty">{id ? 'No new private payment activity in this browser.' : 'Sign in to see your private payment activity.'}</p>}
     </section>}
