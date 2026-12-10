@@ -59,3 +59,6 @@ await confirmed(await wallet.writeContract({account:recipient,address:pool,abi:c
 assert.equal(await balance(recipient),recipientBefore+send)
 assert.equal(await balance(pool),deposit-send)
 console.log('PASS: approve → deposit 0.250123 → private send and decrypt 0.123456 → withdraw 0.123456 USDC; balances exact.')
+
+// snarkjs may leave proving workers active after successful assertions.
+process.exit(0)

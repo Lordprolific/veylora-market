@@ -11,6 +11,8 @@ import {
 } from './lib/elysium-bridge-tracker'
 import type { BridgeResult } from './lib/elysium-bridge-tracker'
 import './private-bridge.css'
+import TestnetSwap from './TestnetSwap'
+import { testSwapQuoteEnabled } from './lib/elysium-test-swap'
 
 const SESSION_KEY = 'vey.elysium-testnet.bridge.source.v1'
 
@@ -278,6 +280,7 @@ function BridgeTracker({ direction, choose }: { direction: Direction; choose: (v
           <p className="bridge-hint">This tab remembers the public hash across refreshes. Clearing it removes it from this tab. Only your wallet can approve and sign a bridge transaction. VeyLora never handles your private key.</p>
         </section>
       </div>
+      {testSwapQuoteEnabled && <TestnetSwap wallet={wallet}/>}
       <footer className="bridge-footer"><span>VEYLORA MARKET</span><a href="/vault">Open testnet vault <ArrowUpRight size={14} aria-hidden="true"/></a></footer>
     </main>
   </div>
