@@ -1,6 +1,7 @@
-import { createPublicClient, createWalletClient, custom, defineChain, erc20Abi, formatUnits, getAddress, http, keccak256, parseAbi, parseUnits, type Address, type EIP1193Provider } from 'viem'
+import { createPublicClient, createWalletClient, custom, defineChain, encodeFunctionData, erc20Abi, formatUnits, getAddress, http, keccak256, parseAbi, parseUnits, type Address, type EIP1193Provider } from 'viem'
 import { HYPE_RPC } from './hype-vault-config'
 import type { Provider } from './elysium-market-auth'
+import { matchesPendingTestSwap, pendingTestSwap, publicSwapHash, publicSwapMarker, type PendingTestSwap } from './testnet-swap-recovery'
 import { vaultPaymentAssets } from './vault-payment-assets'
 
 const rpc = defineChain({ id: 99801, name: 'Elysium Testnet', testnet: true, nativeCurrency: { name: 'Test HYPE', symbol: 'HYPE', decimals: 18 }, rpcUrls: { default: { http: [HYPE_RPC] } } })
@@ -58,7 +59,7 @@ export async function submitTestnetSwap(q: TestSwapQuote, provider: Provider, ac
     }
     await verifyRoute()
     await check()
-    const marker = 'veylora:pending-public-swap:' + account.toLowerCase()
+    const marker = publicSwapMarker(account)
     if (localStorage.getItem(marker)) throw new Error('Check your wallet for the previous swap before submitting another.')
     if (q.from === 'USDC') {
       const allowance = () => chain.readContract({ address: usdc, abi: erc20Abi, functionName: 'allowance', args: [account, router] })
@@ -76,16 +77,19 @@ export async function submitTestnetSwap(q: TestSwapQuote, provider: Provider, ac
     const to = getAddress(account)
     const deadline = BigInt(Math.floor(q.expires / 1000))
     const params = { account, address: router, abi } as const
+    let record: PendingTestSwap | undefined
     async function sign() {
       if (q.from === 'HYPE') {
         const prepared = await chain.simulateContract({ ...params, functionName: 'swapExactETHForTokens', args: [q.min, pathFor(q.from), to, deadline], value: q.amount })
         await check()
-        localStorage.setItem(marker, 'Check wallet activity before retrying')
+        record = { data: encodeFunctionData({abi, functionName:'swapExactETHForTokens', args:[q.min, pathFor(q.from), to, deadline]}), value: q.amount.toString() }
+        localStorage.setItem(marker, JSON.stringify(record))
         return wallet.writeContract(prepared.request)
       }
       const prepared = await chain.simulateContract({ ...params, functionName: 'swapExactTokensForETH', args: [q.amount, q.min, pathFor(q.from), to, deadline] })
       await check()
-      localStorage.setItem(marker, 'Check wallet activity before retrying')
+      record = { data: encodeFunctionData({abi, functionName:'swapExactTokensForETH', args:[q.amount, q.min, pathFor(q.from), to, deadline]}), value: '0' }
+      localStorage.setItem(marker, JSON.stringify(record))
       return wallet.writeContract(prepared.request)
     }
     const hash = await sign().catch((error: unknown) => {
@@ -93,11 +97,43 @@ export async function submitTestnetSwap(q: TestSwapQuote, provider: Provider, ac
       if (e.code === 4001 || e.cause?.code === 4001) localStorage.removeItem(marker)
       throw error
     })
-    localStorage.setItem(marker, hash)
+    if (!record || !publicSwapHash(hash)) throw new Error('The wallet did not return a usable swap hash. Check its activity before retrying.')
+    localStorage.setItem(marker, JSON.stringify({...record, hash}))
     const receipt = await chain.waitForTransactionReceipt({ hash, confirmations: 2, timeout: 45_000 }).catch(() => null)
     if (!receipt) return {hash, confirmed: false}
+    const tx = await chain.getTransaction({hash}).catch(()=>null)
+    if (!tx || !matchesPendingTestSwap({...record, hash}, account, router, tx) || receipt.transactionHash.toLowerCase() !== hash.toLowerCase()) {
+      return {hash, confirmed: false}
+    }
     localStorage.removeItem(marker)
     if (receipt.status !== 'success') throw new Error('The swap reverted. No swap output was confirmed.')
     return {hash, confirmed: true}
+  })
+}
+
+export async function reconcileTestnetSwap(provider: Provider, walletHash?: string) {
+  if (!navigator.locks) throw new Error('This browser cannot safely check the previous swap.')
+  const wallet = createWalletClient({ chain: rpc, transport: custom(provider as unknown as EIP1193Provider) })
+  const [account] = await wallet.getAddresses()
+  if (!account || await wallet.getChainId() !== rpc.id) throw new Error('Open the original wallet account on Elysium Testnet.')
+  return navigator.locks.request('veylora:public-swap:99801:' + account.toLowerCase(), async () => {
+    const row = pendingTestSwap(localStorage, account)
+    if (!row) return 'No pending swap for this wallet on Elysium Testnet.'
+    const hash = row.hash ?? walletHash?.trim()
+    if (!publicSwapHash(hash)) return 'Open your wallet history and paste the public swap transaction hash. Do not submit another swap.'
+    const [tx, receipt, block] = await Promise.all([
+      chain.getTransaction({hash}).catch(()=>null),
+      chain.getTransactionReceipt({hash}).catch(()=>null),
+      chain.getBlockNumber({cacheTime:0}).catch(()=>null),
+    ])
+    if (await wallet.getChainId() !== rpc.id || (await wallet.getAddresses())[0]?.toLowerCase() !== account.toLowerCase()) {
+      throw new Error('The wallet changed. Switch back to the original account to check this swap.')
+    }
+    if (tx && !matchesPendingTestSwap(row, account, router, tx)) throw new Error('That transaction does not match the previous swap. Nothing was cleared.')
+    if (!tx || !receipt || block === null || receipt.blockNumber + 1n > block || receipt.transactionHash.toLowerCase() !== hash.toLowerCase()) {
+      return 'The previous swap is not confirmed yet. Check the same hash again before retrying.'
+    }
+    localStorage.removeItem(publicSwapMarker(account))
+    return receipt.status === 'success' ? 'The previous swap is confirmed.' : 'The previous swap reverted. You can get a fresh quote.'
   })
 }

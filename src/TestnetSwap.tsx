@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { quoteTestnetSwap, submitTestnetSwap, swapOutput, testSwapCanSubmit, type SwapSide, type TestSwapQuote } from './lib/elysium-test-swap'
+import { quoteTestnetSwap, reconcileTestnetSwap, submitTestnetSwap, swapOutput, testSwapCanSubmit, type SwapSide, type TestSwapQuote } from './lib/elysium-test-swap'
 import { connectBridgeWallet } from './lib/elysium-bridge-wallet'
 import type { MarketWallet } from './lib/elysium-market-auth'
 
@@ -7,16 +7,22 @@ export default function TestnetSwap({wallet}: {wallet?: MarketWallet}) {
   const [from, setFrom] = useState<SwapSide>('HYPE')
   const [amount, setAmount] = useState('')
   const [quote, setQuote] = useState<TestSwapQuote | null>(null)
+  const [recoveryHash, setRecoveryHash] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
   const to = from === 'HYPE' ? 'USDC' : 'HYPE'
-  async function run(action: 'quote' | 'swap') {
+  async function run(action: 'quote' | 'swap' | 'recover') {
     if (lock.current) return
     lock.current = true
     setBusy(true); setMessage('')
     try {
       if (action === 'quote') { setQuote(null); setQuote(await quoteTestnetSwap(from, amount)); return }
+      if (action === 'recover') {
+        if (!wallet) throw new Error('Open the original EVM wallet to check its previous swap.')
+        await connectBridgeWallet(wallet.provider, 99801)
+        setMessage(await reconcileTestnetSwap(wallet.provider, recoveryHash)); return
+      }
       if (!wallet || !quote) throw new Error('Connect an EVM wallet and get a fresh quote.')
       const account = await connectBridgeWallet(wallet.provider, 99801)
       const result = await submitTestnetSwap(quote, wallet.provider, account)
@@ -40,6 +46,11 @@ export default function TestnetSwap({wallet}: {wallet?: MarketWallet}) {
     {quote && <div aria-live="polite"><p>Estimated receive: {swapOutput(quote)} test {to}</p><p>Minimum receive: {swapOutput(quote, true)} test {to}</p>
       {testSwapCanSubmit ? <button type="button" className="bridge-back" disabled={busy || !wallet} onClick={()=>void run('swap')}>Review in wallet</button> : <p>Quote-only preview. Swap signing is off.</p>}
     </div>}
+    {testSwapCanSubmit && <details><summary>Check previous swap</summary>
+      <label htmlFor="test-swap-previous-hash">Public swap hash (only if the wallet did not return it)</label>
+      <input id="test-swap-previous-hash" value={recoveryHash} disabled={busy} onChange={event=>setRecoveryHash(event.target.value)}/>
+      <button type="button" className="bridge-back" disabled={busy || !wallet} onClick={()=>void run('recover')}>Check previous swap</button>
+    </details>}
     {message && <p role="status" className="bridge-hint">{message}</p>}
   </section>
 }
