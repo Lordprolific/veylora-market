@@ -338,7 +338,7 @@ export default function Dashboard() {
     </aside>
 
     <main className="vy-dash-main">
-      <div className="vy-dash-top"><span>Veylora <ChevronRight size={13} aria-hidden="true"/> {currentSection.name}</span><div className="vy-dash-top-actions"><span className="vy-dash-badge">Elysium Testnet · HYPE</span><PaymentNotifications key={(userId ?? '') + ':' + (linkedAddress ?? '')} account={linkedAddress} user={userId} db={db} vaultOpen={section === 'vault'}/></div></div>
+      <div className="vy-dash-top"><span>Veylora <ChevronRight size={13} aria-hidden="true"/> {currentSection.name}</span><div className="vy-dash-top-actions"><span className="vy-dash-badge">Elysium Testnet{section === 'vault' ? '' : ' · HYPE'}</span><PaymentNotifications key={(userId ?? '') + ':' + (linkedAddress ?? '')} account={linkedAddress} user={userId} db={db} vaultOpen={section === 'vault'}/></div></div>
       <div className="vy-dash-heading">
         <div><h1>{currentSection.title}</h1><p>{currentSection.description}</p></div>
         {section !== 'vault' && <a className="vy-dash-button vy-dash-primary vy-dash-desktop-pay" onClick={followWorkspaceLink} href={vaultPath}><LockKeyhole size={16} aria-hidden="true"/> {vaultEnabled ? 'Pay privately' : 'Preview Vault'}</a>}

@@ -598,7 +598,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
             <button type="submit" className="hype-vault-button" disabled={busy}>Verify transaction</button>
           </form> : mode !== 'invoice' && !link && (!vault?.sessionOnly || mode === 'receive') && <form className="hype-vault-form" key={mode + (invoice?.id ?? (claim ? ':claim' : ''))} onSubmit={submit}>
             {mode === 'pay' && <label>Recipient’s receive tag<input name="recipient" maxLength={220} autoComplete="off" required placeholder={VEYLORA_RECEIVE_PREFIX + '…'} readOnly={!!invoice} defaultValue={invoice?.recipient}/></label>}
-            {(mode === 'pay' || mode === 'deposit' || mode === 'giveaway') && <label>Amount in test HYPE<input name="amount" inputMode="decimal" maxLength={27} autoComplete="off" placeholder="0.00" readOnly={mode === 'pay' && !!invoice} defaultValue={mode === 'pay' ? invoice?.amount : undefined} required/></label>}
+            {(mode === 'pay' || mode === 'deposit' || mode === 'giveaway') && <label>Amount in test {asset}<input name="amount" inputMode="decimal" maxLength={27} autoComplete="off" placeholder="0.00" readOnly={mode === 'pay' && !!invoice} defaultValue={mode === 'pay' ? invoice?.amount : undefined} required/></label>}
             {mode === 'giveaway' && <>
               <label>Who can claim<select name="protection" value={lockMode} onChange={event=>setLockMode(event.target.value as typeof lockMode)}>
                 <option value="open">Anyone with the link</option>
@@ -652,7 +652,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
               : giveaway ? 'Claim this payment into your private Vault. This browser holds the claimed balance.' : 'Use the Vault that created the receive tag. Review the payment, then claim it into your private balance.'}</p>
             <form className="hype-vault-form" onSubmit={submit}>
               {invoice ? <>
-                <label>Amount in test HYPE<input name="amount" readOnly value={invoice.amount}/></label>
+                <label>Amount in test {asset}<input name="amount" readOnly value={invoice.amount}/></label>
                 <label>Recipient’s receive tag<input name="recipient" readOnly value={invoice.recipient}/></label>
               </> : giveaway && giveaway !== 'open' ? <label>{giveaway === 'digits' ? 'Claim number' : 'Claim word or phrase'}
                 <input name="answer" type="password" inputMode={giveaway === 'digits' ? 'numeric' : 'text'} minLength={4} maxLength={giveaway === 'digits' ? 32 : 64} autoComplete="off" required/>
