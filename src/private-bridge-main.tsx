@@ -230,7 +230,7 @@ function BridgeTracker({ direction, choose }: { direction: Direction; choose: (v
           {problem && <p className="bridge-problem" role="alert">{problem}</p>}
           {problem && /wallet request needs checking/i.test(problem) &&
             <button type="button" className="bridge-back" disabled={busy} onClick={acknowledgeWalletActivity}>I checked my wallet activity</button>}
-          <p className="bridge-hint">{reverse ? 'Withdrawals require a separate claim after rollup confirmation. The claim uses gas on HyperEVM Testnet.' : 'The deposit goes to your connected public address on Elysium. No real funds or mainnet tokens are supported.'}</p>
+          {reverse && <p className="bridge-hint">Withdrawals require a separate claim after rollup confirmation. The claim uses gas on HyperEVM Testnet.</p>}
         </section>
 
         <section className="bridge-visibility" aria-labelledby="bridge-visibility-title">
