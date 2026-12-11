@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUpRight } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { quoteTestnetSwap, reconcileTestnetSwap, submitTestnetSwap, swapOutput, testSwapCanSubmit, type SwapSide, type TestSwapQuote } from './lib/elysium-test-swap'
+import { quoteTestnetSwap, reconcileTestnetSwap, submitTestnetSwap, swapOutput, swapErrorMessage, testSwapCanSubmit, type SwapSide, type TestSwapQuote } from './lib/elysium-test-swap'
 import { connectBridgeWallet } from './lib/elysium-bridge-wallet'
 import type { MarketWallet } from './lib/elysium-market-auth'
 
@@ -13,23 +13,24 @@ export default function TestnetSwap({wallet, wallets, onWalletChange}: {wallet?:
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
   const to = from === 'HYPE' ? 'USDC' : 'HYPE'
-  async function run(action: 'quote' | 'swap' | 'recover') {
+  async function run(action: 'quote' | 'swap' | 'recover' | 'expire') {
     if (lock.current) return
     lock.current = true
     setBusy(true); setMessage('')
     try {
       if (action === 'quote') { setQuote(null); setQuote(await quoteTestnetSwap(from, amount)); return }
-      if (action === 'recover') {
+      if (action === 'recover' || action === 'expire') {
         if (!wallet) throw new Error('Open the original EVM wallet to check its previous swap.')
         await connectBridgeWallet(wallet.provider, 99801)
-        setMessage(await reconcileTestnetSwap(wallet.provider, recoveryHash)); return
+        if (action === 'expire') setQuote(null)
+        setMessage(await reconcileTestnetSwap(wallet.provider, recoveryHash, action === 'expire')); return
       }
       if (!wallet || !quote) throw new Error('Connect an EVM wallet and get a fresh quote.')
       const account = await connectBridgeWallet(wallet.provider, 99801)
       const result = await submitTestnetSwap(quote, wallet.provider, account)
       setQuote(null)
       setMessage(result.confirmed ? 'Testnet swap confirmed. See your wallet for the receipt.' : 'Submitted. Check the same hash in your wallet before retrying: ' + result.hash)
-    } catch (error) { setMessage(error instanceof Error ? error.message.split('\n')[0].slice(0,240) : 'The swap could not be verified.') }
+    } catch (error) { setMessage(error instanceof Error ? swapErrorMessage(error, from) : 'The swap could not be verified.') }
     finally { setBusy(false); lock.current = false }
   }
   function selectSide(next: SwapSide) {
@@ -59,9 +60,10 @@ export default function TestnetSwap({wallet, wallets, onWalletChange}: {wallet?:
           <input id="test-swap-amount" inputMode="decimal" placeholder="0.0" maxLength={24} value={amount} disabled={busy} required onChange={event=>{setAmount(event.target.value);setQuote(null);setMessage('')}}/>
         </div>
         <dl className="bridge-details" aria-live="polite">
-          <div><dt><ArrowDown size={14} aria-hidden="true"/> Estimated receive</dt><dd>{quote ? swapOutput(quote) : '—'} test {to}</dd></div>
+          <div><dt><ArrowDown size={14} aria-hidden="true"/> Testnet pool quote</dt><dd>{quote ? swapOutput(quote) : '—'} test {to}</dd></div>
           {quote && <div><dt>Minimum receive</dt><dd>{swapOutput(quote, true)} test {to}</dd></div>}
         </dl>
+        {quote && <p className="bridge-hint">This rate comes from testnet liquidity. It is not the market price.</p>}
         <button type="submit" className={quote && testSwapCanSubmit ? 'bridge-back bridge-swap-refresh' : 'bridge-primary'} disabled={busy}>{busy ? 'Working…' : 'Get quote'}</button>
       </form>
       {quote && (testSwapCanSubmit
@@ -75,6 +77,10 @@ export default function TestnetSwap({wallet, wallets, onWalletChange}: {wallet?:
           <input id="test-swap-previous-hash" placeholder="0x…" value={recoveryHash} disabled={busy} onChange={event=>setRecoveryHash(event.target.value)}/>
         </div>
         <button type="button" className="bridge-back" disabled={busy || !wallet} onClick={()=>void run('recover')}>Check status</button>
+        {!recoveryHash.trim() && <>
+          <p className="bridge-hint">No transaction in your wallet history? You can clear a hashless attempt after its quote expires on-chain.</p>
+          <button type="button" className="bridge-back" disabled={busy || !wallet} onClick={()=>void run('expire')}>Clear expired attempt</button>
+        </>}
       </details>}
     </div>
   </section>

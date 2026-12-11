@@ -1,4 +1,4 @@
-import { createPublicClient, createWalletClient, custom, defineChain, encodeFunctionData, erc20Abi, formatUnits, getAddress, http, keccak256, parseAbi, parseUnits, type Address, type EIP1193Provider } from 'viem'
+import { createPublicClient, createWalletClient, custom, decodeFunctionData, defineChain, encodeFunctionData, erc20Abi, formatUnits, getAddress, http, keccak256, parseAbi, parseUnits, type Address, type EIP1193Provider } from 'viem'
 import { HYPE_RPC } from './hype-vault-config'
 import type { Provider } from './elysium-market-auth'
 import { matchesPendingTestSwap, pendingTestSwap, publicSwapHash, publicSwapMarker, type PendingTestSwap } from './testnet-swap-recovery'
@@ -46,6 +46,19 @@ export async function quoteTestnetSwap(from: SwapSide, text: string): Promise<Te
   if (input !== amount || !out || out < 100n) throw new Error('No usable quote is available for that amount.')
   return { from, amount, out, min: out * 99n / 100n, expires: Date.now() + 60_000 }
 }
+const gasMessage = (from: SwapSide) => from === 'HYPE'
+  ? 'Not enough test HYPE on Elysium Testnet to cover the swap and gas. Bridge test HYPE to Elysium or lower the swap amount.'
+  : 'Keep some test HYPE on Elysium Testnet for gas, even when swapping USDC.'
+
+export function checkSwapGasBalance(from: SwapSide, amount: bigint, balance: bigint) {
+  if (balance === 0n || (from === 'HYPE' && balance <= amount)) throw new Error(gasMessage(from))
+}
+
+export function swapErrorMessage(error: Error, from: SwapSide) {
+  if (/(insufficient funds|gas \* gas fee \+ value|exceeds the balance of the account)/i.test(error.message)) return gasMessage(from)
+  return error.message.split('\n')[0].slice(0, 240)
+}
+
 export const testSwapCanSubmit = swapWritesEnabled
 export async function submitTestnetSwap(q: TestSwapQuote, provider: Provider, account: Address) {
   if (!swapWritesEnabled || !navigator.locks) throw new Error('Swap submissions are not enabled in this preview.')
@@ -61,6 +74,8 @@ export async function submitTestnetSwap(q: TestSwapQuote, provider: Provider, ac
     await check()
     const marker = publicSwapMarker(account)
     if (localStorage.getItem(marker)) throw new Error('Check your wallet for the previous swap before submitting another.')
+    const gasBalance = await chain.getBalance({ address: account, blockTag: 'pending' })
+    checkSwapGasBalance(q.from, q.amount, gasBalance)
     if (q.from === 'USDC') {
       const allowance = () => chain.readContract({ address: usdc, abi: erc20Abi, functionName: 'allowance', args: [account, router] })
       if (await allowance() < q.amount) {
@@ -111,7 +126,17 @@ export async function submitTestnetSwap(q: TestSwapQuote, provider: Provider, ac
   })
 }
 
-export async function reconcileTestnetSwap(provider: Provider, walletHash?: string) {
+export function canClearExpiredTestSwap(row: PendingTestSwap, confirmedTime: bigint, confirmedNonce: number, pendingNonce: number) {
+  if (row.hash || confirmedNonce !== pendingNonce) return false
+  try {
+    const call = decodeFunctionData({abi, data: row.data})
+    const deadline = call.functionName === 'swapExactETHForTokens' ? call.args[3]
+      : call.functionName === 'swapExactTokensForETH' ? call.args[4] : null
+    return deadline !== null && confirmedTime > deadline
+  } catch { return false }
+}
+
+export async function reconcileTestnetSwap(provider: Provider, walletHash?: string, clearExpired = false) {
   if (!navigator.locks) throw new Error('This browser cannot safely check the previous swap.')
   const wallet = createWalletClient({ chain: rpc, transport: custom(provider as unknown as EIP1193Provider) })
   const [account] = await wallet.getAddresses()
@@ -120,6 +145,23 @@ export async function reconcileTestnetSwap(provider: Provider, walletHash?: stri
     const row = pendingTestSwap(localStorage, account)
     if (!row) return 'No pending swap for this wallet on Elysium Testnet.'
     const hash = row.hash ?? walletHash?.trim()
+    if (clearExpired && !hash) {
+      const head = await chain.getBlockNumber({cacheTime: 0})
+      if (head < 1n) throw new Error('The swap could not be checked yet.')
+      const [confirmed, confirmedNonce, pendingNonce] = await Promise.all([
+        chain.getBlock({blockNumber: head - 1n}),
+        chain.getTransactionCount({address: account, blockNumber: head - 1n}),
+        chain.getTransactionCount({address: account, blockTag: 'pending'}),
+      ])
+      if (await wallet.getChainId() !== rpc.id || (await wallet.getAddresses())[0]?.toLowerCase() !== account.toLowerCase()) {
+        throw new Error('The wallet changed. Switch back to the original account to check this swap.')
+      }
+      if (!canClearExpiredTestSwap(row, confirmed.timestamp, confirmedNonce, pendingNonce)) {
+        return 'The previous swap has not expired on-chain, or this wallet still has a transaction processing. Nothing was cleared.'
+      }
+      localStorage.removeItem(publicSwapMarker(account))
+      return 'The old quote can no longer execute. Check wallet activity and balances for any earlier fill before getting a fresh quote.'
+    }
     if (!publicSwapHash(hash)) return 'Open your wallet history and paste the public swap transaction hash. Do not submit another swap.'
     const [tx, receipt, block] = await Promise.all([
       chain.getTransaction({hash}).catch(()=>null),
