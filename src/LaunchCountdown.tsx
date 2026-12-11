@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { ChevronDown, Timer } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, Timer } from 'lucide-react'
 import { formatLaunchCountdown, launchMilestones } from './lib/launch-countdown'
 import './launch-countdown.css'
 
@@ -60,7 +60,7 @@ export default function LaunchCountdown() {
           {at > now ? formatLaunchCountdown(at, now) : 'Awaiting confirmation'}
         </span>
       </li>)}</ul>
-      <a href="/roadmap/">View the roadmap <span aria-hidden="true">↗</span></a>
+      <a href="/roadmap/">View the roadmap <ArrowUpRight size={14} aria-hidden="true" /></a>
     </section>
   </div>
 }
