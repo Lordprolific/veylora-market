@@ -1,3 +1,4 @@
+import { isUsdcVaultPage, testnetVaultApi } from './testnet-vault-route'
 import { isVaultPaymentAsset, type VaultPaymentAsset } from './vault-payment-assets'
 // The production build stays read-only until a specific Veylora testnet deployment
 // and relay are both verified. Never infer a pool from the chain or default to mainnet.
@@ -16,6 +17,15 @@ export type HypeVaultConfig = {
 }
 
 export function readHypeVaultConfig(env = import.meta.env): HypeVaultConfig | null {
+  if (isUsdcVaultPage()) {
+    if (env.VITE_USDC_VAULT_NAMESPACE_ENABLED !== 'true') return null
+    const pool = String(env.VITE_USDC_TESTNET_VAULT_ADDRESS ?? '')
+    const codeHash = String(env.VITE_USDC_TESTNET_VAULT_CODE_HASH ?? '')
+    const block = String(env.VITE_USDC_TESTNET_VAULT_BLOCK ?? '')
+    if (!/^0x[\da-f]{40}$/i.test(pool) || /^0x0+$/i.test(pool) ||
+      !/^0x[\da-f]{64}$/i.test(codeHash) || /^0x0+$/i.test(codeHash) || !/^[1-9]\d{0,12}$/.test(block)) return null
+    return {pool:pool as `0x${string}`,codeHash:codeHash as `0x${string}`,block:BigInt(block),relay:testnetVaultApi('hype-relay'),hosted:true,asset:'USDC'}
+  }
   if (env.VITE_HYPE_VAULT_ENABLED !== 'true') return null
   const asset = env.VITE_TESTNET_VAULT_ASSET ?? 'HYPE'
   if (!isVaultPaymentAsset(asset) || (asset === 'USDC' && env.VITE_USDC_VAULT_PREVIEW !== 'true')) return null

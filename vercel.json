@@ -2,6 +2,12 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "headers": [{ "source": "/owner/:path*", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }, { "key": "Cache-Control", "value": "private, no-store" }] }],
   "rewrites": [
+    {"source": "/usdc/vault", "destination": "/index.html"},
+    {"source": "/usdc/vault/", "destination": "/index.html"},
+    {"source": "/usdc/claim", "destination": "/claim/index.html"},
+    {"source": "/usdc/claim/", "destination": "/claim/index.html"},
+    {"source": "/usdc/giveaway", "destination": "/giveaway/index.html"},
+    {"source": "/usdc/giveaway/", "destination": "/giveaway/index.html"},
     { "source": "/claim", "destination": "/claim/index.html" },
     { "source": "/giveaway", "destination": "/giveaway/index.html" },
     { "source": "/owner", "destination": "/index.html" },

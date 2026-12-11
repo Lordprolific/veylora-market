@@ -298,3 +298,6 @@
   .vy-dash-mobile-menu a[aria-current] { background:var(--vey-panel); }
   .vy-dash-mobile-sheet-rule { margin-block:4px; border-top:1px solid var(--vey-line); }
 }
+.vy-dash-vault-assets { display:flex; flex-wrap:wrap; gap:.6rem; margin:12px 0; font:inherit }
+.vy-dash-vault-assets a { display:inline-flex; align-items:center; min-height:42px; padding:.45rem .9rem; border:1px solid currentColor; border-radius:5px; opacity:.72; text-decoration:none }
+.vy-dash-vault-assets a[aria-current=page] { opacity:1; font-weight:650 }

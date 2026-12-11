@@ -266,7 +266,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
     let active = true
     let stop: (() => void) | undefined
     try {
-      stop = watchInvoiceHandoff(handoffScope, async hash => {
+      stop = watchInvoiceHandoff(handoffScope + (asset === 'USDC' ? ':usdc' : ''), async hash => {
         if (!active || running.current || readEntry(hash).link?.kind !== 'invoice') return null
         const { data, error } = await db.auth.getSession()
         const session = data.session
@@ -288,7 +288,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
       setHandoff('looking')
-      void sendInvoiceHandoff(handoffScope, pendingHash, controller.signal).then(opened => {
+      void sendInvoiceHandoff(handoffScope + (asset === 'USDC' ? ':usdc' : ''), pendingHash, controller.signal).then(opened => {
         if (!controller.signal.aborted) setHandoff(opened ? 'opened' : 'unavailable')
       })
     }, handoffRetry ? 0 : 1300)
@@ -439,31 +439,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
               if (!current) return current
               const notes = current.notes.some(note => note.commitment === received.commitment)
                 ? current.notes : [...current.notes, received]
-              return { ...current, notes, pending: null,
-                balance: formatUnits(notes.reduce((sum, note) => sum + parseUnits(note.amount, decimals), 0n), decimals) }
-            })
-            setNotice('Invoice payment received in your private Vault.')
-          }
-        }
-        if (refreshNeeded && !stopped && epoch.current === id && !running.current) {
-          const next = await vault.refresh()
-          if (!stopped && epoch.current === id) {
-            setSnapshot(next)
-            refreshNeeded = false
-          }
-        }
-      } catch { /* Retry both receive and balance refresh after a transient RPC failure. */ }
-      finally { polling = false }
-    }
-    void scan()
-    const timer = window.setInterval(() => void scan(), 20_000)
-    document.addEventListener('visibilitychange', scan)
-    return () => { stopped = true; window.clearInterval(timer); document.removeEventListener('visibilitychange', scan) }
-  }, [visible, vault, link, handoffScope])
-
-  const refresh = () => { if (vault) void withStatus(async id => {
-    const next = await vault.refresh()
-    if (epoch.current === id) setSnapshot(next)
+              return { ...current, notes, pendin…279 tokens truncated…t(next)
   }) }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

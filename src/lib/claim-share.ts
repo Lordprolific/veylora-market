@@ -1,8 +1,9 @@
+import { isUsdcVaultPage, testnetVaultApi } from './testnet-vault-route.ts'
 import { giveawayMode } from './vault-giveaway.ts'
 import { sdkPaymentCode, veyloraPaymentCode } from './hype-vault-tags.ts'
 
 export type ClaimShareKind = 'claim' | 'giveaway'
-export const claimSharePaths = { claim: '/claim', giveaway: '/giveaway' } as const
+export const claimSharePaths = { claim: (isUsdcVaultPage() ? '/usdc' : '') + '/claim', giveaway: (isUsdcVaultPage() ? '/usdc' : '') + '/giveaway' } as const
 export const claimShareId = /^[0-9a-f]{64}$/
 export const claimShareBox = /^[A-Za-z0-9_-]{64,8100}$/
 const keyPattern = /^[A-Za-z0-9_-]{43}$/
@@ -44,7 +45,7 @@ export async function openClaimShare(kind: ClaimShareKind, key: Uint8Array<Array
 const fetchOptions = { credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer' } as const
 export async function createClaimShare(origin: string, kind: ClaimShareKind, ticket: string) {
   const { id, box, fragment } = await sealClaimShare(kind, ticket)
-  const response = await fetch('/api/hype-claim-link', { ...fetchOptions, method:'POST',
+  const response = await fetch(testnetVaultApi('hype-claim-link'), { ...fetchOptions, method:'POST',
     headers:{'Content-Type':'application/json'}, body:JSON.stringify({id,box}), signal:AbortSignal.timeout(10_000) })
   if (!response.ok || (await response.json()).ok !== true) throw new Error('Short link unavailable.')
   return new URL(claimSharePaths[kind] + '#' + fragment, origin).href
@@ -53,7 +54,7 @@ export async function resolveClaimShare(kind: ClaimShareKind, fragment: string) 
   const key = readClaimShareKey(fragment)
   const id = await locator(kind, key)
   // The fragment key never appears in a network request or in the locator.
-  const response = await fetch('/api/hype-claim-link', { ...fetchOptions, method:'POST', headers:{'Content-Type':'application/json'},
+  const response = await fetch(testnetVaultApi('hype-claim-link'), { ...fetchOptions, method:'POST', headers:{'Content-Type':'application/json'},
     body:JSON.stringify({id}), signal:AbortSignal.timeout(10_000) })
   if (response.status === 404) throw new Error('This claim link could not be found. Ask the sender to copy a new one.')
   if (!response.ok) throw new Error('Could not load the claim right now. Try again.')

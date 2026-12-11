@@ -1,3 +1,4 @@
+import { selectTestnetVaultEnv } from '../server/testnet-vault-request.js'
 import { createHmac, randomUUID } from 'node:crypto'
 import {
   createPublicClient, defineChain, encodeFunctionData, getAddress, http, isAddress, keccak256, parseAbi, parseEther, parseGwei, stringToHex, zeroAddress,
@@ -12,7 +13,7 @@ import { relayPassKey, relayPassEnabled } from '../server/hype-relay-pass-config
 import { openRelayEnvelope } from '../server/hype-relay-key.js'
 import { authenticatedUser, bearerToken, sendJson, serviceClient, SupabaseRequestError } from '../server/supabase.js'
 
-type Request = { method?: string; body?: unknown; headers?: Record<string,string|string[]|undefined> }
+type Request = { method?: string; body?: unknown; query?: { vault?: string | string[] }; headers?: Record<string,string|string[]|undefined> }
 type Response = { status:(code:number)=>{json:(body:unknown)=>unknown};setHeader?:(name:string,value:string)=>unknown }
 const CHAIN_ID=99801
 const MAX_BODY=6144
@@ -66,16 +67,16 @@ export function parseRelayPayload(raw:unknown,symbol:VaultPaymentAsset='HYPE'):P
   throw rejected('Only test ' + symbol + ' transfers and withdrawals are supported.')
 }
 
-function config(){
-  const pool=process.env.HYPE_VAULT_ADDRESS
-  const codeHash=process.env.HYPE_VAULT_CODE_HASH
-  const expected=process.env.HYPE_EXPECTED_RELAY
-  const box=process.env.HYPE_TESTNET_RELAY_ENVELOPE
+function config(env: NodeJS.ProcessEnv){
+  const pool=env.HYPE_VAULT_ADDRESS
+  const codeHash=env.HYPE_VAULT_CODE_HASH
+  const expected=env.HYPE_EXPECTED_RELAY
+  const box=env.HYPE_TESTNET_RELAY_ENVELOPE
   if(!pool||!isAddress(pool)||getAddress(pool)===zeroAddress||!expected||!isAddress(expected)||getAddress(expected)===zeroAddress||!hex(codeHash,32)||!box)throw missing()
   const binding=`99801:${pool.toLowerCase()}:${expected.toLowerCase()}`
-  const account=privateKeyToAccount(openRelayEnvelope(box,binding))
+  const account=privateKeyToAccount(openRelayEnvelope(box,binding,env.HYPE_RELAY_WRAPPING_SECRET ?? ''))
   if(account.address.toLowerCase()!==expected.toLowerCase())throw missing()
-  const endpoint=new URL(process.env.HYPE_TESTNET_RPC_URL||DEFAULT_RPC)
+  const endpoint=new URL(env.HYPE_TESTNET_RPC_URL||DEFAULT_RPC)
   if(endpoint.protocol!=='https:'||endpoint.username||endpoint.password||endpoint.hash)throw missing()
   const chain=defineChain({id:CHAIN_ID,name:'Elysium Testnet',testnet:true,nativeCurrency:{name:'Test HYPE',symbol:'HYPE',decimals:18},rpcUrls:{default:{http:[endpoint.href]}}})
   // Signed sends use a separate transport and are NEVER retried.
@@ -122,11 +123,13 @@ async function lane(db:Database,c:Config){
 export default async function handler(req:Request,res:Response){
   res.setHeader?.('Cache-Control','no-store')
   res.setHeader?.('X-Content-Type-Options','nosniff')
-  if(process.env.HYPE_RELAY_FUNCTION_ENABLED!=='true')return sendJson(res,503,{ok:false,code:'relay_unavailable',error:'Test HYPE relay is not enabled.'})
+  const env = selectTestnetVaultEnv(req.query?.vault)
+  if (!env) return sendJson(res, 404, { error: 'This testnet Vault route is not enabled.' })
+  if(env.HYPE_RELAY_FUNCTION_ENABLED!=='true')return sendJson(res,503,{ok:false,code:'relay_unavailable',error:'Test HYPE relay is not enabled.'})
   if(req.method!=='GET'&&req.method!=='POST')return sendJson(res,405,{ok:false,code:'rejected',error:'Use GET or POST.'})
   if(!allowRequest('hype-relay:'+req.method+':'+clientKey(req.headers),req.method==='GET'?45:20))return sendJson(res,429,{ok:false,code:'relay_busy',error:'Too many relay requests.'})
   const token=bearerToken(req.headers)
-  const passMode=relayPassEnabled()
+  const passMode=relayPassEnabled(env)
   if(passMode&&(header(req,'authorization')!==undefined||header(req,'cookie')!==undefined))return sendJson(res,400,{ok:false,code:'rejected',error:'Relay requests must not include session credentials.'})
   if(!passMode&&!token)return sendJson(res,401,{ok:false,code:'rejected',error:'Verify your test wallet before using the relay.'})
   if(req.method==='POST'&&(!sameOrigin(req)||header(req,'content-type')?.split(';')[0]!=='application/json'||Number(header(req,'content-length')??0)>MAX_BODY)){
@@ -138,10 +141,11 @@ export default async function handler(req:Request,res:Response){
   let active:{db:Database;relayer:string;id:string}|undefined
   try{
     let symbol:VaultPaymentAsset
-    try{symbol=hostedTestnetVaultAsset()}catch{throw missing()}
+    try{symbol=hostedTestnetVaultAsset(env)}catch{throw missing()}
     const call=req.method==='POST'?parseRelayPayload(req.body,symbol):null
     const delivery=call?.functionName==='transfer'?call.delivery:undefined
     if(delivery&&!passMode)throw missing()
+    if (env.TESTNET_VAULT_NAMESPACE === 'usdc' && !passMode) throw missing()
     const pass=passMode&&call?(req.body as Record<string,unknown>).pass:null
     if(passMode&&call&&!object(pass))throw rejected('A one-time relay pass is required.',401)
     const db=serviceClient()
@@ -150,15 +154,15 @@ export default async function handler(req:Request,res:Response){
       const user=await authenticatedUser(db,token!)
       const linked=await db.from('elysium_identities').select('identity_address').eq('user_id',user.id).maybeSingle()
       if(linked.error||!linked.data)return sendJson(res,401,{ok:false,code:'rejected',error:'Verify your Elysium Testnet wallet before using the relay.'})
-      if(!permitsRelayWallet(process.env.VERCEL_ENV,process.env.HYPE_RELAY_PREVIEW_WALLETS,linked.data.identity_address)){
+      if(!permitsRelayWallet(env.VERCEL_ENV,env.HYPE_RELAY_PREVIEW_WALLETS,linked.data.identity_address)){
         return sendJson(res,403,{ok:false,code:'rejected',error:'This wallet is not part of the test relay preview.'})
       }
-      actor=createHmac('sha256',process.env.SUPABASE_SERVICE_ROLE_KEY!).update(`veylora-testnet-relay-rate-v1:${new Date().toISOString().slice(0,10)}:${user.id}`).digest('hex')
+      actor=createHmac('sha256',env.SUPABASE_SERVICE_ROLE_KEY!).update(`veylora-testnet-relay-rate-v1:${new Date().toISOString().slice(0,10)}:${user.id}`).digest('hex')
     }
-    const c=config()
+    const c=config(env)
     let passId:string|undefined
     if(object(pass)){
-      const key=await relayPassKey(c.pool,'public')
+      const key=await relayPassKey(c.pool,'public',env)
       try{passId=await verifyRelayPass(key,c.pool.toLowerCase(),{message:pass.message,signature:pass.signature})}
       catch{throw rejected('Invalid relay pass.',401)}
     }

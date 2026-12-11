@@ -1,0 +1,27 @@
+type Selector = string | string[] | undefined
+/** New, explicitly namespaced testnet Vault. Never fall back to the HYPE pool. */
+export function selectTestnetVaultEnv(selector: Selector, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv | null {
+  if (selector === undefined) return env
+  if (selector !== 'usdc' || env.USDC_VAULT_NAMESPACE_ENABLED !== 'true' ||
+      (env.VERCEL_ENV !== 'production' && env.VERCEL_ENV !== 'preview') ||
+      !env.USDC_TESTNET_VAULT_ADDRESS ||
+      env.USDC_TESTNET_VAULT_ADDRESS.toLowerCase() === env.HYPE_VAULT_ADDRESS?.toLowerCase()) return null
+  return {
+    VERCEL_ENV: env.VERCEL_ENV,
+    TESTNET_VAULT_ASSET: 'USDC',
+    TESTNET_VAULT_NAMESPACE: 'usdc',
+    SUPABASE_SERVICE_ROLE_KEY: env.SUPABASE_SERVICE_ROLE_KEY,
+    HYPE_VAULT_ADDRESS: env.USDC_TESTNET_VAULT_ADDRESS,
+    HYPE_VAULT_CODE_HASH: env.USDC_TESTNET_VAULT_CODE_HASH,
+    HYPE_TESTNET_RPC_URL: env.USDC_TESTNET_RPC_URL,
+    HYPE_EXPECTED_RELAY: env.USDC_TESTNET_EXPECTED_RELAY,
+    HYPE_TESTNET_RELAY_ENVELOPE: env.USDC_TESTNET_RELAY_ENVELOPE,
+    HYPE_RELAY_WRAPPING_SECRET: env.USDC_TESTNET_RELAY_WRAPPING_SECRET,
+    HYPE_RELAY_FUNCTION_ENABLED: env.USDC_TESTNET_RELAY_ENABLED,
+    HYPE_RELAY_PASS_ENABLED: env.USDC_TESTNET_RELAY_PASS_ENABLED,
+    HYPE_RELAY_PASS_PREVIEW: env.USDC_TESTNET_RELAY_PASS_ENABLED,
+    HYPE_RELAY_PASS_SIGNING_JWK: env.USDC_TESTNET_RELAY_PASS_SIGNING_JWK,
+    HYPE_RELAY_PASS_VERIFY_JWK: env.USDC_TESTNET_RELAY_PASS_VERIFY_JWK,
+    HYPE_RELAY_PREVIEW_WALLETS: env.USDC_TESTNET_RELAY_PREVIEW_WALLETS,
+  }
+}

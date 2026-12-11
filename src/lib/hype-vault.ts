@@ -1,3 +1,4 @@
+import { isUsdcVaultPage, testnetVaultApi } from './testnet-vault-route'
 import {
   artifactProver, buildPrivateSendIntent, buildShieldBoundIntent, buildUnshieldIntent,
   cashOutFeeLive, circuitArtifactFiles, circuitArtifactUrls, decodeNotePackage, encodeNotePackage,
@@ -82,7 +83,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
   const positiveAmount = (value: string) => parseVaultPaymentAmount(value.trim(), symbol).units
   const api = createPublicClient({ chain, transport: http(HYPE_RPC, { timeout: 20_000, retryCount: 1 }), pollingInterval: 1_250 })
   const wallet = provider ? createWalletClient({ chain, account, transport: custom(provider) }) : null
-  const previewKey = config.hosted ? String(import.meta.env.VITE_HYPE_RELAY_PASS_VERIFY_JWK ?? '') : ''
+  const previewKey = config.hosted ? String((isUsdcVaultPage() ? import.meta.env.VITE_USDC_TESTNET_RELAY_PASS_VERIFY_JWK : import.meta.env.VITE_HYPE_RELAY_PASS_VERIFY_JWK) ?? '') : ''
   type CachedPass = { message: string; signature: string }
   const passCache = previewKey ? `veylora-relay-passes-v1:${pool.toLowerCase()}:${previewKey}` : ''
   let volatilePasses: CachedPass[] = []
@@ -113,7 +114,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     const { blindRelayPass, passSigningAlgorithm } = await import('./hype-relay-pass')
     const key = await crypto.subtle.importKey('jwk', JSON.parse(previewKey), passSigningAlgorithm, true, ['verify'])
     const batch = await Promise.all(Array.from({ length: 4 }, () => blindRelayPass(key, pool.toLowerCase())))
-    const response = await fetch('/api/hype-relay-pass', {
+    const response = await fetch(testnetVaultApi('hype-relay-pass'), {
       method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
       body: JSON.stringify({ blinded: batch.map(pass => pass.blinded) }),
       redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
@@ -129,7 +130,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     const headers = new Headers(init?.headers)
     let body = init?.body
     if (config.hosted) {
-      if (input !== '/api/hype-relay' || window.location.protocol !== 'https:') throw new Error('Expected the same-origin test relay.')
+      if (input !== testnetVaultApi('hype-relay') || window.location.protocol !== 'https:') throw new Error('Expected the same-origin test relay.')
       if (previewKey) {
         headers.delete('Authorization')
         if (init?.method === 'POST') {
@@ -370,7 +371,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     if (j.operation) return null
     j.incoming ??= []
     if (j.incoming.length < 72) {
-      const response = await fetch('/api/hype-inbox?after=' + (j.deliveryCursor ?? 0), {
+      const response = await fetch(testnetVaultApi('hype-inbox') + (isUsdcVaultPage() ? '&' : '?') + 'after=' + (j.deliveryCursor ?? 0), {
         redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
         signal: AbortSignal.timeout(10_000),
       })

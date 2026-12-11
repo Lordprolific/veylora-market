@@ -1,3 +1,4 @@
+import { isUsdcVaultPage, usdcVaultNavigationEnabled, usdcVaultPath } from './lib/testnet-vault-route'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { Activity, ArrowLeftRight, ArrowUpRight, ChevronRight, CircleAlert, FileText, LayoutGrid, LockKeyhole, Menu, RefreshCw, Search, Wallet, X } from 'lucide-react'
@@ -16,7 +17,7 @@ type RecordRow = { id: string; title: string; time: string; description: string;
 declare const __VEY_MARKET_PREVIEW__: boolean
 const vaultEnabled = readHypeVaultConfig() !== null
 const vaultRehearsal = __VEY_MARKET_PREVIEW__ && import.meta.env.VITE_USDC_VAULT_PREVIEW === 'true' && import.meta.env.VITE_TESTNET_VAULT_ASSET === 'USDC'
-const configuredVaultActions = vaultRehearsal ? vaultActions.map(action => ({
+const configuredVaultActions = (vaultRehearsal || isUsdcVaultPage()) ? vaultActions.map(action => ({
   ...action,
   label: action.label.replace('HYPE', 'USDC'),
 })) : vaultActions
@@ -346,6 +347,10 @@ export default function Dashboard() {
 
     <main className="vy-dash-main">
       <div className="vy-dash-top"><span>Veylora <ChevronRight size={13} aria-hidden="true"/> {currentSection.name}</span><div className="vy-dash-top-actions"><span className="vy-dash-badge">Elysium Testnet{section === 'vault' ? '' : ' · HYPE'}</span><PaymentNotifications key={(userId ?? '') + ':' + (linkedAddress ?? '')} account={linkedAddress} user={userId} db={db} vaultOpen={section === 'vault'}/></div></div>
+      {section === 'vault' && usdcVaultNavigationEnabled && <nav className="vy-dash-vault-assets" aria-label="Vault assets">
+        <a href="/vault" aria-current={!isUsdcVaultPage() ? 'page' : undefined}>HYPE</a>
+        <a href={usdcVaultPath} aria-current={isUsdcVaultPage() ? 'page' : undefined}>USDC</a>
+      </nav>}
       <div className="vy-dash-heading">
         <div><h1>{currentSection.title}</h1><p>{currentSection.description}</p></div>
         {section !== 'vault' && <a className="vy-dash-button vy-dash-primary vy-dash-desktop-pay" onClick={followWorkspaceLink} href={vaultPath}><LockKeyhole size={16} aria-hidden="true"/> {vaultEnabled ? 'Pay privately' : 'Preview Vault'}</a>}

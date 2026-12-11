@@ -1,3 +1,4 @@
+import { isUsdcVaultPage, usdcVaultPath } from './testnet-vault-route.ts'
 import { isVaultPaymentAsset, parseVaultPaymentAmount, type VaultPaymentAsset } from './vault-payment-assets.ts'
 import { giveawayMode } from './vault-giveaway.ts'
 import { sdkPaymentCode, sdkReceiveTag, veyloraPaymentCode, veyloraReceiveTag } from './hype-vault-tags.ts'
@@ -14,8 +15,8 @@ export type VaultLink = { kind: 'invoice'; invoice: VaultInvoice } | { kind: 'cl
 
 const maxLinkLength = 6300
 const maxLifetimeMs = 7 * 24 * 60 * 60 * 1000
-export const vaultPath = '/vault'
-export const isVaultPath = (path: string) => /^\/vault\/?$/.test(path)
+export const vaultPath = isUsdcVaultPage() ? usdcVaultPath : '/vault'
+export const isVaultPath = (path: string) => /^\/(?:usdc\/)?vault\/?$/.test(path)
 const prefix = '#vault/'
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 function fail(): never { throw new Error('This is not a supported Veylora testnet vault link.') }
@@ -65,7 +66,7 @@ export function parseVaultLink(hash: string, pool: string, allowedAssets: readon
 export const isVaultPaymentHash = (hash: string) => hash.startsWith(prefix)
 export const vaultEntryEvent = 'veylora:vault-entry'
 let entryLink = ''
-const pendingInvoiceKey = 'veylora:pending-invoice:v1'
+const pendingInvoiceKey = 'veylora:pending-invoice:v1' + (isUsdcVaultPage() ? ':usdc' : '')
 const isInvoiceHash = (value: string) => /^#vault\/(?:usdc-)?invoice\//.test(value)
 export function captureVaultEntry() {
   if (typeof window === 'undefined') return

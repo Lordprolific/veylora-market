@@ -3,7 +3,7 @@ import { resolveClaimShare, type ClaimShareKind } from './lib/claim-share'
 import { isVaultPaymentHash, presentVaultEntry } from './lib/hype-payment-links'
 import './claim-landing.css'
 
-const kind: ClaimShareKind = window.location.pathname.replace(/\/$/,'') === '/giveaway' ? 'giveaway' : 'claim'
+const kind: ClaimShareKind = window.location.pathname.replace(/\/$/,'').endsWith('/giveaway') ? 'giveaway' : 'claim'
 let fragment = window.location.hash.slice(1)
 const status = document.getElementById('claim-status')!
 const retry = document.getElementById('claim-retry') as HTMLButtonElement

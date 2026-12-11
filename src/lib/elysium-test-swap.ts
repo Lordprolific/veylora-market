@@ -30,8 +30,8 @@ export function swapAmount(value: string, asset: SwapSide) {
 export function swapOutput(q: TestSwapQuote, min = false) {
   return formatUnits(min ? q.min : q.out, q.from === 'HYPE' ? 6 : 18)
 }
-export const testSwapQuoteEnabled = import.meta.env?.VITE_TESTNET_SWAP_QUOTE_PREVIEW === 'true'
-const swapWritesEnabled = import.meta.env?.VITE_TESTNET_SWAP_WRITE_PREVIEW === 'true'
+export const testSwapQuoteEnabled = (import.meta.env?.VITE_TESTNET_SWAP_QUOTE_PREVIEW === 'true' || import.meta.env?.VITE_TESTNET_SWAP_ENABLED === 'true')
+const swapWritesEnabled = (import.meta.env?.VITE_TESTNET_SWAP_WRITE_PREVIEW === 'true' || import.meta.env?.VITE_TESTNET_SWAP_ENABLED === 'true')
 const pathFor = (from: SwapSide) => from === 'HYPE' ? [wrapped, usdc] as const : [usdc, wrapped] as const
 async function verifyRoute() {
   const [id, code, lp] = await Promise.all([chain.getChainId(), chain.getCode({ address: router }), chain.getCode({ address: pair })])
