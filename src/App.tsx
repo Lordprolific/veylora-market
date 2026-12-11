@@ -6,6 +6,7 @@ import './styles.css'
 import SitePage from './SitePage'
 import Dashboard from './Dashboard'
 import Homepage from './Homepage'
+import LaunchCountdown from './LaunchCountdown'
 import SiteFooter from './SiteFooter'
 
 import OtcDesk, { QuoteTicket } from './OtcDesk'
@@ -246,7 +247,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
     isRefreshing={refreshing} loadError={loadError} readOnly={readOnlyPreview} walletVerified={walletVerified} walletBusy={walletBusy} hasSession={Boolean(userId)}
     onRefresh={() => void refreshMarkets()} onConnect={() => void connectWallet()} onSelect={selectRequest} onCreate={openCreate}/>
   : <><div className="mercury-gradient" aria-hidden="true"><span/><span/><span/><span/></div>
-    <header><a className="brand" href="/"><span className="mark"><img src="/veylora-mark.svg" alt=""/></span><span><b>VEYLORA</b><small>ELYSIUM TESTNET</small></span></a><nav className="editorial-nav"><a href="/how-it-works">How it works</a><a href="#requests">Open requests</a><a href="/dashboard">Dashboard</a></nav></header>
+    <header className="vey-launch-header"><a className="brand" href="/"><span className="mark"><img src="/veylora-mark.svg" alt=""/></span><span><b>VEYLORA</b><small>ELYSIUM TESTNET</small></span></a><nav className="editorial-nav"><a href="/how-it-works">How it works</a><a href="#requests">Open requests</a><a href="/dashboard">Dashboard</a></nav><LaunchCountdown /></header>
     <main><Homepage markets={markets} categoryLabel={category => category === 'otc' ? 'OTC & token deals' : categoryLabel(category)}/></main></>}
  <SiteFooter featured={!isMarketplacePage} onFeedback={readOnlyPreview ? undefined : () => setModal('feedback')}/>
  {modal === 'create' && <QuoteTicket initialCategory={createCategory} deadline={localDateTime(Date.now()+86400000)} busy={publishing || walletBusy} verified={walletVerified} readOnly={readOnlyPreview}
