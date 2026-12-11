@@ -9,7 +9,7 @@ import {
   type GloamIntent, type NoteExport, type Prover,
 } from '@gloamtrade/sdk'
 import {
-  createPublicClient, createWalletClient, custom, decodeEventLog, defineChain, erc20Abi, formatUnits, getAddress,
+  createPublicClient, createWalletClient, custom, decodeEventLog, defineChain, erc20Abi, fallback, formatUnits, getAddress,
   http, isAddress, keccak256, parseAbi, type Address, type EIP1193Provider, type Hex,
 } from 'viem'
 import { HYPE_RPC, HYPE_TEST_CHAIN_ID, type HypeVaultConfig } from './hype-vault-config'
@@ -81,7 +81,15 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
   const asset = meta.address
   const fmt = (units: bigint) => formatUnits(units, meta.decimals)
   const positiveAmount = (value: string) => parseVaultPaymentAmount(value.trim(), symbol).units
-  const api = createPublicClient({ chain, transport: http(HYPE_RPC, { timeout: 20_000, retryCount: 1 }), pollingInterval: 1_250 })
+  // Only public chain reads use this failover. The wallet and relay retain
+  // their own signing transports; neither replays a submitted transaction.
+  const transport = symbol === 'USDC'
+    ? fallback([
+      http(HYPE_RPC, {timeout: 6_000, retryCount:0}),
+      http('https://rpc-elysium-testnet.t.conduit.xyz', {timeout: 9_000, retryCount:0}),
+    ], {retryCount:0})
+    : http(HYPE_RPC, {timeout:20_000,retryCount:1})
+  const api = createPublicClient({ chain, transport, pollingInterval: 1_250 })
   const wallet = provider ? createWalletClient({ chain, account, transport: custom(provider) }) : null
   const previewKey = config.hosted ? String((isUsdcVaultPage() ? import.meta.env.VITE_USDC_TESTNET_RELAY_PASS_VERIFY_JWK : import.meta.env.VITE_HYPE_RELAY_PASS_VERIFY_JWK) ?? '') : ''
   type CachedPass = { message: string; signature: string }
