@@ -439,7 +439,31 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
               if (!current) return current
               const notes = current.notes.some(note => note.commitment === received.commitment)
                 ? current.notes : [...current.notes, received]
-              return { ...current, notes, pendin…279 tokens truncated…t(next)
+              return { ...current, notes, pending: null,
+                balance: formatUnits(notes.reduce((sum, note) => sum + parseUnits(note.amount, decimals), 0n), decimals) }
+            })
+            setNotice('Invoice payment received in your private Vault.')
+          }
+        }
+        if (refreshNeeded && !stopped && epoch.current === id && !running.current) {
+          const next = await vault.refresh()
+          if (!stopped && epoch.current === id) {
+            setSnapshot(next)
+            refreshNeeded = false
+          }
+        }
+      } catch { /* Retry both receive and balance refresh after a transient RPC failure. */ }
+      finally { polling = false }
+    }
+    void scan()
+    const timer = window.setInterval(() => void scan(), 20_000)
+    document.addEventListener('visibilitychange', scan)
+    return () => { stopped = true; window.clearInterval(timer); document.removeEventListener('visibilitychange', scan) }
+  }, [visible, vault, link, handoffScope])
+
+  const refresh = () => { if (vault) void withStatus(async id => {
+    const next = await vault.refresh()
+    if (epoch.current === id) setSnapshot(next)
   }) }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
