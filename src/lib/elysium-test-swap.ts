@@ -73,7 +73,13 @@ export async function submitTestnetSwap(q: TestSwapQuote, provider: Provider, ac
     await verifyRoute()
     await check()
     const marker = publicSwapMarker(account)
-    if (localStorage.getItem(marker)) throw new Error('Check your wallet for the previous swap before submitting another.')
+    const previous = pendingTestSwap(localStorage, account)
+    if (previous) {
+      if (!previous.hash && await tryClearExpiredTestSwap(wallet, account, previous)) {
+        return { expiredAttemptCleared: true } as const
+      }
+      throw new PreviousSwapNeedsReview(previous.hash)
+    }
     const gasBalance = await chain.getBalance({ address: account, blockTag: 'pending' })
     checkSwapGasBalance(q.from, q.amount, gasBalance)
     if (q.from === 'USDC') {
@@ -115,14 +121,14 @@ export async function submitTestnetSwap(q: TestSwapQuote, provider: Provider, ac
     if (!record || !publicSwapHash(hash)) throw new Error('The wallet did not return a usable swap hash. Check its activity before retrying.')
     localStorage.setItem(marker, JSON.stringify({...record, hash}))
     const receipt = await chain.waitForTransactionReceipt({ hash, confirmations: 2, timeout: 45_000 }).catch(() => null)
-    if (!receipt) return {hash, confirmed: false}
+    if (!receipt) return {hash, confirmed: false, expiredAttemptCleared: false} as const
     const tx = await chain.getTransaction({hash}).catch(()=>null)
     if (!tx || !matchesPendingTestSwap({...record, hash}, account, router, tx) || receipt.transactionHash.toLowerCase() !== hash.toLowerCase()) {
-      return {hash, confirmed: false}
+      return {hash, confirmed: false, expiredAttemptCleared: false} as const
     }
     localStorage.removeItem(marker)
     if (receipt.status !== 'success') throw new Error('The swap reverted. No swap output was confirmed.')
-    return {hash, confirmed: true}
+    return {hash, confirmed: true, expiredAttemptCleared: false} as const
   })
 }
 
@@ -136,6 +142,31 @@ export function canClearExpiredTestSwap(row: PendingTestSwap, confirmedTime: big
   } catch { return false }
 }
 
+const expiredSwapMessage = 'Expired attempt cleared. Check your wallet activity and balances for any earlier fill, then get a fresh quote.'
+export { expiredSwapMessage }
+export class PreviousSwapNeedsReview extends Error {
+  constructor(readonly swapHash?: string) {
+    super(swapHash ? 'A previous swap has a transaction hash. Check its status before trying again.'
+      : 'The previous swap could not be cleared. If your wallet shows a transaction hash, paste it below and check its status.')
+  }
+}
+
+async function tryClearExpiredTestSwap(wallet: Pick<ReturnType<typeof createWalletClient>, 'getAddresses' | 'getChainId'>, account: Address, row: PendingTestSwap) {
+  const head = await chain.getBlockNumber({cacheTime: 0})
+  if (head < 1n) throw new Error('The swap could not be checked yet.')
+  const [confirmed, confirmedNonce, pendingNonce] = await Promise.all([
+    chain.getBlock({blockNumber: head - 1n}),
+    chain.getTransactionCount({address: account, blockNumber: head - 1n}),
+    chain.getTransactionCount({address: account, blockTag: 'pending'}),
+  ])
+  if (await wallet.getChainId() !== rpc.id || (await wallet.getAddresses())[0]?.toLowerCase() !== account.toLowerCase()) {
+    throw new Error('The wallet changed. Switch back to the original account to check this swap.')
+  }
+  if (!canClearExpiredTestSwap(row, confirmed.timestamp, confirmedNonce, pendingNonce)) return false
+  localStorage.removeItem(publicSwapMarker(account))
+  return true
+}
+
 export async function reconcileTestnetSwap(provider: Provider, walletHash?: string, clearExpired = false) {
   if (!navigator.locks) throw new Error('This browser cannot safely check the previous swap.')
   const wallet = createWalletClient({ chain: rpc, transport: custom(provider as unknown as EIP1193Provider) })
@@ -146,21 +177,8 @@ export async function reconcileTestnetSwap(provider: Provider, walletHash?: stri
     if (!row) return 'No pending swap for this wallet on Elysium Testnet.'
     const hash = row.hash ?? walletHash?.trim()
     if (clearExpired && !hash) {
-      const head = await chain.getBlockNumber({cacheTime: 0})
-      if (head < 1n) throw new Error('The swap could not be checked yet.')
-      const [confirmed, confirmedNonce, pendingNonce] = await Promise.all([
-        chain.getBlock({blockNumber: head - 1n}),
-        chain.getTransactionCount({address: account, blockNumber: head - 1n}),
-        chain.getTransactionCount({address: account, blockTag: 'pending'}),
-      ])
-      if (await wallet.getChainId() !== rpc.id || (await wallet.getAddresses())[0]?.toLowerCase() !== account.toLowerCase()) {
-        throw new Error('The wallet changed. Switch back to the original account to check this swap.')
-      }
-      if (!canClearExpiredTestSwap(row, confirmed.timestamp, confirmedNonce, pendingNonce)) {
-        return 'The previous swap has not expired on-chain, or this wallet still has a transaction processing. Nothing was cleared.'
-      }
-      localStorage.removeItem(publicSwapMarker(account))
-      return 'The old quote can no longer execute. Check wallet activity and balances for any earlier fill before getting a fresh quote.'
+      return await tryClearExpiredTestSwap(wallet, account, row) ? expiredSwapMessage
+        : 'The previous swap has not expired on-chain, or this wallet still has a transaction processing. Nothing was cleared.'
     }
     if (!publicSwapHash(hash)) return 'Open your wallet history and paste the public swap transaction hash. Do not submit another swap.'
     const [tx, receipt, block] = await Promise.all([

@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUpRight } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { quoteTestnetSwap, reconcileTestnetSwap, submitTestnetSwap, swapOutput, swapErrorMessage, testSwapCanSubmit, type SwapSide, type TestSwapQuote } from './lib/elysium-test-swap'
+import { expiredSwapMessage, PreviousSwapNeedsReview, quoteTestnetSwap, reconcileTestnetSwap, submitTestnetSwap, swapOutput, swapErrorMessage, testSwapCanSubmit, type SwapSide, type TestSwapQuote } from './lib/elysium-test-swap'
 import { connectBridgeWallet } from './lib/elysium-bridge-wallet'
 import type { MarketWallet } from './lib/elysium-market-auth'
 
@@ -12,6 +12,7 @@ export default function TestnetSwap({wallet, wallets, onWalletChange}: {wallet?:
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
+  const recovery = useRef<HTMLDetailsElement>(null)
   const to = from === 'HYPE' ? 'USDC' : 'HYPE'
   async function run(action: 'quote' | 'swap' | 'recover' | 'expire') {
     if (lock.current) return
@@ -29,8 +30,15 @@ export default function TestnetSwap({wallet, wallets, onWalletChange}: {wallet?:
       const account = await connectBridgeWallet(wallet.provider, 99801)
       const result = await submitTestnetSwap(quote, wallet.provider, account)
       setQuote(null)
+      if (result.expiredAttemptCleared) { setRecoveryHash(''); setMessage(expiredSwapMessage); return }
       setMessage(result.confirmed ? 'Testnet swap confirmed. See your wallet for the receipt.' : 'Submitted. Check the same hash in your wallet before retrying: ' + result.hash)
-    } catch (error) { setMessage(error instanceof Error ? swapErrorMessage(error, from) : 'The swap could not be verified.') }
+    } catch (error) {
+      if (error instanceof PreviousSwapNeedsReview) {
+        if (recovery.current) recovery.current.open = true
+        if (error.swapHash) setRecoveryHash(error.swapHash)
+      }
+      setMessage(error instanceof Error ? swapErrorMessage(error, from) : 'The swap could not be verified.')
+    }
     finally { setBusy(false); lock.current = false }
   }
   function selectSide(next: SwapSide) {
@@ -71,7 +79,7 @@ export default function TestnetSwap({wallet, wallets, onWalletChange}: {wallet?:
         : <p className="bridge-hint">Quote-only preview. Swap signing is off.</p>)}
       {quote && testSwapCanSubmit && !wallet && <p className="bridge-hint">Open this page in an EVM wallet to continue.</p>}
       {message && <p role="status" className="bridge-hint">{message}</p>}
-      {testSwapCanSubmit && <details className="bridge-swap-recovery"><summary>Check previous swap</summary>
+      {testSwapCanSubmit && <details ref={recovery} className="bridge-swap-recovery"><summary>Check previous swap</summary>
         <div className="bridge-options">
           <label htmlFor="test-swap-previous-hash">Public swap hash</label>
           <input id="test-swap-previous-hash" placeholder="0x…" value={recoveryHash} disabled={busy} onChange={event=>setRecoveryHash(event.target.value)}/>
