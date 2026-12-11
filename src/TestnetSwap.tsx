@@ -1,9 +1,10 @@
+import { ArrowDown, ArrowUpRight } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { quoteTestnetSwap, reconcileTestnetSwap, submitTestnetSwap, swapOutput, testSwapCanSubmit, type SwapSide, type TestSwapQuote } from './lib/elysium-test-swap'
 import { connectBridgeWallet } from './lib/elysium-bridge-wallet'
 import type { MarketWallet } from './lib/elysium-market-auth'
 
-export default function TestnetSwap({wallet}: {wallet?: MarketWallet}) {
+export default function TestnetSwap({wallet, wallets, onWalletChange}: {wallet?: MarketWallet; wallets: MarketWallet[]; onWalletChange: (id: string) => void}) {
   const [from, setFrom] = useState<SwapSide>('HYPE')
   const [amount, setAmount] = useState('')
   const [quote, setQuote] = useState<TestSwapQuote | null>(null)
@@ -31,26 +32,50 @@ export default function TestnetSwap({wallet}: {wallet?: MarketWallet}) {
     } catch (error) { setMessage(error instanceof Error ? error.message.split('\n')[0].slice(0,240) : 'The swap could not be verified.') }
     finally { setBusy(false); lock.current = false }
   }
-  return <section className="bridge-panel" aria-label="Public testnet swap">
-    <h2>Swap test HYPE and USDC</h2>
-    <p className="bridge-hint">Public wallet swap on Elysium Testnet. It does not spend from or deposit into a private Vault. Test tokens have no cash value.</p>
-    <form className="bridge-options" onSubmit={event=>{event.preventDefault();void run('quote')}}>
-      <label htmlFor="test-swap-from">Pay with</label>
-      <select id="test-swap-from" value={from} disabled={busy} onChange={event=>{setFrom(event.target.value as SwapSide);setQuote(null);setMessage('')}}>
-        <option value="HYPE">Test HYPE</option><option value="USDC">Test USDC</option>
-      </select>
-      <label htmlFor="test-swap-amount">Amount</label>
-      <input id="test-swap-amount" inputMode="decimal" value={amount} disabled={busy} required onChange={event=>{setAmount(event.target.value);setQuote(null);setMessage('')}}/>
-      <button type="submit" className="bridge-primary" disabled={busy}>Get testnet quote</button>
-    </form>
-    {quote && <div aria-live="polite"><p>Estimated receive: {swapOutput(quote)} test {to}</p><p>Minimum receive: {swapOutput(quote, true)} test {to}</p>
-      {testSwapCanSubmit ? <button type="button" className="bridge-back" disabled={busy || !wallet} onClick={()=>void run('swap')}>Review in wallet</button> : <p>Quote-only preview. Swap signing is off.</p>}
-    </div>}
-    {testSwapCanSubmit && <details><summary>Check previous swap</summary>
-      <label htmlFor="test-swap-previous-hash">Public swap hash (only if the wallet did not return it)</label>
-      <input id="test-swap-previous-hash" value={recoveryHash} disabled={busy} onChange={event=>setRecoveryHash(event.target.value)}/>
-      <button type="button" className="bridge-back" disabled={busy || !wallet} onClick={()=>void run('recover')}>Check previous swap</button>
-    </details>}
-    {message && <p role="status" className="bridge-hint">{message}</p>}
+  function selectSide(next: SwapSide) {
+    if (next === from) return
+    setFrom(next); setAmount(''); setQuote(null); setMessage('')
+  }
+  return <section className="bridge-swap" aria-labelledby="swap-heading">
+    <div className="bridge-lead">
+      <div className="bridge-mono bridge-accent">ELYSIUM TESTNET</div>
+      <h1 id="swap-heading">Swap</h1>
+      <p>Swap test HYPE and USDC in your connected wallet.</p>
+    </div>
+    <div className="bridge-swap-flow">
+      <div className="bridge-segments" role="group" aria-label="Swap direction">
+        <button type="button" aria-pressed={from === 'HYPE'} disabled={busy} onClick={() => selectSide('HYPE')}>HYPE to USDC</button>
+        <button type="button" aria-pressed={from === 'USDC'} disabled={busy} onClick={() => selectSide('USDC')}>USDC to HYPE</button>
+      </div>
+      <form onSubmit={event=>{event.preventDefault();void run('quote')}}>
+        {wallets.length > 1 && <div className="bridge-options">
+          <label htmlFor="test-swap-wallet">Wallet</label>
+          <select id="test-swap-wallet" value={wallet?.id ?? ''} disabled={busy} onChange={event=>{onWalletChange(event.target.value);setQuote(null);setMessage('')}}>
+            {wallets.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}
+          </select>
+        </div>}
+        <div className="bridge-options">
+          <label htmlFor="test-swap-amount">Amount in test {from}</label>
+          <input id="test-swap-amount" inputMode="decimal" placeholder="0.0" maxLength={24} value={amount} disabled={busy} required onChange={event=>{setAmount(event.target.value);setQuote(null);setMessage('')}}/>
+        </div>
+        <dl className="bridge-details" aria-live="polite">
+          <div><dt><ArrowDown size={14} aria-hidden="true"/> Estimated receive</dt><dd>{quote ? swapOutput(quote) : '—'} test {to}</dd></div>
+          {quote && <div><dt>Minimum receive</dt><dd>{swapOutput(quote, true)} test {to}</dd></div>}
+        </dl>
+        <button type="submit" className={quote && testSwapCanSubmit ? 'bridge-back bridge-swap-refresh' : 'bridge-primary'} disabled={busy}>{busy ? 'Working…' : 'Get quote'}</button>
+      </form>
+      {quote && (testSwapCanSubmit
+        ? <button type="button" className="bridge-primary" disabled={busy || !wallet} onClick={()=>void run('swap')}>Review in wallet <ArrowUpRight size={18} aria-hidden="true"/></button>
+        : <p className="bridge-hint">Quote-only preview. Swap signing is off.</p>)}
+      {quote && testSwapCanSubmit && !wallet && <p className="bridge-hint">Open this page in an EVM wallet to continue.</p>}
+      {message && <p role="status" className="bridge-hint">{message}</p>}
+      {testSwapCanSubmit && <details className="bridge-swap-recovery"><summary>Check previous swap</summary>
+        <div className="bridge-options">
+          <label htmlFor="test-swap-previous-hash">Public swap hash</label>
+          <input id="test-swap-previous-hash" placeholder="0x…" value={recoveryHash} disabled={busy} onChange={event=>setRecoveryHash(event.target.value)}/>
+        </div>
+        <button type="button" className="bridge-back" disabled={busy || !wallet} onClick={()=>void run('recover')}>Check status</button>
+      </details>}
+    </div>
   </section>
 }

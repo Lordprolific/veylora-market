@@ -1,7 +1,7 @@
 import '@fontsource-variable/inter-tight/wght.css'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowDown, ArrowUpRight, Check, CircleHelp, RotateCcw } from 'lucide-react'
+import { ArrowDown, ArrowLeftRight, ArrowUpRight, Check, Repeat2, CircleHelp, RotateCcw } from 'lucide-react'
 import { formatEther } from 'viem'
 import type { Address, Hash } from 'viem'
 import { preferredMarketWallet, watchMarketWallets, type MarketWallet } from './lib/elysium-market-auth'
@@ -39,7 +39,7 @@ const stateCopy: Record<BridgeResult['state'], string> = {
   'wallet-confirmed': 'Elysium Testnet wallet delivery confirmed. This has not funded a private vault balance.',
 }
 
-function BridgeTracker({ direction, choose }: { direction: Direction; choose: (value: Direction) => void }) {
+function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; choose: (value: Direction) => void; swapOpen: boolean }) {
   const reverse = direction === 'withdraw'
   const sourceName = reverse ? 'Elysium Testnet' : 'HyperEVM Testnet'
   const key = reverse ? SESSION_KEY + '.withdraw' : SESSION_KEY
@@ -189,6 +189,13 @@ function BridgeTracker({ direction, choose }: { direction: Direction; choose: (v
       <span className="bridge-chip">TESTNET{import.meta.env.VITE_HYPE_BRIDGE_ENABLED === 'true' ? '' : ' · PREVIEW'}</span>
     </header>
     <main className="bridge-main">
+      <div className={testSwapQuoteEnabled ? 'bridge-workspace' : undefined}>
+      {testSwapQuoteEnabled && <nav className="bridge-sidebar" aria-label="Bridge tools">
+        <a href="#bridge" aria-current={!swapOpen ? 'page' : undefined}><ArrowLeftRight size={17} aria-hidden="true"/> Bridge</a>
+        <a href="#swap" aria-current={swapOpen ? 'page' : undefined}><Repeat2 size={17} aria-hidden="true"/> Swap</a>
+      </nav>}
+      <div className="bridge-content">
+      <div hidden={swapOpen}>
       <div className="bridge-lead">
         <div className="bridge-mono bridge-accent">01 / CROSS-CHAIN FUNDING</div>
         <h1>Testnet Bridge</h1>
@@ -280,13 +287,23 @@ function BridgeTracker({ direction, choose }: { direction: Direction; choose: (v
           <p className="bridge-hint">This tab remembers the public hash across refreshes. Clearing it removes it from this tab. Only your wallet can approve and sign a bridge transaction. VeyLora never handles your private key.</p>
         </section>
       </div>
-      {testSwapQuoteEnabled && <TestnetSwap wallet={wallet}/>}
+      </div>
+      {testSwapQuoteEnabled && <div hidden={!swapOpen}><TestnetSwap wallet={wallet} wallets={wallets} onWalletChange={setWalletId}/></div>}
+      </div>
+      </div>
       <footer className="bridge-footer"><span>VEYLORA MARKET</span><a href="/vault">Open testnet vault <ArrowUpRight size={14} aria-hidden="true"/></a></footer>
     </main>
   </div>
 }
 
 function App() {
+  const isSwap = () => testSwapQuoteEnabled && window.location.hash === '#swap'
+  const [swapOpen, setSwapOpen] = useState(isSwap)
+  useEffect(() => {
+    const sync = () => setSwapOpen(isSwap())
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [])
   const [direction, setDirection] = useState<Direction>(() => {
     try { return sessionStorage.getItem(SESSION_KEY + '.direction') === 'withdraw' ? 'withdraw' : 'deposit' } catch { return 'deposit' }
   })
@@ -294,7 +311,7 @@ function App() {
     setDirection(next)
     try { sessionStorage.setItem(SESSION_KEY + '.direction', next) } catch { /* In-memory direction is enough. */ }
   }
-  return <BridgeTracker key={direction} direction={direction} choose={choose}/>
+  return <BridgeTracker key={direction} direction={direction} choose={choose} swapOpen={swapOpen}/>
 }
 
 createRoot(document.getElementById('root')!).render(<App/>)
