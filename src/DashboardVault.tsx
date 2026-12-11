@@ -562,7 +562,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
       </div>
       <div className="hype-vault-controls" ref={paymentPanel}>
         <div className="hype-vault-panel-title">
-          <h3 ref={actionHeading} tabIndex={-1}>{vaultActions.find(action => action.key === mode)?.title}</h3>
+          <h3 ref={actionHeading} tabIndex={-1}>{vaultActions.find(action => action.key === mode)?.title.replace('HYPE', asset)}</h3>
         </div>
           {link && <div className="hype-vault-state">
             <b>{invoice ? `Review request for ${invoice.amount} test ${asset}` : giveaway ? 'Giveaway link loaded' : 'Encrypted claim link loaded'}</b>

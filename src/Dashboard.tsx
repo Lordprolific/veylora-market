@@ -16,6 +16,10 @@ type RecordRow = { id: string; title: string; time: string; description: string;
 declare const __VEY_MARKET_PREVIEW__: boolean
 const vaultEnabled = readHypeVaultConfig() !== null
 const vaultRehearsal = __VEY_MARKET_PREVIEW__ && import.meta.env.VITE_USDC_VAULT_PREVIEW === 'true' && import.meta.env.VITE_TESTNET_VAULT_ASSET === 'USDC'
+const configuredVaultActions = vaultRehearsal ? vaultActions.map(action => ({
+  ...action,
+  label: action.label.replace('HYPE', 'USDC'),
+})) : vaultActions
 const bridgeEnabled = __VEY_MARKET_PREVIEW__ || import.meta.env.VITE_HYPE_BRIDGE_ENABLED === 'true'
 const bridgePath = '/private-bridge/'
 const sections = [
@@ -25,8 +29,8 @@ const sections = [
   { id: 'activity', name: 'Activity', icon: Activity, title: 'Activity', description: 'A record of HYPE requests and offers from your marketplace account.' },
 ] as const
 type Section = typeof sections[number]['id']
-const mobileVaultActions = vaultActions.filter(action => action.key !== 'deposit' && action.key !== 'withdraw')
-const secondaryVaultActions = vaultActions.filter(action => action.key === 'deposit' || action.key === 'withdraw')
+const mobileVaultActions = configuredVaultActions.filter(action => action.key !== 'deposit' && action.key !== 'withdraw')
+const secondaryVaultActions = configuredVaultActions.filter(action => action.key === 'deposit' || action.key === 'withdraw')
 const vaultHref = (view: VaultView) => view === 'pay' ? vaultPath : vaultPath + vaultViewHash(view)
 const dealViews = ['Requests', 'Offers', 'Settlement'] as const
 type DealView = typeof dealViews[number]
@@ -330,7 +334,7 @@ export default function Dashboard() {
         {sections.map(({ id, name, icon: Icon }) => <Fragment key={id}>
           <a onClick={followWorkspaceLink} href={id === 'vault' ? vaultPath : id === 'overview' ? '/dashboard' : '/dashboard#' + id} aria-current={section === id ? 'page' : undefined}><Icon size={17} aria-hidden="true"/><span>{name}</span></a>
           {id === 'vault' && <div className="vy-dash-vault-nav" role="group" aria-label="Vault actions">
-            {vaultActions.map(({ key, label, icon: ActionIcon }) => <a key={key} onClick={followWorkspaceLink} href={key === 'pay' ? vaultPath : vaultPath + vaultViewHash(key)} aria-current={section === 'vault' && vaultView === key ? 'location' : undefined}>
+            {configuredVaultActions.map(({ key, label, icon: ActionIcon }) => <a key={key} onClick={followWorkspaceLink} href={key === 'pay' ? vaultPath : vaultPath + vaultViewHash(key)} aria-current={section === 'vault' && vaultView === key ? 'location' : undefined}>
               <ActionIcon size={15} aria-hidden="true"/><span>{label}</span>
             </a>)}
           </div>}
