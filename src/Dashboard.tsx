@@ -363,13 +363,15 @@ export default function Dashboard() {
         </Fragment>)}
         {bridgeEnabled && <a href={bridgePath}><ArrowLeftRight size={17} aria-hidden="true"/><span>Bridge</span></a>}
       </nav>
-      <a className="vy-dash-explore" href="/marketplace">Explore marketplace <ArrowUpRight size={15} aria-hidden="true"/></a>
-      {profileKey && profile && <button type="button" className="vy-profile-trigger" aria-label="Edit profile" aria-haspopup="dialog"
-        onClick={() => setProfileEditorKey(profileKey)}>
-        <WorkspaceAvatar profile={profile} />
-        <span><strong>{profile.name || 'Your profile'}</strong><small>Edit profile</small></span>
-        <ChevronRight size={15} aria-hidden="true" />
-      </button>}
+      <div className="vy-profile-sidebar-group">
+        <a className="vy-dash-explore" href="/marketplace">Explore marketplace <ArrowUpRight size={15} aria-hidden="true"/></a>
+        {profileKey && profile && <button type="button" className="vy-profile-trigger" aria-label="Edit profile" aria-haspopup="dialog"
+          onClick={() => setProfileEditorKey(profileKey)}>
+          <WorkspaceAvatar profile={profile} />
+          <span><strong>{profile.name || 'Your profile'}</strong><small>Edit profile</small></span>
+          <ChevronRight size={15} aria-hidden="true" />
+        </button>}
+      </div>
     </aside>
 
     <main className="vy-dash-main">
