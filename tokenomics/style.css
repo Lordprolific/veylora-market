@@ -15,3 +15,9 @@
   .mark{display:grid;position:absolute;z-index:-1;right:-14%;top:0;width:min(58%,240px);opacity:.13;pointer-events:none}
   .top .links{gap:12px 18px}
 }
+
+/* Keep the countdown trigger and schedule in the tokenomics palette. */
+#editorial-launch-countdown .vey-launch-compact {
+  --panel:var(--vey-panel);
+  --rule:var(--line);
+}
