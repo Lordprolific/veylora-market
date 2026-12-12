@@ -1,0 +1,45 @@
+/* Dashboard palettes only. The site theme and Vault controls keep their own settings. */
+.vy-dashboard[data-workspace-theme=graphite] {
+  --vey-paper:#1b2027; --vey-panel:#252c35; --vey-ink:#edf1f6;
+  --vey-muted:#b6beca; --vey-line:#505c6b; --vey-hover:#303a46;
+  --vy-theme-canvas:#1b2027; --vy-theme-error:#ffaaa3;
+  color-scheme:dark;
+}
+.vy-dashboard[data-workspace-theme=porcelain] {
+  --vey-paper:#f8f6f0; --vey-panel:#f0ece3; --vey-ink:#242321;
+  --vey-muted:#5d574f; --vey-line:#c8c1b3; --vey-hover:#e8e2d7;
+  --vy-theme-canvas:#f8f6f0; --vy-theme-error:#a23d35;
+  color-scheme:light;
+}
+:root .vy-dashboard[data-workspace-theme]:not([data-workspace-theme=classic]) {
+  background:var(--vy-theme-canvas);
+  color:var(--vey-ink);
+}
+:root .vy-dashboard[data-workspace-theme]:not([data-workspace-theme=classic])::before { content:none; }
+.vy-dashboard[data-workspace-theme=graphite] :is(.vy-dash-brand img,.vy-profile-brand-image) { filter:invert(1); }
+.vy-dashboard[data-workspace-theme=porcelain] :is(.vy-dash-brand img,.vy-profile-brand-image) { filter:none; }
+.vy-dashboard:is([data-workspace-theme=graphite],[data-workspace-theme=porcelain]) .vy-profile-dialog .vy-profile-actions .vy-profile-save {
+  background:var(--vey-ink); color:var(--vey-paper); border-color:var(--vey-ink);
+}
+.vy-dashboard[data-workspace-theme]:not([data-workspace-theme=classic]) .vy-profile-error { color:var(--vy-theme-error); }
+.vy-profile-appearance { margin:0; padding:0; border:0; min-width:0; }
+.vy-profile-appearance legend { font-size:.86rem; font-weight:550; margin-bottom:.48rem; padding:0; }
+.vy-profile-theme-swatches { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.4rem; }
+.vy-profile-theme-swatches button {
+  display:grid; gap:.38rem; align-content:center; padding:.36rem; min-height:65px; text-align:center;
+  color:var(--vey-ink); background:var(--vey-paper); border:1px solid var(--vey-line);
+  border-radius:8px; font:550 .76rem/1.2 var(--vey-sans); cursor:pointer;
+}
+.vy-profile-theme-swatches button[aria-pressed=true] { border-color:var(--vey-ink); box-shadow:inset 0 0 0 1px var(--vey-ink); }
+.vy-profile-theme-sample {
+  --swatch-paper:#141417; --swatch-panel:#33343a; --swatch-ink:#f0f0f0;
+  display:grid; grid-template-columns:.28fr 1fr; grid-template-rows:1fr 1fr; align-items:center; gap:4px;
+  min-height:28px; background:var(--swatch-paper); border-radius:4px; padding:4px; border:1px solid #8886;
+}
+.vy-profile-theme-swatches button[data-swatch=graphite] .vy-profile-theme-sample { --swatch-paper:#1b2027; --swatch-panel:#505c6b; --swatch-ink:#edf1f6; }
+.vy-profile-theme-swatches button[data-swatch=porcelain] .vy-profile-theme-sample { --swatch-paper:#f8f6f0; --swatch-panel:#ded7c8; --swatch-ink:#242321; }
+:root[data-theme=light] .vy-profile-theme-swatches button[data-swatch=classic] .vy-profile-theme-sample { --swatch-paper:#fff; --swatch-panel:#dedede; --swatch-ink:#161616; }
+.vy-profile-theme-sample i { display:block; height:100%; border-radius:2px; background:var(--swatch-panel); }
+.vy-profile-theme-sample i:first-child { grid-row:span 2; }
+.vy-profile-theme-sample b { width:40%; height:2px; background:var(--swatch-ink); border-radius:3px; }
+.vy-dashboard .vy-profile-appearance p { font-size:.8rem; margin:.45rem 0 0; }

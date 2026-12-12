@@ -5,8 +5,10 @@ export function workspaceProfileStorageKey(address: string | null) {
 }
 export const workspaceIcons = ['veylora', 'orbit', 'moon', 'spark', 'gem', 'compass'] as const
 export type WorkspaceIcon = typeof workspaceIcons[number]
-export type WorkspaceProfile = { name: string; icon: WorkspaceIcon; photo: string | null }
-const blank: WorkspaceProfile = { name: '', icon: 'veylora', photo: null }
+export const workspaceThemes = ['classic', 'graphite', 'porcelain'] as const
+export type WorkspaceTheme = typeof workspaceThemes[number]
+export type WorkspaceProfile = { name: string; icon: WorkspaceIcon; photo: string | null; theme: WorkspaceTheme }
+const blank: WorkspaceProfile = { name: '', icon: 'veylora', photo: null, theme: 'classic' }
 const photoPattern = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/
 
 export function cleanWorkspaceName(name: string) {
@@ -20,6 +22,7 @@ export function decodeWorkspaceProfile(saved: string | null): WorkspaceProfile {
     return {
       name: typeof value.name === 'string' ? cleanWorkspaceName(value.name) : '',
       icon: workspaceIcons.includes(value.icon) ? value.icon : 'veylora',
+      theme: workspaceThemes.includes(value.theme) ? value.theme : 'classic',
       photo: typeof value.photo === 'string' && value.photo.length <= 120_000 && photoPattern.test(value.photo) ? value.photo : null,
     }
   } catch {

@@ -6,7 +6,7 @@ import { Activity, ArrowLeftRight, ArrowUpRight, ChevronRight, CircleAlert, File
 import DashboardVault from './DashboardVault'
 import PaymentNotifications from './PaymentNotifications'
 import WorkspaceProfileEditor, { WorkspaceAvatar } from './WorkspaceProfile'
-import { readWorkspaceProfile, workspaceProfileStorageKey, type WorkspaceProfile } from './lib/workspace-profile'
+import { readWorkspaceProfile, workspaceProfileStorageKey, type WorkspaceProfile, type WorkspaceTheme } from './lib/workspace-profile'
 import { isVaultPath, vaultEntryEvent, vaultEntryLink, vaultPath } from './lib/hype-payment-links'
 import { readHypeVaultConfig } from './lib/hype-vault-config'
 import { connectElysiumMarket, linkedElysiumWallet, preferredMarketWallet, readMarketWallet, rememberMarketWallet, watchMarketWallets, type MarketWallet } from './lib/elysium-market-auth'
@@ -116,11 +116,16 @@ export default function Dashboard() {
   const verified = Boolean(provider && activeProvider.current === provider && linkedAddress && linkedAddress === activeAddress)
   const profileKey = workspaceProfileStorageKey(verified && userId ? linkedAddress : null)
   const [profileEditorKey, setProfileEditorKey] = useState<string | null>(null)
+  const [themePreview, setThemePreview] = useState<{ key: string; theme: WorkspaceTheme } | null>(null)
   const [savedProfile, setSavedProfile] = useState<{ key: string; value: WorkspaceProfile } | null>(null)
   const storedProfile = useMemo(() => profileKey ? readWorkspaceProfile(profileKey) : null, [profileKey])
   const profile = profileKey && savedProfile?.key === profileKey ? savedProfile.value : storedProfile
 
+  const appearance = profileKey && profileEditorKey === profileKey && themePreview?.key === profileKey
+    ? themePreview.theme : profile?.theme ?? 'classic'
+
   useLayoutEffect(() => {
+    setThemePreview(preview => preview?.key === profileKey ? preview : null)
     setProfileEditorKey(openKey => openKey === profileKey ? openKey : null)
   }, [profileKey])
 
@@ -349,7 +354,7 @@ export default function Dashboard() {
   const matches = (rows: RecordRow[]) => rows.filter(row => `${row.title} ${row.description} ${row.status}`.toLowerCase().includes(queryText))
   const dealRows = dealView === 'Requests' ? requestRows : dealView === 'Offers' ? offerRows : settlementRows
 
-  return <div className="vy-dashboard">
+  return <div className="vy-dashboard" data-workspace-theme={appearance}>
     <aside className="vy-dash-sidebar">
       <a className="vy-dash-brand" href="/" aria-label="Veylora home"><img src="/veylora-mark.svg" alt="" width={29} height={29}/><span>Veylora Market</span></a>
       <nav className="vy-dash-nav" aria-label="Dashboard">
@@ -483,7 +488,9 @@ export default function Dashboard() {
     </dialog>
     {profileKey && profile && profileEditorKey === profileKey && <WorkspaceProfileEditor
       key={profileKey} profile={profile} storageKey={profileKey}
-      onSave={value => setSavedProfile({ key: profileKey, value })} onClose={() => setProfileEditorKey(null)} />}
+      onSave={value => setSavedProfile({ key: profileKey, value })}
+      onThemePreview={theme => setThemePreview({ key: profileKey, theme })}
+      onClose={() => { setThemePreview(null); setProfileEditorKey(null) }} />}
   </div>
 }
 

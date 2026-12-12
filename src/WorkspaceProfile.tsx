@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Compass, Gem, Moon, Orbit, Sparkles, Upload, X } from 'lucide-react'
-import { cleanWorkspaceName, makeWorkspaceAvatar, workspaceIcons, type WorkspaceIcon, type WorkspaceProfile } from './lib/workspace-profile'
+import { cleanWorkspaceName, makeWorkspaceAvatar, workspaceIcons, workspaceThemes, type WorkspaceIcon, type WorkspaceProfile, type WorkspaceTheme } from './lib/workspace-profile'
 import './workspace-profile.css'
+import './workspace-appearance.css'
 
 const iconLabels: Record<WorkspaceIcon,string> = { veylora:'VeyLora', orbit:'Orbit', moon:'Moon', spark:'Spark', gem:'Gem', compass:'Compass' }
+const themeNames: Record<WorkspaceTheme,string> = { classic:'Classic', graphite:'Graphite', porcelain:'Porcelain' }
 const icons = { orbit:Orbit, moon:Moon, spark:Sparkles, gem:Gem, compass:Compass }
 
 export function WorkspaceAvatar({ profile, className = '' }: { profile: WorkspaceProfile; className?: string }) {
@@ -15,8 +17,8 @@ export function WorkspaceAvatar({ profile, className = '' }: { profile: Workspac
   </span>
 }
 
-export default function WorkspaceProfileEditor({ profile, storageKey, onSave, onClose }: {
-  profile: WorkspaceProfile; storageKey: string; onSave: (profile: WorkspaceProfile) => void; onClose: () => void
+export default function WorkspaceProfileEditor({ profile, storageKey, onSave, onClose, onThemePreview }: {
+  profile: WorkspaceProfile; storageKey: string; onSave: (profile: WorkspaceProfile) => void; onClose: () => void; onThemePreview: (theme: WorkspaceTheme) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [draft, setDraft] = useState(profile)
@@ -70,7 +72,7 @@ export default function WorkspaceProfileEditor({ profile, storageKey, onSave, on
         <div>{workspaceIcons.map(icon => <button type="button" key={icon} aria-label={iconLabels[icon]} title={iconLabels[icon]}
           aria-pressed={!draft.photo && draft.icon === icon} disabled={processing}
           onClick={() => { setDraft(p => ({ ...p, icon, photo:null })); setError('') }}>
-          <WorkspaceAvatar profile={{ name:'', icon, photo:null }} />
+          <WorkspaceAvatar profile={{ name:'', icon, photo:null, theme:draft.theme }} />
         </button>)}</div>
       </fieldset>
       <div className="vy-profile-upload-row">
@@ -81,7 +83,18 @@ export default function WorkspaceProfileEditor({ profile, storageKey, onSave, on
         </label>
         {draft.photo && <button type="button" className="vy-profile-remove" onClick={() => setDraft(p => ({ ...p, photo:null }))} disabled={processing}>Remove photo</button>}
       </div>
-      <p className="vy-profile-privacy">Your name and photo are saved for this wallet in this browser only.</p>
+      <fieldset className="vy-profile-appearance">
+        <legend>Appearance</legend>
+        <div className="vy-profile-theme-swatches">
+          {workspaceThemes.map(theme => <button key={theme} type="button" aria-pressed={draft.theme === theme} data-swatch={theme}
+            onClick={() => { setDraft(p => ({ ...p, theme })); onThemePreview(theme) }}>
+            <span className="vy-profile-theme-sample" aria-hidden="true"><i /><b /><i /></span>
+            <span>{themeNames[theme]}</span>
+          </button>)}
+        </div>
+        <p>Tap a theme to preview it. Save to keep it.</p>
+      </fieldset>
+      <p className="vy-profile-privacy">Profile and appearance are saved for this wallet in this browser only.</p>
       {error && <p role="alert" className="vy-profile-error">{error}</p>}
       <div className="vy-profile-actions">
         <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>
