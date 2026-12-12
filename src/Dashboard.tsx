@@ -5,6 +5,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { Activity, ArrowLeftRight, ArrowUpRight, ChevronRight, CircleAlert, FileText, LayoutGrid, LockKeyhole, Menu, RefreshCw, Search, Wallet, X } from 'lucide-react'
 import DashboardVault from './DashboardVault'
 import PaymentNotifications from './PaymentNotifications'
+import WorkspaceProfileEditor, { WorkspaceAvatar } from './WorkspaceProfile'
+import { readWorkspaceProfile, workspaceProfileKey } from './lib/workspace-profile'
 import { isVaultPath, vaultEntryEvent, vaultEntryLink, vaultPath } from './lib/hype-payment-links'
 import { readHypeVaultConfig } from './lib/hype-vault-config'
 import { connectElysiumMarket, linkedElysiumWallet, preferredMarketWallet, readMarketWallet, rememberMarketWallet, watchMarketWallets, type MarketWallet } from './lib/elysium-market-auth'
@@ -87,6 +89,15 @@ export default function Dashboard() {
     const url = import.meta.env.VITE_SUPABASE_URL, key = import.meta.env.VITE_SUPABASE_ANON_KEY
     return url && key ? createClient(url, key) : null
   })
+  const [profile, setProfile] = useState(readWorkspaceProfile)
+  const [profileEditorOpen, setProfileEditorOpen] = useState(false)
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (!event.key || event.key === workspaceProfileKey) setProfile(readWorkspaceProfile())
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [])
   const [markets, setMarkets] = useState<MarketRow[]>([])
   const [bids, setBids] = useState<BidRow[]>([])
   const [offerMarkets, setOfferMarkets] = useState<OfferMarket[]>([])
@@ -344,6 +355,12 @@ export default function Dashboard() {
         {bridgeEnabled && <a href={bridgePath}><ArrowLeftRight size={17} aria-hidden="true"/><span>Bridge</span></a>}
       </nav>
       <a className="vy-dash-explore" href="/marketplace">Explore marketplace <ArrowUpRight size={15} aria-hidden="true"/></a>
+      <button type="button" className="vy-profile-trigger" aria-label="Edit profile" aria-haspopup="dialog"
+        onClick={() => setProfileEditorOpen(true)}>
+        <WorkspaceAvatar profile={profile} />
+        <span><strong>{profile.name || 'Your profile'}</strong><small>Edit profile</small></span>
+        <ChevronRight size={15} aria-hidden="true" />
+      </button>
     </aside>
 
     <main className="vy-dash-main">
@@ -353,7 +370,10 @@ export default function Dashboard() {
         <a href={usdcVaultPath} aria-current={isUsdcVaultPage() ? 'page' : undefined}>USDC</a>
       </nav>}
       <div className="vy-dash-heading">
-        <div><h1>{currentSection.title}</h1><p>{currentSection.description}</p></div>
+        <div className={section === 'overview' ? 'vy-profile-greeting' : undefined}>
+          {section === 'overview' && (profile.name || profile.photo || profile.icon !== 'veylora') && <WorkspaceAvatar profile={profile} />}
+          <div><h1>{section === 'overview' && profile.name ? `Welcome, ${profile.name}` : currentSection.title}</h1><p>{currentSection.description}</p></div>
+        </div>
         {section !== 'vault' && <a className="vy-dash-button vy-dash-primary vy-dash-desktop-pay" onClick={followWorkspaceLink} href={vaultPath}><LockKeyhole size={16} aria-hidden="true"/> {vaultEnabled ? 'Pay privately' : 'Preview Vault'}</a>}
       </div>
       <section className="vy-dash-panel vy-dash-wallet" aria-labelledby="dash-wallet-title">
@@ -450,6 +470,7 @@ export default function Dashboard() {
         </nav>
       </div>
     </dialog>
+    {profileEditorOpen && <WorkspaceProfileEditor profile={profile} onSave={setProfile} onClose={() => setProfileEditorOpen(false)} />}
   </div>
 }
 
