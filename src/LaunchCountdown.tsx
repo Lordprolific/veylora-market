@@ -21,9 +21,11 @@ function FlipClock({ value }: { value: string }) {
   return <span role="timer" className="vey-launch-clock">
     <span className="vey-launch-clock-readable">{value}</span>
     <span aria-hidden="true" className="vey-launch-clock-faces">
-      {[...value].map((character, index) => /[0-9]/.test(character)
-        ? <FlipDigit key={index - value.length} digit={character} />
-        : <span key={index - value.length}>{character === ' ' ? '\u00a0' : character}</span>)}
+      {value.split(/([0-9]+)/).map((part, index, parts) => /^[0-9]+$/.test(part)
+        ? <span className="vey-launch-card" key={index - parts.length}>
+          {[...part].map((digit, position) => <FlipDigit key={position - part.length} digit={digit} />)}
+        </span>
+        : part && <span className="vey-launch-clock-separator" key={index - parts.length}>{part.replace(/ /g, '\u00a0')}</span>)}
     </span>
   </span>
 }
