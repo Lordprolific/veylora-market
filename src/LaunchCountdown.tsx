@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowUpRight, ChevronDown, Timer } from 'lucide-react'
-import { formatLaunchCountdown, launchMilestones } from './lib/launch-countdown'
+import { formatLaunchCountdown, isMainnetLaunchLive, launchMilestones } from './lib/launch-countdown'
 import './launch-countdown.css'
 
 function FlipDigit({ digit }: { digit: string }) {
@@ -33,10 +33,13 @@ function FlipClock({ value }: { value: string }) {
 export default function LaunchCountdown({ compact = false }: { compact?: boolean } = {}) {
   const [now, setNow] = useState(Date.now)
   const [open, setOpen] = useState(false)
+  const [releaseStatus, setReleaseStatus] = useState<unknown>(null)
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const id = useId()
   const next = launchMilestones.find(({ at }) => at > now)
+  const mainnetDue = now >= launchMilestones[0].at
+  const mainnetLive = isMainnetLaunchLive(now, releaseStatus)
 
   useEffect(() => {
     if (!next) return
@@ -50,6 +53,37 @@ export default function LaunchCountdown({ compact = false }: { compact?: boolean
       document.removeEventListener('visibilitychange', tick)
     }
   }, [next])
+
+  useEffect(() => {
+    if (!mainnetDue) return
+    let request: AbortController | undefined
+    const check = async () => {
+      if (document.visibilityState === 'hidden' || request) return
+      const controller = new AbortController()
+      request = controller
+      const timeout = window.setTimeout(() => controller.abort(), 8000)
+      try {
+        const response = await fetch('/veylora-mainnet-status.json', { cache: 'no-store', signal: controller.signal })
+        const status: unknown = response.ok ? await response.json() : null
+        if (!controller.signal.aborted) setReleaseStatus(status)
+      } catch {
+        if (!controller.signal.aborted) setReleaseStatus(null)
+      } finally {
+        window.clearTimeout(timeout)
+        request = undefined
+      }
+    }
+    void check()
+    const interval = window.setInterval(check, 60_000)
+    document.addEventListener('visibilitychange', check)
+    window.addEventListener('focus', check)
+    return () => {
+      request?.abort()
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', check)
+      window.removeEventListener('focus', check)
+    }
+  }, [mainnetDue])
 
   useEffect(() => {
     if (!open) return
@@ -71,12 +105,16 @@ export default function LaunchCountdown({ compact = false }: { compact?: boolean
 
   return <div className={compact ? 'vey-launch vey-launch-compact' : 'vey-launch'} ref={root}>
     <button className="vey-launch-button" type="button" ref={button} aria-expanded={open} aria-controls={id}
-      aria-label={next ? `Launch schedule: next up, ${next.name}` : 'Launch schedule: awaiting confirmation'}
+      aria-label={mainnetLive ? 'VeyLora mainnet is live. Open launch schedule' : next ? `Launch schedule: next up, ${next.name}` : 'Launch schedule: awaiting confirmation'}
       onClick={() => setOpen(value => !value)}>
-      <Timer size={17} aria-hidden="true" />
-      <span className="vey-launch-label">{next?.short ?? 'Launch schedule'}</span>
-      {next && <FlipClock key={next.iso} value={formatLaunchCountdown(next.at, now)} />}
-      <ChevronDown className="vey-launch-caret" size={13} aria-hidden="true" />
+      {mainnetLive
+        ? <span className="vey-launch-live"><span className="vey-launch-live-dot" aria-hidden="true" />VeyLora mainnet is live</span>
+        : <>
+          <Timer size={17} aria-hidden="true" />
+          <span className="vey-launch-label">{next?.short ?? 'Launch schedule'}</span>
+          {next && <FlipClock key={next.iso} value={formatLaunchCountdown(next.at, now)} />}
+          <ChevronDown className="vey-launch-caret" size={13} aria-hidden="true" />
+        </>}
     </button>
     <section className="vey-launch-panel" id={id} hidden={!open} aria-labelledby={id + '-title'}>
       <p className="vey-launch-date">Monday, 14 December 2026</p>
@@ -84,7 +122,7 @@ export default function LaunchCountdown({ compact = false }: { compact?: boolean
       <ul>{launchMilestones.map(({at, iso, name, venue, schedule}) => <li key={iso}>
         <div><strong>{name}</strong><span>{venue} · <time dateTime={iso}>{schedule}</time></span></div>
         <span className={at > now ? 'vey-launch-clock' : 'vey-launch-status'} role={at > now ? 'timer' : undefined}>
-          {at > now ? formatLaunchCountdown(at, now) : 'Awaiting confirmation'}
+          {at > now ? formatLaunchCountdown(at, now) : mainnetLive && at === launchMilestones[0].at ? 'Live' : 'Awaiting confirmation'}
         </span>
       </li>)}</ul>
       <a href="/roadmap/">View the roadmap <ArrowUpRight size={14} aria-hidden="true" /></a>

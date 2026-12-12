@@ -12,3 +12,9 @@ export function formatLaunchCountdown(at: number, now: number) {
   const clock = [Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60].map(pad).join(':')
   return days ? `${days}d ${clock}` : clock
 }
+
+export function isMainnetLaunchLive(now: number, status: unknown) {
+  if (now < launchMilestones[0].at || !status || typeof status !== 'object') return false
+  const release = status as { mainnet?: unknown; chainId?: unknown }
+  return release.mainnet === 'live' && release.chainId === 99901
+}
