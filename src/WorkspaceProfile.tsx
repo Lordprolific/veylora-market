@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Compass, Gem, Moon, Orbit, Sparkles, Upload, X } from 'lucide-react'
-import { cleanWorkspaceName, makeWorkspaceAvatar, workspaceIcons, workspaceProfileKey, type WorkspaceIcon, type WorkspaceProfile } from './lib/workspace-profile'
+import { cleanWorkspaceName, makeWorkspaceAvatar, workspaceIcons, type WorkspaceIcon, type WorkspaceProfile } from './lib/workspace-profile'
 import './workspace-profile.css'
 
 const iconLabels: Record<WorkspaceIcon,string> = { veylora:'VeyLora', orbit:'Orbit', moon:'Moon', spark:'Spark', gem:'Gem', compass:'Compass' }
@@ -15,8 +15,8 @@ export function WorkspaceAvatar({ profile, className = '' }: { profile: Workspac
   </span>
 }
 
-export default function WorkspaceProfileEditor({ profile, onSave, onClose }: {
-  profile: WorkspaceProfile; onSave: (profile: WorkspaceProfile) => void; onClose: () => void
+export default function WorkspaceProfileEditor({ profile, storageKey, onSave, onClose }: {
+  profile: WorkspaceProfile; storageKey: string; onSave: (profile: WorkspaceProfile) => void; onClose: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [draft, setDraft] = useState(profile)
@@ -43,7 +43,7 @@ export default function WorkspaceProfileEditor({ profile, onSave, onClose }: {
     if (processing) return
     const clean = { ...draft, name: cleanWorkspaceName(draft.name) }
     try {
-      window.localStorage.setItem(workspaceProfileKey, JSON.stringify(clean))
+      window.localStorage.setItem(storageKey, JSON.stringify(clean))
     } catch {
       setError('Your browser couldn’t save this profile on this device.')
       return
@@ -81,7 +81,7 @@ export default function WorkspaceProfileEditor({ profile, onSave, onClose }: {
         </label>
         {draft.photo && <button type="button" className="vy-profile-remove" onClick={() => setDraft(p => ({ ...p, photo:null }))} disabled={processing}>Remove photo</button>}
       </div>
-      <p className="vy-profile-privacy">Your name and photo are saved in this browser only.</p>
+      <p className="vy-profile-privacy">Your name and photo are saved for this wallet in this browser only.</p>
       {error && <p role="alert" className="vy-profile-error">{error}</p>}
       <div className="vy-profile-actions">
         <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>

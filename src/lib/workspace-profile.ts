@@ -1,4 +1,8 @@
-export const workspaceProfileKey = 'veylora:workspace-profile:v1'
+export function workspaceProfileStorageKey(address: string | null) {
+  return address && /^0x[0-9a-f]{40}$/i.test(address)
+    ? 'veylora:workspace-profile:v2:' + address.toLowerCase()
+    : null
+}
 export const workspaceIcons = ['veylora', 'orbit', 'moon', 'spark', 'gem', 'compass'] as const
 export type WorkspaceIcon = typeof workspaceIcons[number]
 export type WorkspaceProfile = { name: string; icon: WorkspaceIcon; photo: string | null }
@@ -23,8 +27,8 @@ export function decodeWorkspaceProfile(saved: string | null): WorkspaceProfile {
   }
 }
 
-export function readWorkspaceProfile() {
-  try { return decodeWorkspaceProfile(window.localStorage.getItem(workspaceProfileKey)) }
+export function readWorkspaceProfile(storageKey: string) {
+  try { return decodeWorkspaceProfile(window.localStorage.getItem(storageKey)) }
   catch { return blank }
 }
 

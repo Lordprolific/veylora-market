@@ -6,7 +6,7 @@ import { Activity, ArrowLeftRight, ArrowUpRight, ChevronRight, CircleAlert, File
 import DashboardVault from './DashboardVault'
 import PaymentNotifications from './PaymentNotifications'
 import WorkspaceProfileEditor, { WorkspaceAvatar } from './WorkspaceProfile'
-import { readWorkspaceProfile, workspaceProfileKey } from './lib/workspace-profile'
+import { readWorkspaceProfile, workspaceProfileStorageKey, type WorkspaceProfile } from './lib/workspace-profile'
 import { isVaultPath, vaultEntryEvent, vaultEntryLink, vaultPath } from './lib/hype-payment-links'
 import { readHypeVaultConfig } from './lib/hype-vault-config'
 import { connectElysiumMarket, linkedElysiumWallet, preferredMarketWallet, readMarketWallet, rememberMarketWallet, watchMarketWallets, type MarketWallet } from './lib/elysium-market-auth'
@@ -89,15 +89,6 @@ export default function Dashboard() {
     const url = import.meta.env.VITE_SUPABASE_URL, key = import.meta.env.VITE_SUPABASE_ANON_KEY
     return url && key ? createClient(url, key) : null
   })
-  const [profile, setProfile] = useState(readWorkspaceProfile)
-  const [profileEditorOpen, setProfileEditorOpen] = useState(false)
-  useEffect(() => {
-    const sync = (event: StorageEvent) => {
-      if (!event.key || event.key === workspaceProfileKey) setProfile(readWorkspaceProfile())
-    }
-    window.addEventListener('storage', sync)
-    return () => window.removeEventListener('storage', sync)
-  }, [])
   const [markets, setMarkets] = useState<MarketRow[]>([])
   const [bids, setBids] = useState<BidRow[]>([])
   const [offerMarkets, setOfferMarkets] = useState<OfferMarket[]>([])
@@ -123,6 +114,24 @@ export default function Dashboard() {
     : wallets.find(wallet => wallet.id === walletChoice) ?? sessionWallet ?? preferredMarketWallet(wallets)
   const provider = selectedWallet?.provider
   const verified = Boolean(provider && activeProvider.current === provider && linkedAddress && linkedAddress === activeAddress)
+  const profileKey = workspaceProfileStorageKey(verified && userId ? linkedAddress : null)
+  const [profileEditorKey, setProfileEditorKey] = useState<string | null>(null)
+  const [savedProfile, setSavedProfile] = useState<{ key: string; value: WorkspaceProfile } | null>(null)
+  const storedProfile = useMemo(() => profileKey ? readWorkspaceProfile(profileKey) : null, [profileKey])
+  const profile = profileKey && savedProfile?.key === profileKey ? savedProfile.value : storedProfile
+
+  useLayoutEffect(() => {
+    setProfileEditorKey(openKey => openKey === profileKey ? openKey : null)
+  }, [profileKey])
+
+  useEffect(() => {
+    if (!profileKey) return
+    const sync = (event: StorageEvent) => {
+      if (!event.key || event.key === profileKey) setSavedProfile({ key: profileKey, value: readWorkspaceProfile(profileKey) })
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [profileKey])
   useLayoutEffect(() => {
     if (!verified || !selectedWallet || !activeAddress) return
     setWalletInUse(old => old?.wallet.provider === selectedWallet.provider && old.address === activeAddress
@@ -355,12 +364,12 @@ export default function Dashboard() {
         {bridgeEnabled && <a href={bridgePath}><ArrowLeftRight size={17} aria-hidden="true"/><span>Bridge</span></a>}
       </nav>
       <a className="vy-dash-explore" href="/marketplace">Explore marketplace <ArrowUpRight size={15} aria-hidden="true"/></a>
-      <button type="button" className="vy-profile-trigger" aria-label="Edit profile" aria-haspopup="dialog"
-        onClick={() => setProfileEditorOpen(true)}>
+      {profileKey && profile && <button type="button" className="vy-profile-trigger" aria-label="Edit profile" aria-haspopup="dialog"
+        onClick={() => setProfileEditorKey(profileKey)}>
         <WorkspaceAvatar profile={profile} />
         <span><strong>{profile.name || 'Your profile'}</strong><small>Edit profile</small></span>
         <ChevronRight size={15} aria-hidden="true" />
-      </button>
+      </button>}
     </aside>
 
     <main className="vy-dash-main">
@@ -371,8 +380,8 @@ export default function Dashboard() {
       </nav>}
       <div className="vy-dash-heading">
         <div className={section === 'overview' ? 'vy-profile-greeting' : undefined}>
-          {section === 'overview' && (profile.name || profile.photo || profile.icon !== 'veylora') && <WorkspaceAvatar profile={profile} />}
-          <div><h1>{section === 'overview' && profile.name ? `Welcome, ${profile.name}` : currentSection.title}</h1><p>{currentSection.description}</p></div>
+          {section === 'overview' && profile && (profile.name || profile.photo || profile.icon !== 'veylora') && <WorkspaceAvatar profile={profile} />}
+          <div><h1>{section === 'overview' && profile?.name ? `Welcome, ${profile.name}` : currentSection.title}</h1><p>{currentSection.description}</p></div>
         </div>
         {section !== 'vault' && <a className="vy-dash-button vy-dash-primary vy-dash-desktop-pay" onClick={followWorkspaceLink} href={vaultPath}><LockKeyhole size={16} aria-hidden="true"/> {vaultEnabled ? 'Pay privately' : 'Preview Vault'}</a>}
       </div>
@@ -470,7 +479,9 @@ export default function Dashboard() {
         </nav>
       </div>
     </dialog>
-    {profileEditorOpen && <WorkspaceProfileEditor profile={profile} onSave={setProfile} onClose={() => setProfileEditorOpen(false)} />}
+    {profileKey && profile && profileEditorKey === profileKey && <WorkspaceProfileEditor
+      key={profileKey} profile={profile} storageKey={profileKey}
+      onSave={value => setSavedProfile({ key: profileKey, value })} onClose={() => setProfileEditorKey(null)} />}
   </div>
 }
 
