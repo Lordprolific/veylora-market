@@ -9,6 +9,42 @@
 .vey-launch-button[aria-expanded=true] .vey-launch-caret { transform:rotate(180deg); }
 .vey-launch-label { font-weight:560; }
 .vey-launch-clock { font-variant-numeric:tabular-nums; color:var(--ink); white-space:nowrap; }
+.vey-launch-clock-readable {
+  position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden;
+  clip-path:inset(50%); white-space:nowrap;
+}
+.vey-launch-clock-faces { display:inline-flex; align-items:center; }
+.vey-launch-button { --vey-flap-face:var(--paper); }
+.vey-launch-editorial-slot .vey-launch-button { --vey-flap-face:var(--panel,#fff); }
+.vey-launch-digit {
+  position:relative; display:inline-block; width:1ch; height:1.2em; line-height:1.2;
+  text-align:center; border-radius:2px; perspective:4em;
+}
+.vey-launch-digit::after {
+  content:""; position:absolute; z-index:4; pointer-events:none; inset:50% 0 auto;
+  border-top:1px solid currentColor; opacity:.11;
+}
+.vey-launch-flap-stack { position:absolute; inset:0; pointer-events:none; }
+.vey-launch-flap {
+  position:absolute; inset-inline:0; height:50%; overflow:hidden;
+  background:var(--vey-flap-face); color:inherit; backface-visibility:hidden;
+}
+.vey-launch-flap > span { position:absolute; inset-inline:0; height:2em; line-height:1.2; }
+.vey-launch-flap-top {
+  z-index:2; top:0; border-radius:2px 2px 0 0; transform-origin:bottom;
+  animation:vey-launch-fold .20s ease-in both;
+}
+.vey-launch-flap-top > span { top:0; }
+.vey-launch-flap-old-bottom,.vey-launch-flap-bottom { bottom:0; border-radius:0 0 2px 2px; }
+.vey-launch-flap-old-bottom { animation:vey-launch-retire .42s steps(1,end) both; }
+.vey-launch-flap-old-bottom > span,.vey-launch-flap-bottom > span { top:-100%; }
+.vey-launch-flap-bottom {
+  z-index:3; transform-origin:top; animation:vey-launch-unfold .22s .20s ease-out both;
+}
+@keyframes vey-launch-fold { from { transform:rotateX(0); } to { transform:rotateX(-90deg); } }
+@keyframes vey-launch-unfold { from { transform:rotateX(90deg); } to { transform:rotateX(0); } }
+@keyframes vey-launch-retire { from { visibility:visible; } to { visibility:hidden; } }
+@media(prefers-reduced-motion:reduce) { .vey-launch-flap-stack { display:none; } }
 .vey-launch-panel {
   position:absolute; z-index:10; inset-inline-end:0; inset-block-start:calc(100% + 10px);
   width:min(350px,calc(100vw - 8vw)); padding:19px 20px 16px; background:var(--paper); color:var(--ink);

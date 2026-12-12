@@ -3,6 +3,31 @@ import { ArrowUpRight, ChevronDown, Timer } from 'lucide-react'
 import { formatLaunchCountdown, launchMilestones } from './lib/launch-countdown'
 import './launch-countdown.css'
 
+function FlipDigit({ digit }: { digit: string }) {
+  const [face, setFace] = useState({ current: digit, previous: digit })
+  if (face.current !== digit) setFace({ current: digit, previous: face.current })
+
+  return <span className="vey-launch-digit">
+    {face.current}
+    {face.current !== face.previous && <span className="vey-launch-flap-stack" key={face.current}>
+      <span className="vey-launch-flap vey-launch-flap-old-bottom"><span>{face.previous}</span></span>
+      <span className="vey-launch-flap vey-launch-flap-top"><span>{face.previous}</span></span>
+      <span className="vey-launch-flap vey-launch-flap-bottom"><span>{face.current}</span></span>
+    </span>}
+  </span>
+}
+
+function FlipClock({ value }: { value: string }) {
+  return <span role="timer" className="vey-launch-clock">
+    <span className="vey-launch-clock-readable">{value}</span>
+    <span aria-hidden="true" className="vey-launch-clock-faces">
+      {[...value].map((character, index) => /[0-9]/.test(character)
+        ? <FlipDigit key={index - value.length} digit={character} />
+        : <span key={index - value.length}>{character === ' ' ? '\u00a0' : character}</span>)}
+    </span>
+  </span>
+}
+
 export default function LaunchCountdown({ compact = false }: { compact?: boolean } = {}) {
   const [now, setNow] = useState(Date.now)
   const [open, setOpen] = useState(false)
@@ -48,7 +73,7 @@ export default function LaunchCountdown({ compact = false }: { compact?: boolean
       onClick={() => setOpen(value => !value)}>
       <Timer size={17} aria-hidden="true" />
       <span className="vey-launch-label">{next?.short ?? 'Launch schedule'}</span>
-      {next && <span className="vey-launch-clock" role="timer">{formatLaunchCountdown(next.at, now)}</span>}
+      {next && <FlipClock key={next.iso} value={formatLaunchCountdown(next.at, now)} />}
       <ChevronDown className="vey-launch-caret" size={13} aria-hidden="true" />
     </button>
     <section className="vey-launch-panel" id={id} hidden={!open} aria-labelledby={id + '-title'}>
