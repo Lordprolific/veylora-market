@@ -1,3 +1,4 @@
+import LaunchCountdown from './LaunchCountdown'
 import { isUsdcVaultPage, usdcVaultNavigationEnabled, usdcVaultPath } from './lib/testnet-vault-route'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
@@ -346,7 +347,7 @@ export default function Dashboard() {
     </aside>
 
     <main className="vy-dash-main">
-      <div className="vy-dash-top"><span>Veylora <ChevronRight size={13} aria-hidden="true"/> {currentSection.name}</span><div className="vy-dash-top-actions"><span className="vy-dash-badge">Elysium Testnet{section === 'vault' ? '' : ' · HYPE'}</span><PaymentNotifications key={(userId ?? '') + ':' + (linkedAddress ?? '')} account={linkedAddress} user={userId} db={db} vaultOpen={section === 'vault'}/></div></div>
+      <div className="vy-dash-top"><span>Veylora <ChevronRight size={13} aria-hidden="true"/> {currentSection.name}</span><div className="vy-dash-top-actions"><span className="vy-dash-badge">Elysium Testnet{section === 'vault' ? '' : ' · HYPE'}</span><PaymentNotifications key={(userId ?? '') + ':' + (linkedAddress ?? '')} account={linkedAddress} user={userId} db={db} vaultOpen={section === 'vault'}/><LaunchCountdown compact /></div></div>
       {section === 'vault' && usdcVaultNavigationEnabled && <nav className="vy-dash-vault-assets" aria-label="Vault assets">
         <a href="/vault" aria-current={!isUsdcVaultPage() ? 'page' : undefined}>HYPE</a>
         <a href={usdcVaultPath} aria-current={isUsdcVaultPage() ? 'page' : undefined}>USDC</a>

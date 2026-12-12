@@ -34,3 +34,39 @@
   .vey-launch-button .vey-launch-caret { display:none; }
   .vey-launch-panel { padding-inline:13px; }
 }
+
+/* Secondary pages inherit their own header palette. The homepage is unchanged. */
+.vey-launch-compact {
+  --paper:var(--vey-paper,#101119);
+  --ink:var(--vey-ink,#f6f6fc);
+  --rule:var(--vey-line,#ffffff40);
+  --subtle:var(--vey-muted,#c5c5d2);
+}
+.vey-launch-compact .vey-launch-panel {
+  z-index:35; box-sizing:border-box; width:min(350px,calc(100vw - 36px));
+}
+.vey-launch-compact .vey-launch-button { min-height:44px; }
+.bridge-header .vey-launch-compact { margin-inline-start:0; }
+.bridge-header .bridge-chip { margin-inline-start:auto; }
+.vey-launch-editorial-header { flex-wrap:wrap; }
+.vey-launch-editorial-slot { margin-inline-start:auto; font-family:'Inter Tight Variable',Inter,sans-serif; }
+.vey-launch-editorial-slot .vey-launch-compact { --paper:inherit; --ink:inherit; }
+.vey-launch-editorial-slot .vey-launch-compact .vey-launch-panel,
+.vey-launch-editorial-slot .vey-launch-compact .vey-launch-button { background:var(--panel,#fff); color:inherit; border-color:var(--line,#aaa); }
+.vey-launch-editorial-slot .vey-launch-compact .vey-launch-panel { width:min(350px,calc(100vw - 48px)); }
+.vey-launch-editorial-slot .vey-launch-clock,.vey-launch-editorial-slot .vey-launch-date,
+.vey-launch-editorial-slot .vey-launch-status,.vey-launch-editorial-slot .vey-launch-panel li div span { color:inherit; }
+@media(max-width:600px) {
+  .vey-launch-compact .vey-launch-label,.vey-launch-compact .vey-launch-caret { display:none; }
+  .vey-launch-compact .vey-launch-button { min-width:44px; }
+}
+@media(max-width:440px) {
+  .vy-dash-top:has(.vey-launch-compact),.otc-mast:has(.vey-launch-compact) { flex-wrap:wrap; }
+  .vy-dash-top-actions,.otc-mast-actions { margin-inline-start:auto; }
+  .info-header:has(.vey-launch-compact),.bridge-header:has(.vey-launch-compact) {
+    flex-wrap:wrap; height:auto; min-height:66px; padding-block:10px; gap:8px;
+  }
+  .bridge-header .vey-launch-compact,.info-header .vey-launch-compact { margin-inline-start:auto; }
+  .vey-launch-compact .vey-launch-button { font-size:.75rem; }
+}
+@media print { .vey-launch-editorial-slot { display:none; } }

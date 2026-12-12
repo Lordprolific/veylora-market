@@ -3,7 +3,7 @@ import { ArrowUpRight, ChevronDown, Timer } from 'lucide-react'
 import { formatLaunchCountdown, launchMilestones } from './lib/launch-countdown'
 import './launch-countdown.css'
 
-export default function LaunchCountdown() {
+export default function LaunchCountdown({ compact = false }: { compact?: boolean } = {}) {
   const [now, setNow] = useState(Date.now)
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -42,7 +42,7 @@ export default function LaunchCountdown() {
     }
   }, [open])
 
-  return <div className="vey-launch" ref={root}>
+  return <div className={compact ? 'vey-launch vey-launch-compact' : 'vey-launch'} ref={root}>
     <button className="vey-launch-button" type="button" ref={button} aria-expanded={open} aria-controls={id}
       aria-label={next ? `Launch schedule: next up, ${next.name}` : 'Launch schedule: awaiting confirmation'}
       onClick={() => setOpen(value => !value)}>

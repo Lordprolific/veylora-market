@@ -1,3 +1,4 @@
+import LaunchCountdown from './LaunchCountdown'
 import { ArrowLeft, ArrowUpRight, CheckCircle2, CircleHelp, FileText, LockKeyhole, Sparkles } from 'lucide-react'
 import SiteFooter from './SiteFooter'
 
@@ -109,6 +110,7 @@ export default function SitePage() {
     <header className="info-header">
       <a className="brand" href="/"><span className="mark"><img src="/veylora-mark.svg" alt="Veylora Market logo" /></span><span><b>VEYLORA</b><small>PRIVATE MARKET</small></span></a>
       <a className="info-back" href="/"><ArrowLeft size={14}/> Back to market</a>
+      <LaunchCountdown compact />
     </header>
     <main className="info-main">
       <div className="info-hero">

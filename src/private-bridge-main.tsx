@@ -1,3 +1,4 @@
+import LaunchCountdown from './LaunchCountdown'
 import '@fontsource-variable/inter-tight/wght.css'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -187,6 +188,7 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
     <header className="bridge-header">
       <a className="bridge-brand" href="/"><img src="/veylora-mark.svg" alt="" width="25" height="25"/> Veylora Market</a>
       <span className="bridge-chip">TESTNET{import.meta.env.VITE_HYPE_BRIDGE_ENABLED === 'true' ? '' : ' · PREVIEW'}</span>
+      <LaunchCountdown compact />
     </header>
     <main className="bridge-main">
       <div className={testSwapQuoteEnabled ? 'bridge-workspace' : undefined}>

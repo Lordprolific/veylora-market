@@ -1,3 +1,4 @@
+import LaunchCountdown from './LaunchCountdown'
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronRight, Clock3, LockKeyhole, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { categoryLabels, readQuoteTerms, requestState, type DealCategory, type Market } from './lib/otc-terms'
@@ -58,6 +59,7 @@ export default function OtcDesk({ markets, selectedId, isRefreshing, loadError, 
         {!readOnly && <button className="otc-control otc-wallet" type="button" onClick={onConnect} disabled={walletBusy || walletVerified}>
           <span className={'otc-dot' + (walletVerified ? ' verified' : '')}/>{walletBusy ? 'Connecting…' : walletVerified ? 'Wallet verified' : 'Connect wallet'}
         </button>}
+        <LaunchCountdown compact />
       </div>
     </div>
     <main className="otc-main">
