@@ -6,6 +6,8 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 const require = createRequire(import.meta.url)
+const tokenRecord: unknown = JSON.parse(readFileSync('token/verified-launch.json', 'utf8'))
+const publicTokenRecord = JSON.stringify(isVerifiedLaunch(tokenRecord) ? tokenRecord : null)
 
 export default defineConfig({
   // circomlibjs is loaded only by the test vault. Its browser bundle still
@@ -19,12 +21,15 @@ export default defineConfig({
     react(),
     {
       name: 'veylora-public-editorial-pages',
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'veylora-token-status.json', source: publicTokenRecord })
+      },
       transformIndexHtml: {
         order: 'pre',
         handler(html, context) {
           if (process.env.VERCEL_ENV !== 'production') return html
           if (context.path === '/token/index.html' &&
-              !isVerifiedLaunch(JSON.parse(readFileSync('token/verified-launch.json', 'utf8')))) return html
+              !isVerifiedLaunch(tokenRecord)) return html
           const match = /^\/(roadmap|tokenomics|token)\/index\.html$/.exec(context.path)
           if (!match) return html
           return html.replace(

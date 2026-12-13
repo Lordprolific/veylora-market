@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "headers": [
+    {"source":"/veylora-token-status.json","headers":[{"key":"Cache-Control","value":"no-store"}]},
     {"source":"/veylora-mainnet-status.json","headers":[{"key":"Cache-Control","value":"no-store"}]},
     { "source": "/owner/:path*", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }, { "key": "Cache-Control", "value": "private, no-store" }] }],
   "rewrites": [
