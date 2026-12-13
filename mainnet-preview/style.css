@@ -1,0 +1,5 @@
+@import '../tokenomics/style.css';
+.section button{font:inherit;font-size:.88rem;padding:.6rem .9rem;border:1px solid var(--line);border-radius:0;color:var(--ink);background:var(--sand);cursor:pointer}
+.section button:disabled{cursor:wait;opacity:.65}
+.section button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.support{margin-top:1rem;font-size:.88rem}
