@@ -15,7 +15,7 @@
 <header class="top"><a class="brand" href="/"><img src="/veylora-mark.svg" alt="">VeyLora Market</a><a href="/dashboard">Testnet workspace</a></header>
 <main>
 <div class="hero">
-<div><p class="k">Read-only Preview · Elysium Mainnet</p><h1>Mainnet review.</h1><p>Check the Elysium network and Gloam vault reference without connecting a wallet. VeyLora mainnet payments are not enabled in this preview.</p></div>
+<div><p class="k">Integration Preview · Elysium Mainnet</p><h1>Mainnet review.</h1><p>Generate and check payment proofs in a local rehearsal. Wallet connections, signatures and real mainnet payments are disabled.</p></div>
 <div class="mark" aria-hidden="true"><img src="/veylora-mark.svg" alt=""></div>
 </div>
 <section class="section" aria-labelledby="network">
@@ -25,11 +25,28 @@
 <button id="recheck" type="button" disabled>Check again</button>
 <p class="support"><a href="https://www.gloam.trade/docs/chain#elysium">Gloam network documentation</a></p></div>
 </section>
+<section class="section" aria-labelledby="rehearsal">
+<p class="k">02 / Payment rehearsal</p>
+<div><h2 id="rehearsal">Test a payment flow</h2>
+<p class="lead">Use two temporary receive keys and a fresh local vault for each run. The first run downloads proof files. No data or funds are sent to the vault or relay.</p>
+<form id="run-form">
+<div class="choices">
+<label>Asset<select name="asset"><option>HYPE</option><option>USDC</option></select></label>
+<label>Flow<select name="flow">
+<option value="payment">Private payment</option><option value="invoice">Private invoice</option><option value="claim">Recipient-only claim</option><option value="giveaway">Open giveaway</option><option value="code">Code-protected giveaway</option>
+</select></label>
+</div>
+<div class="run-actions"><button type="submit">Run rehearsal</button><button type="button" id="stop-run" hidden>Stop</button></div>
+<p id="run-status" role="status"></p>
+<ol id="run-evidence" aria-label="Rehearsal results"></ol>
+</form>
+</div>
+</section>
 <section class="section" aria-labelledby="scope">
-<p class="k">02 / Release scope</p>
+<p class="k">03 / Release scope</p>
 <div><h2 id="scope">What remains on testnet</h2>
 <p class="lead">Vault balances, private payments, invoices and claim links remain on Elysium Testnet. This page does not move existing notes or request a wallet signature.</p>
-<nav class="links" aria-label="Testnet tools"><a href="/vault">HYPE Vault</a><a href="/usdc/vault">USDC Vault</a><a href="/private-bridge/#swap">Bridge &amp; Swap</a></nav></div>
+<nav class="links" aria-label="Testnet tools"><a href="/vault">HYPE Vault</a><a href="/usdc/vault">USDC Vault</a><a href="https://veyloramarket.xyz/private-bridge/#swap">Testnet Bridge &amp; Swap</a></nav></div>
 </section>
 </main>
 <footer class="end">VeyLora Market · Integration preview</footer>

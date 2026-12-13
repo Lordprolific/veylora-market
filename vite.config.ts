@@ -6,6 +6,7 @@ import react from '@vitejs/plugin-react'
 const require = createRequire(import.meta.url)
 
 export default defineConfig({
+  ...(process.env.VERCEL_ENV === 'preview' ? { worker: { format: 'es' as const } } : {}),
   // circomlibjs is loaded only by the test vault. Its browser bundle still
   // imports these Node-style module names; resolve the browser implementations.
   resolve: { alias: [

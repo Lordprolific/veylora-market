@@ -3,3 +3,12 @@
 .section button:disabled{cursor:wait;opacity:.65}
 .section button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 .support{margin-top:1rem;font-size:.88rem}
+.choices{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+.choices label{display:grid;gap:4px;min-width:min(100%,11rem);font-size:.85rem}
+.choices select{font:inherit;padding:.65rem;color:var(--ink);background:var(--sand);border:1px solid var(--line)}
+.run-actions{display:flex;gap:10px;flex-wrap:wrap}.run-actions [hidden]{display:none}
+#run-status:not(:empty){margin-top:12px}
+#run-evidence{margin:0;padding:0;list-style:none}
+#run-evidence:not(:empty){margin-top:14px;border-top:1px solid var(--line)}
+#run-evidence li{padding:10px 0;border-bottom:1px solid var(--line)}
+#run-evidence strong{display:block;font-weight:620}
