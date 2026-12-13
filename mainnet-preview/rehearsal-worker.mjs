@@ -1,4 +1,8 @@
+import { Buffer } from 'buffer'
 import { rehearse } from './rehearsal.mjs'
+
+// The lazy circomlibjs browser bundle expects Buffer in the worker.
+if (typeof globalThis.Buffer === 'undefined') globalThis.Buffer = Buffer
 
 self.addEventListener('message', async event=>{
   const {asset,flow}=event.data ?? {}

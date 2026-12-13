@@ -88,10 +88,17 @@ export async function rehearse(symbol, flow, progress=()=>{}) {
   }
   progress('Verifying prover files')
   const backend=await pqWasmBackend(await pinned(PQ_ARTIFACTS.prover.file,PQ_ARTIFACTS.prover.sha256))
-  const forCircuit=circuit=>pqProver({backend,circuit,load:async()=>{
-    const [blob,wasm]=await Promise.all([pinned(PQ_ARTIFACTS.blob[circuit].file,PQ_ARTIFACTS.blob[circuit].sha256),pinned(`${circuit}.wasm`,CIRCUIT_SHA256.wasm[circuit])])
-    return {blob,wasm}
-  }})
+  const forCircuit=circuit=>{
+    const prove=pqProver({backend,circuit,load:async()=>{
+      const [blob,wasm]=await Promise.all([pinned(PQ_ARTIFACTS.blob[circuit].file,PQ_ARTIFACTS.blob[circuit].sha256),pinned(`${circuit}.wasm`,CIRCUIT_SHA256.wasm[circuit])])
+      return {blob,wasm}
+    }})
+    return async input=>{
+      const out=await prove(input)
+      requireValue(await backend.verify(circuit,out.proofBytes,out.publicSignals),'The local proof verifier did not accept the proof')
+      return out
+    }
+  }
   progress('Generating deposit proof')
   const deposit=await buildShieldBoundIntent({...scoped,amountWei:cfg.deposit,prover:forCircuit('shield')})
   const shieldSize=proofBytes(deposit,'shieldBound',pool)
@@ -99,7 +106,7 @@ export async function rehearse(symbol, flow, progress=()=>{}) {
   const tree=new IncrementalMerkleTreePoseidon()
   await tree.init()
   const depositIndex=await tree.insert(BigInt(deposit.note.commitment))
-  pass('Deposit proof generated',`${shieldSize.toLocaleString('en-US')} bytes. The note was added only to the local rehearsal tree.`)
+  pass('Deposit proof verified locally',`${shieldSize.toLocaleString('en-US')} bytes. The note was added only to the local rehearsal tree.`)
   progress('Generating private payment proof')
   const payment=await buildPrivateSendIntent({...scoped,secretHex:deposit.note.secret,amountInWei:cfg.deposit,amountPayWei:cfg.payment,path:await tree.path(depositIndex),prove:forCircuit('transfer'),paySeed:randomNoteSeed().seed})
   const sendSize=proofBytes(payment,'transfer',pool)
@@ -127,11 +134,11 @@ export async function rehearse(symbol, flow, progress=()=>{}) {
   const note=await notePackageToExport(opened)
   requireValue(note.commitment===payment.paymentNote.commitment && BigInt(note.amountWei)===cfg.payment, 'Opened note did not match the payment')
   const detail=flow==='giveaway'?'The open claim decoded to the same note.':flow==='code'?'Wrong code rejected; correct code opened the note.':'Only the intended receive key opened the note.'
-  pass('Payment proof and delivery checked',`${sendSize.toLocaleString('en-US')} bytes. ${detail}`)
+  pass('Payment proof and delivery checked locally',`${sendSize.toLocaleString('en-US')} bytes. ${detail}`)
   progress('Generating direct withdrawal proof')
   const exitIntent=await buildUnshieldIntent({...scoped,secretHex:note.secret,amountWei:cfg.payment,to:fixtureAddress,path:await tree.path(paymentIndex),prove:forCircuit('unshield')})
   const exitSize=proofBytes(exitIntent,'unshield',pool)
   requireValue(sameAddress(exitIntent.exec.args[4],fixtureAddress) && exitIntent.exec.args[5]===cfg.payment,'Withdrawal destination or amount changed')
-  pass('Withdrawal proof generated',`${exitSize.toLocaleString('en-US')} bytes. Bound to the rehearsal address and gross amount. Nothing was submitted.`)
+  pass('Withdrawal proof verified locally',`${exitSize.toLocaleString('en-US')} bytes. Bound to the rehearsal address and gross amount. Nothing was submitted.`)
   return result
 }
