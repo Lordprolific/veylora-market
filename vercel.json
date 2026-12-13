@@ -4,6 +4,8 @@
     {"source":"/veylora-mainnet-status.json","headers":[{"key":"Cache-Control","value":"no-store"}]},
     { "source": "/owner/:path*", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }, { "key": "Cache-Control", "value": "private, no-store" }] }],
   "rewrites": [
+    {"source": "/token", "destination": "/token/index.html"},
+    {"source": "/token/", "destination": "/token/index.html"},
     {"source": "/usdc/vault", "destination": "/index.html"},
     {"source": "/usdc/vault/", "destination": "/index.html"},
     {"source": "/usdc/claim", "destination": "/claim/index.html"},

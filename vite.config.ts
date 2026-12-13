@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { isVerifiedLaunch } from './token/release-state.mjs'
 import { resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { defineConfig } from 'vite'
@@ -21,7 +23,9 @@ export default defineConfig({
         order: 'pre',
         handler(html, context) {
           if (process.env.VERCEL_ENV !== 'production') return html
-          const match = /^\/(roadmap|tokenomics)\/index\.html$/.exec(context.path)
+          if (context.path === '/token/index.html' &&
+              !isVerifiedLaunch(JSON.parse(readFileSync('token/verified-launch.json', 'utf8')))) return html
+          const match = /^\/(roadmap|tokenomics|token)\/index\.html$/.exec(context.path)
           if (!match) return html
           return html.replace(
             /<meta name="robots" content="noindex(?:,nofollow)?">/,
@@ -44,6 +48,7 @@ export default defineConfig({
           ? { privateBridge: resolve(process.cwd(), 'private-bridge/index.html') } : {}),
         roadmap: resolve(process.cwd(), 'roadmap/index.html'),
         tokenomics: resolve(process.cwd(), 'tokenomics/index.html'),
+        token: resolve(process.cwd(), 'token/index.html'),
         privacy: resolve(process.cwd(), 'privacy/index.html'),
         terms: resolve(process.cwd(), 'terms/index.html'),
         riskDisclosures: resolve(process.cwd(), 'risk-disclosures/index.html'),
