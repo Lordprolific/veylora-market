@@ -1,10 +1,13 @@
 /** Read-only verification. Never broadcasts a transaction or looks up a token by ticker. */
-import { getAddress, formatUnits } from 'viem'
+import { getAddress, decodeAbiParameters, parseAbiParameters } from 'viem'
 import { readFile, writeFile, rename } from 'node:fs/promises'
 import { isVerifiedLaunch } from '../token/release-state.mjs'
 
 const FACTORY = '0x38d3ef3a06d18fa3286fb5deafe611be725fcd15'
 const LAUNCH = '0x4961817ce3ab7655aeb0a1693c07f08a5b793c56901461b33bb3753758244c6f'
+const LAUNCH_DATA = parseAbiParameters('uint256 configId, address quote, bool quoteIsCurrency0, uint256 supply, int24 startTick, address feeRecipient, bool feeLocked, uint256 firstBuyIn, uint256 firstBuyOut')
+const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
+const ZERO_WORD = '0x' + '0'.repeat(64)
 const RPC = 'https://rpc.elysium.kinetiq.xyz'
 const STATE = new URL('../token/verified-launch.json', import.meta.url)
 const address = /^0x[0-9a-f]{40}$/i
@@ -33,9 +36,24 @@ export async function verifyLaunch({ ca, tx, creator = '', market = '' }, rpc) {
   if (!quantity.test(code) || !BigInt(code) || !hash.test(decimalsWord) || !hash.test(supplyWord)) throw Error('Token contract or ERC-20 reads could not be verified at the launch block.')
   const decimals = Number(BigInt(decimalsWord))
   if (decimals > 255) throw Error('Invalid token decimals.')
+  if (!/^0x[0-9a-f]{576}$/i.test(logs[0].data)) throw Error('Missing or malformed Montra launch terms.')
+  const [,,, initialSupply] = decodeAbiParameters(LAUNCH_DATA, logs[0].data)
+  if (initialSupply !== 1_000_000_000n * 10n ** BigInt(decimals)) throw Error('Montra launch terms do not specify exactly one billion tokens.')
+  let minted = 0n
+  let burned = 0n
+  for (const log of receipt.logs) {
+    if (log.removed || log.address?.toLowerCase() !== ca.toLowerCase() || log.topics?.[0]?.toLowerCase() !== TRANSFER) continue
+    if (log.topics.length !== 3 || !log.topics.every(x => hash.test(x)) || !hash.test(log.data)) throw Error('Malformed token transfer in launch receipt.')
+    const [, from, to] = log.topics.map(x => x.toLowerCase())
+    if (from === ZERO_WORD && to === ZERO_WORD) throw Error('Invalid mint/burn in launch receipt.')
+    if (from === ZERO_WORD) minted += BigInt(log.data)
+    if (to === ZERO_WORD) burned += BigInt(log.data)
+  }
+  const totalSupply = BigInt(supplyWord)
+  if (minted !== initialSupply || burned >= minted || totalSupply !== minted - burned) throw Error('Launch supply does not reconcile to this token’s mint and burn events.')
   const data = {
     chainId: 99901, token: ca, transaction: tx.toLowerCase(), poolId: logs[0].topics[3].toLowerCase(),
-    totalSupply: formatUnits(BigInt(supplyWord), decimals), decimals, block: BigInt(blockTag).toString(), market,
+    initialSupplyRaw: initialSupply.toString(), totalSupplyRaw: totalSupply.toString(), burnedSupplyRaw: burned.toString(), decimals, block: BigInt(blockTag).toString(), market,
   }
   if (!isVerifiedLaunch(data)) throw Error('Launch record is invalid or the market URL does not match the token.')
   return data

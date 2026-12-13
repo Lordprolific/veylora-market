@@ -8,7 +8,9 @@ const token = {
   transaction: '0x' + '2'.repeat(64),
   poolId: '0x' + '3'.repeat(64),
   decimals: 18,
-  totalSupply: '1000000000',
+  initialSupplyRaw: (10n ** 27n).toString(),
+  totalSupplyRaw: (10n ** 27n - 3826n).toString(),
+  burnedSupplyRaw: '3826',
   block: '1234',
   market: '',
 }

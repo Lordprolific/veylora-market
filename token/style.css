@@ -40,7 +40,7 @@ h2{font-size:clamp(35px,5vw,62px);font-weight:490;line-height:.99;letter-spacing
 .copy-status{margin-top:11px}
 .note{color:var(--sub);margin-top:13px;line-height:1.45;font-size:15px;max-width:70ch}
 .facts>div{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--rule);padding:13px 0;font-size:17px}
-.facts dd{font-weight:580;text-align:right}
+.facts dd{min-width:0;overflow-wrap:anywhere;font-weight:580;text-align:right}
 .utility{max-width:630px;margin-top:20px}
 .utility p+p{color:var(--sub);margin-top:7px;line-height:1.45;font-size:15px}
 .lower{margin-top:16px}
