@@ -1,6 +1,6 @@
 export type PaymentActivity = {
   id: string
-  direction: 'sent' | 'received'
+  direction: 'sent' | 'received' | 'claimed'
   kind: 'invoice' | 'payment' | 'giveaway'
   amount: string
   asset?: 'USDC'

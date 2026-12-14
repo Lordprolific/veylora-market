@@ -2,6 +2,7 @@ import { readPaymentActivity, vaultActivityChanged, type PaymentActivity } from 
 import type { NoteExport, ReceiveKey } from '@gloamtrade/sdk'
 import type { Address, Hex } from 'viem'
 
+type Tracking = { nullifier: Hex; amount: string }
 export type VaultJournal = {
   version: 1
   receive: ReceiveKey
@@ -17,12 +18,13 @@ export type VaultJournal = {
     target?: Hex
     input?: Hex
     hash?: Hex
+    tracking?: Tracking
     ticket?: string
     invoiceId?: string
     amount?: string
     recipient?: Address
   } | null
-  outbox: { ticket: string; hash: Hex; invoiceId?: string }[]
+  outbox: { ticket: string; hash: Hex; invoiceId?: string; tracking?: Tracking }[]
 }
 type Stored = { key: CryptoKey; iv: Uint8Array<ArrayBuffer>; ciphertext: ArrayBuffer }
 
@@ -68,8 +70,8 @@ export function vaultJournal(id: string) {
   }
 }
 
-export function localVaultId(chain: number, pool: string, address: string) {
-  return (typeof window !== 'undefined' && window.location.pathname.startsWith('/usdc/') ? 'USDC:' : 'HYPE:') + chain + ':' + pool.toLowerCase() + ':' + address.toLowerCase()
+export function localVaultId(chain: number, pool: string, address: string, usdc = typeof window !== 'undefined' && window.location.pathname.startsWith('/usdc/')) {
+  return (usdc ? 'USDC:' : 'HYPE:') + chain + ':' + pool.toLowerCase() + ':' + address.toLowerCase()
 }
 
 export async function markVaultActivityRead(id: string, entries: readonly string[]) {

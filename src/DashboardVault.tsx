@@ -441,8 +441,47 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
     return () => { stopped = true; window.clearInterval(timer); document.removeEventListener('visibilitychange', scan) }
   }, [visible, vault, link, handoffScope])
 
+  const linkCount = snapshot?.outbox.length ?? 0
+  useEffect(() => {
+    if (!visible || !vault || !linkCount) return
+    let stopped = false, checking = false
+    const scan = async () => {
+      if (checking || running.current || document.visibilityState !== 'visible') return
+      const id = epoch.current
+      checking = true
+      try {
+        const outbox = await vault.syncClaims()
+        if (stopped || epoch.current !== id || !outbox) return
+        setSnapshot(current => current ? {...current,outbox} : current)
+        const active = new Set<string>(outbox.map(e => e.hash))
+        for (const key of readyShares.current.keys()) if (!active.has(key)) readyShares.current.delete(key)
+        setPreparedClaimShare(current => current && active.has(current.hash) ? current : null)
+      } catch { /* Network failures never mark links as claimed. */ }
+      finally { checking = false }
+    }
+    void scan()
+    const timer = setInterval(scan, 20_000)
+    document.addEventListener('visibilitychange',scan)
+    return () => { stopped=true; clearInterval(timer); document.removeEventListener('visibilitychange',scan) }
+  }, [visible,vault,linkCount,mode,busy])
+
+  function unlockTracking(event: FormEvent<HTMLFormElement>, hash: string) {
+    event.preventDefault()
+    if (!vault) return
+    const form = event.currentTarget
+    const code = String(new FormData(form).get('answer') ?? '')
+    form.reset()
+    void withStatus(async id => {
+      const outbox = await vault.syncClaims({hash,code})
+      if (epoch.current !== id || !outbox) return
+      setSnapshot(current => current ? {...current,outbox} : current)
+      setNotice(outbox.some(e=>e.hash===hash) ? 'Claim tracking enabled.' : 'Your giveaway was claimed.')
+    })
+  }
+
   const refresh = () => { if (vault) void withStatus(async id => {
     const next = await vault.refresh()
+    if (next.outbox.length) next.outbox = await vault.syncClaims().catch(() => undefined) ?? next.outbox
     if (epoch.current === id) setSnapshot(next)
   }) }
   function checkPreviousClaim() {
@@ -625,14 +664,23 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
           </form>}
           {(mode === 'pay' || mode === 'giveaway') && !!shownOutbox.length && <details open className="hype-vault-share">
             <summary>{mode === 'giveaway' ? 'Your giveaway links' : 'Encrypted claim codes'}</summary>
-            {shownOutbox.slice(0, 10).map(({ticket,hash}, i) => <div key={hash}>
+            {shownOutbox.slice(0, 10).map(({ticket,hash,tracked,invoiceId}, i) => <div key={hash}>
+              {mode === 'pay' && tracked && <small>Claim link #{hash.slice(-6)}</small>}
               {mode === 'pay' && <input aria-label={'Encrypted claim code ' + (i+1)} readOnly value={ticket}/>}
-              {mode === 'giveaway' && <span>{giveawayMode(ticket) === 'open' ? 'Open link' : 'Answer required'}</span>}
+              {mode === 'giveaway' && <span>{giveawayMode(ticket) === 'open' ? 'Open link' : 'Answer required'} · #{hash.slice(-6)}</span>}
+              {!tracked && !invoiceId && mode === 'pay' && <small>Older encrypted link · Status unavailable</small>}
               {preparedClaimShare?.hash === hash && <input aria-label="Claim link" readOnly value={preparedClaimShare.url} onFocus={event=>event.target.select()}/>}
               <button type="button" disabled={preparingClaimShare!==null} onClick={()=>{
                 if (preparedClaimShare?.hash === hash) copy(preparedClaimShare.url,'Claim link copied.')
                 else copyClaimShare(hash,ticket,mode === 'giveaway' ? 'giveaway' : 'claim')
               }}>{preparingClaimShare===hash ? 'Preparing link…' : 'Copy claim link'}</button>
+              {mode === 'giveaway' && !tracked && giveawayMode(ticket) !== 'open' &&
+                <form className="hype-vault-form" style={{gridColumn:'1 / -1'}} onSubmit={event=>unlockTracking(event,hash)}>
+                  <label>Enter the original answer once to check this older link
+                    <input type="password" name="answer" required autoComplete="off" maxLength={64}/>
+                  </label>
+                  <button type="submit" disabled={busy}>Check claim status</button>
+                </form>}
             </div>)}
           </details>}
         </>}

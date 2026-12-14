@@ -1,3 +1,4 @@
+import { inspectLinks, applyClaimChecks, trackable } from './claim-status'
 import { inspectClaim } from './claim-recovery'
 import { publicRpc } from './public-rpc.ts'
 import { vaultRead } from './vault-read'
@@ -118,7 +119,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     if (!hashOk(hash)) throw new Error('The relay did not return a valid transaction hash.')
     return hash
   }
-  const id = localVaultId(chain.id, pool, account)
+  const id = localVaultId(chain.id, pool, account, symbol === 'USDC')
   const storage = vaultJournal(id)
   const tree = sweepChainFromClient(api, { pool, fromBlock: config.block, chunkSize: BigInt(ELYSIUM_LOG_RANGE_DEFAULT), concurrency: 2, retries: 1 })
   const check = async () => {
@@ -153,7 +154,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       })
     }
     if (operation.ticket && hash && !j.outbox.some(entry => entry.hash === hash)) {
-      j.outbox.unshift({ ticket: operation.ticket, hash, invoiceId: operation.invoiceId })
+      j.outbox.unshift({ ticket: operation.ticket, hash, invoiceId: operation.invoiceId, tracking: operation.tracking })
     }
     if (operation.invoiceId) {
       j.paidInvoices ??= []
@@ -243,6 +244,44 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     return status
   })
 
+  function visibleLinks(j: VaultJournal) {
+    return j.outbox.map(({hash,ticket,tracking,invoiceId}) => ({
+      hash, invoiceId, tracked: !!tracking,
+      ticket: giveawayMode(ticket) ? ticket : veyloraPaymentCode(ticket)
+    }))
+  }
+
+  let cursor = 0
+  async function syncClaims(unlock?: { hash: string; code: string }) {
+    const j = await storage.load()
+    if (!j) return
+    const eligible = j.outbox.filter(trackable)
+    if (cursor >= eligible.length) cursor = 0
+    const entries = unlock ? j.outbox.filter(e => e.hash === unlock.hash && !e.invoiceId && giveawayMode(e.ticket))
+      : eligible.slice(cursor, cursor + 10)
+    if (!entries.length) return visibleLinks(j)
+    if (!unlock) cursor += entries.length
+    await check()
+    const height = await api.getBlockNumber({cacheTime:0})
+    if (height <= config.block) throw new Error('Vault status unavailable.')
+    const checks = await inspectLinks(entries, height, async ticket => {
+      const pkg = validatePaymentPackage(await readGiveawayTicket(ticket, unlock?.code))
+      const note = await notePackageToExport(pkg)
+      if (!await verifyPaymentNoteBinding(note)) throw new Error('Invalid giveaway.')
+      return { nullifier: note.nullifier, amount: note.amountWei }
+    }, (key,block) => state('isSpent',key,block))
+    if (unlock && !checks.length) throw new Error('Could not verify this link. Check your answer and connection.')
+    return exclusive(async () => {
+      const current = await storage.load()
+      if (!current) return
+      if (applyClaimChecks(current,checks,symbol)) {
+        await storage.save(current)
+        window.dispatchEvent(new Event(vaultActivityChanged))
+      }
+      return visibleLinks(current)
+    })
+  }
+
   const refresh = () => exclusive(async () => {
     if (!wallet) await authorizePrivate()
     await vaultRead('network', check)
@@ -262,7 +301,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     return {
       receiveTag: veyloraReceiveTag(j.receive.tag), balance: fmt(notes.reduce((total, n) => total + BigInt(n.amountWei), 0n)),
       notes: notes.map(n => ({ commitment: n.commitment, amount: fmt(BigInt(n.amountWei)) })),
-      feeBps: fee.feeBps, pending: j.operation?.kind ?? null, outbox: j.outbox.map(entry => ({ ...entry, ticket: giveawayMode(entry.ticket) ? entry.ticket : veyloraPaymentCode(entry.ticket) })),
+      feeBps: fee.feeBps, pending: j.operation?.kind ?? null, outbox: visibleLinks(j),
     }
   })
 
@@ -483,7 +522,8 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       await authorizePrivate()
       if (invoice) validateInvoice(invoice, pool, Date.now(), [symbol])
       keep(intent.changeNote)
-      j.operation = { kind: 'pay', input: input.nullifier, target: intent.paymentNote.commitment, ticket, invoiceId: invoice?.id,
+      j.operation = { kind: 'pay', input: input.nullifier, target: intent.paymentNote.commitment, ticket,
+        tracking: invoice ? undefined : { nullifier: intent.paymentNote.nullifier, amount: amount.toString() }, invoiceId: invoice?.id,
         amount: amount.toString(), paymentKind: invoice ? 'invoice' : command.type === 'giveaway' ? 'giveaway' : 'payment' }
       await save()
       await finalize(await relayWithJournal(intent))
@@ -532,7 +572,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     await storage.save(j)
     await reconcile(j)
   })
-  return { refresh, run, checkClaim, reconcileHash, syncIncoming, sessionOnly: !wallet }
+  return { refresh, run, syncClaims, checkClaim, reconcileHash, syncIncoming, sessionOnly: !wallet }
 }
 
 export type HypeVault = ReturnType<typeof createHypeVault>

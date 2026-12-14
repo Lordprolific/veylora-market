@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { ArrowDownLeft, ArrowUpRight, Bell, X } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Check, Bell, X } from 'lucide-react'
 import type { Address } from 'viem'
 import { linkedElysiumWallet } from './lib/elysium-market-auth'
 import { ELYSIUM_MAINNET_CHAIN_ID, readHypeVaultConfig } from './lib/hype-vault-config'
@@ -13,6 +13,7 @@ export default function PaymentNotifications({ account, user, db, vaultOpen }: {
   account: string | null; user: string | null; db: SupabaseClient | null; vaultOpen: boolean
 }) {
   const id = config && account && user ? localVaultId(ELYSIUM_MAINNET_CHAIN_ID, config.pool, account) : null
+  const otherId = config && account && user ? localVaultId(ELYSIUM_MAINNET_CHAIN_ID, config.pool, account, config.asset !== 'USDC') : null
   const [entries, setEntries] = useState<PaymentActivity[]>([])
   const [open, setOpen] = useState(false)
   const [arrival, setArrival] = useState<string | null>(null)
@@ -27,11 +28,11 @@ export default function PaymentNotifications({ account, user, db, vaultOpen }: {
     let sequence = 0
     const load = async () => {
       const reading = ++sequence
-      const journal = await vaultJournal(id).load().catch(() => null)
+      const journals = await Promise.all([id,otherId].map(key => key ? vaultJournal(key).load().catch(() => null) : null))
       if (!active || reading !== sequence) return
-      const next = journal?.activity ?? []
+      const next = journals.flatMap(j => j?.activity ?? []).sort((a,b)=>b.at-a.at)
       const previous = baseline.current
-      const received = next.find(item => previous && !previous.has(item.id) && !item.read && item.direction === 'received')
+      const received = next.find(item => previous && !previous.has(item.id) && !item.read && item.direction !== 'sent')
       if (received && document.visibilityState === 'visible') setArrival(received.id)
       baseline.current = new Set(next.map(item => item.id))
       setEntries(next)
@@ -46,13 +47,15 @@ export default function PaymentNotifications({ account, user, db, vaultOpen }: {
       document.removeEventListener('visibilitychange', load)
       window.removeEventListener(vaultActivityChanged, load)
     }
-  }, [id])
+  }, [id,otherId])
 
   useEffect(() => {
     if (!open || !id) return
     setArrival(null)
-    void markVaultActivityRead(id, entries.filter(item => !item.read).map(item => item.id)).catch(() => {})
-  }, [open, id, entries])
+    for (const key of [id, otherId]) {
+      if (key) void markVaultActivityRead(key, entries.filter(item => !item.read).map(item => item.id)).catch(() => {})
+    }
+  }, [open, id, otherId, entries])
 
   useEffect(() => {
     if (!arrival) return
@@ -122,6 +125,47 @@ export default function PaymentNotifications({ account, user, db, vaultOpen }: {
     }
   }, [account, db, id, user, vaultOpen])
 
+  // The visible Vault monitors its own links. Keep the other asset and
+  // non-Vault dashboard views current without requesting wallet access.
+  useEffect(() => {
+    if (!id || !otherId || !account || !config) return
+    let active = true, busy = false
+    const clients = new Map<string, ReturnType<typeof import('./lib/hype-vault').createHypeVault>>()
+    const scan = async () => {
+      if (!active || busy || document.visibilityState !== 'visible') return
+      busy = true
+      try {
+        for (const key of (vaultOpen ? [otherId] : [id,otherId])) {
+          if (!active) return
+          try {
+            const journal = await vaultJournal(key).load()
+            if (!journal?.outbox.some(e => !e.invoiceId && (e.tracking || e.ticket.startsWith('veylorag1.')))) continue
+            let client = clients.get(key)
+            if (!client) {
+              if (!('Buffer' in globalThis)) {
+                const { Buffer } = await import('buffer')
+                Object.defineProperty(globalThis, 'Buffer', { value: Buffer, configurable: true })
+              }
+              const { createHypeVault } = await import('./lib/hype-vault')
+              client = createHypeVault({...config,asset:key.startsWith('USDC:')?'USDC':'HYPE'},account as Address,undefined)
+              clients.set(key,client)
+            }
+            if (active) await client.syncClaims()
+          } catch { /* Retain the entry for the next visible poll. */ }
+        }
+      } finally { busy = false }
+    }
+    void scan()
+    const timer = setInterval(scan, 20_000)
+    document.addEventListener('visibilitychange',scan)
+    return () => { active=false; clearInterval(timer); document.removeEventListener('visibilitychange',scan) }
+  }, [id,otherId,account,vaultOpen])
+
+  const arrived = entries.find(entry => entry.id === arrival)
+  const announcement = arrived?.direction === 'claimed'
+    ? (arrived.kind === 'giveaway' ? 'Your giveaway was claimed' : 'Your private payment was claimed')
+    : 'You received a private payment'
+
   return <div className="vy-dash-notification" ref={wrapper}>
     <button type="button" className="vy-dash-bell" ref={bell} aria-label={unread.length ? `Notifications, ${unread.length} unread` : 'Notifications'}
       aria-expanded={open} aria-controls={open ? 'vy-payment-notifications' : undefined}
@@ -129,9 +173,9 @@ export default function PaymentNotifications({ account, user, db, vaultOpen }: {
       <Bell size={18} aria-hidden="true"/>
       {unread.length > 0 && <span className="vy-dash-bell-dot" aria-hidden="true"/>}
     </button>
-    <span className="vy-dash-notification-live" role="status">{arrival && !open ? 'You received a private payment.' : ''}</span>
+    <span className="vy-dash-notification-live" role="status">{arrival && !open ? announcement : ''}</span>
     {arrival && !open && <button type="button" className="vy-dash-notification-toast" onClick={() => setOpen(true)}>
-      You received a private payment
+      {announcement}
     </button>}
     {open && <section id="vy-payment-notifications" aria-labelledby="vy-payment-title" className="vy-dash-notification-panel">
       <div className="vy-dash-notification-heading">
@@ -139,13 +183,14 @@ export default function PaymentNotifications({ account, user, db, vaultOpen }: {
         <button type="button" className="vy-dash-bell" aria-label="Close notifications" onClick={() => { setOpen(false); bell.current?.focus() }}><X size={16} aria-hidden="true"/></button>
       </div>
       {entries.length ? <ul aria-label="Private payment activity">{entries.map(entry => {
-        const Icon = entry.direction === 'received' ? ArrowDownLeft : ArrowUpRight
-        const label = entry.kind === 'invoice' ? (entry.direction === 'received' ? 'Invoice payment received' : 'Invoice paid')
+        const Icon = entry.direction === 'claimed' ? Check : entry.direction === 'received' ? ArrowDownLeft : ArrowUpRight
+        const label = entry.direction === 'claimed' ? (entry.kind === 'giveaway' ? 'Your giveaway was claimed' : 'Your payment was claimed')
+          : entry.kind === 'invoice' ? (entry.direction === 'received' ? 'Invoice payment received' : 'Invoice paid')
           : entry.kind === 'giveaway' ? (entry.direction === 'received' ? 'Giveaway claimed' : 'Giveaway created')
           : (entry.direction === 'received' ? 'Private payment received' : 'Private payment sent')
         return <li key={entry.id}>
           <span className="vy-dash-notification-icon"><Icon size={16} aria-hidden="true"/></span>
-          <div><b>{label}</b><small>{new Date(entry.at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</small></div>
+          <div><b>{label}{entry.direction === 'claimed' ? ' · #' + entry.id.slice(-6) : ''}</b><small>{new Date(entry.at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</small></div>
           <span className="vy-dash-notification-amount">{entry.amount} {entry.asset ?? 'HYPE'}</span>
         </li>
       })}</ul> : <p className="vy-dash-notification-empty">{id ? 'No new private payment activity in this browser.' : 'Sign in to see your private payment activity.'}</p>}
