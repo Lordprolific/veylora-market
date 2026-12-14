@@ -1,24 +1,27 @@
-# VeyLora release checklist
+# Mainnet release checklist
 
-## Website and marketplace
+Use this for each release. Record the commit and results for that release separately. [Development setup](../README.md) · [Network and environment boundaries](README.md)
 
-- [ ] Run `npm ci` and `npm run build` from a clean checkout.
-- [ ] Check the homepage, dashboard, marketplace and direct request links on desktop and mobile. Check keyboard navigation and reduced motion.
-- [ ] Verify correct-chain wallet sign-in, wrong-network rejection, disconnect and account changes.
-- [ ] Publish a test HYPE request and retrieve it in a signed-out browser. Check empty, failed, duplicate and expired states.
-- [ ] Keep sample quotes separate from live requests. Do not claim live bidding, award or settlement until independently verified with distinct participants.
-- [ ] Review row-level access and confirm server credentials are absent from the browser bundle.
+## Before merging
 
-## Private payments
+- [ ] From a clean checkout run `npm ci`, `npm run typecheck`, `node --experimental-strip-types --test tests/*.test.mjs` and `npm run build`. Investigate failed or skipped checks.
+- [ ] Match the branch, Vercel environment and Supabase project to [Vite’s target checks](../vite.config.ts). Verify chain 99901, pool code, token addresses, decimal handling, relay configuration and live caps. Keep signing secrets out of browser bundles.
+- [ ] Check database access policies, signed-out reads, failed sign-in, wallet changes, reconnect, explicit disconnect and profile isolation.
+- [ ] Review public OTC request visibility, deadlines and direct links. Verify each enabled action independently of settlement.
+- [ ] Check mobile and desktop layouts, keyboard navigation, zoom and reduced motion. Open the bell and launch panel at narrow widths.
 
-- [ ] Follow the [Private HYPE testnet runbook](PRIVATE-HYPE-TESTNET.md). Verify chain, deployed Vault configuration, caps, relay and public receipts.
-- [ ] Rehearse deposit, payment, claim and withdrawal with separate wallets; reject incorrect recipients and duplicate claims. Verify recovery and reconciliation before using real funds.
-- [ ] Verify invoice request and paid states separately wherever invoices are enabled. A request or submitted transaction is not a confirmed payment.
-- [ ] Keep payment writes disabled until the intended public testnet flow passes. A simulated bridge route is not a verified bridge.
+## Payment regression checks
 
-## Mainnet
+Use fixtures or controlled test environments. A preview URL may use real assets. Record any live checks separately from automated tests.
 
-**Target:** Monday, 14 December 2026 at 10:00 UTC, subject to the checks below. The separate Montra token launch is planned for 12:00 UTC that day. The token launch does not enable real-funds features.
+- [ ] Exercise HYPE and USDC independently. Test zero, precision, the app ceiling, amounts above it and a lower on-chain limit.
+- [ ] Check deposit, withdrawal, invoice delivery and private payments with separate sender and recipient contexts. Confirm balances and receipts before marking a flow complete.
+- [ ] Test open and protected giveaways, incorrect answers, wrong recipients, duplicate claims and interrupted transactions. Verify that only the confirmed link leaves the creator’s list and produces one alert. Check older links and refresh after creating a second link.
+- [ ] Simulate an RPC outage and a lost relay response. Verify pending notes survive reload and recovery does not resubmit a transaction.
+- [ ] Verify bridge source and destination states independently. Test expired swap quotes, wallet rejection and pending receipts.
+- [ ] Inspect link previews and logs for leaked keys, answers or payment data. Use synthetic links only.
 
-- [ ] Review contract, wallet, Vault, relay and data isolation from testnet. Verify the final limits, gas estimates, operations, incident response and rollback plan.
-- [ ] Require a separate release decision and independent review before accepting real funds.
+## After merging
+
+- [ ] Match the deployed production commit to GitHub `main`. Check the live dashboard, both Vaults, link landing pages, marketplace, bridge and token page. Confirm the token link matches the [launch record](../token/verified-launch.json).
+- [ ] Monitor errors and pending transactions. If rollback is needed, check journal and API compatibility with the previous build first. Preserve pending payment records and reconcile submitted hashes. Never ask users to clear Vault storage.

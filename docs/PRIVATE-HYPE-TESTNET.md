@@ -1,5 +1,8 @@
 # Private HYPE lab
 
+> [!WARNING]
+> **Archived testnet instructions.** VeyLora now runs on Elysium Mainnet (99901). Do not use these settings or addresses with real funds. See the [mainnet guide](MAINNET.md).
+
 The dashboard Vault is independent of marketplace wallet sign-in and RFQ settlement. It defaults to read-only, never selects mainnet, and does not send money when the configuration is missing. The wallet and settlement path in the current marketplace remains unchanged.
 
 ## Tester rollout

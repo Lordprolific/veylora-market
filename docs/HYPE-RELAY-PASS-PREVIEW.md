@@ -1,5 +1,8 @@
 # Private Vault relay pass pilot
 
+> [!WARNING]
+> **Archived testnet instructions.** VeyLora now runs on Elysium Mainnet (99901). Do not use these settings or addresses with real funds. See the [mainnet guide](MAINNET.md).
+
 This is a VeyLora Elysium testnet-only experiment. It is not a production privacy guarantee. Issuance checks a linked test wallet and signs four blind messages per batch. When the browser runs out, it can request another batch without waiting for a daily reset. Giveaways and other private testnet operations share this pass pool; no giveaway identifier is sent to the issuer. Temporary request throttles, signer capacity and gas balance still apply. Redemption is a separate request without the account token, wallet address (except the deliberately public withdrawal destination), login cookies, or referrer. The relay checks the signature and scope and atomically spends the nonce digest before acquiring the existing signer lane. The signer, contract, proof validation, exit limit, per-transaction fee ceiling and relay balance floor remain in place.
 
 This uses [RFC 9474](https://www.rfc-editor.org/rfc/rfc9474.html), not a claim of Privacy Pass interoperability. The pilot key is shared across every test participant and scoped to the test vault; never issue per-account keys. The passes grant gas sponsorship, not access to notes. Unused passes are cached in the browser for the shared vault and key, not under an account ID. A pilot key can be revoked in the verifier. Passes have no per-token timestamps, and spent digests must remain until the signing key is retired; do not prune them while the key is trusted.

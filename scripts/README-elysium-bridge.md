@@ -1,5 +1,8 @@
 # Elysium Testnet bridge verification
 
+> [!WARNING]
+> **Archived testnet instructions.** VeyLora now runs on Elysium Mainnet (99901). Do not use these settings or addresses with real funds. See the [mainnet guide](../docs/MAINNET.md).
+
 The bridge stays on VeyLora. Native deposit, withdrawal and claim calls are
 prepared in the browser and approved by the user's wallet. Testnet chain
 IDs, the connected account, the canonical contracts and gas are checked

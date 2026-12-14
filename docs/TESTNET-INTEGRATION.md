@@ -1,5 +1,8 @@
 # Elysium Testnet integration
 
+> [!WARNING]
+> **Archived testnet instructions.** VeyLora now runs on Elysium Mainnet (99901). Do not use these settings or addresses with real funds. See the [mainnet guide](MAINNET.md).
+
 Current network: **Elysium Testnet (99801)**. Use the [official site](https://veyloramarket.xyz/), [OTC Desk](https://veyloramarket.xyz/marketplace) and [dashboard](https://veyloramarket.xyz/dashboard). Do not use mainnet assets or credentials.
 
 ## Application setup

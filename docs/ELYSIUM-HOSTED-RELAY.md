@@ -1,5 +1,8 @@
 # Hosted relay verification (Elysium Testnet only)
 
+> [!WARNING]
+> **Archived testnet instructions.** VeyLora now runs on Elysium Mainnet (99901). Do not use these settings or addresses with real funds. See the [mainnet guide](MAINNET.md).
+
 Keep both the browser Vault flag and server relay flag off for ordinary previews.
 A protected release-check preview must point to an isolated database and only
 accept the linked addresses of the dedicated test wallets. No shared production

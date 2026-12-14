@@ -1,43 +1,49 @@
 # VeyLora Market
 
-VeyLora is a privacy-first OTC and procurement desk on **Elysium Testnet (chain ID 99801)**. The project brings requests for quotes (RFQs), DAO procurement and private HYPE payments into one workflow, without treating a quote, an award or a submitted payment as confirmed settlement.
+VeyLora brings private HYPE and USDC payments, an OTC request board and DAO procurement into one workspace on **Elysium Mainnet (chain ID 99901)**.
 
-[Website](https://veyloramarket.xyz/) · [OTC Desk](https://veyloramarket.xyz/marketplace) · [Dashboard](https://veyloramarket.xyz/dashboard) · [Roadmap](https://veyloramarket.xyz/roadmap/) · [Tokenomics](https://veyloramarket.xyz/tokenomics/) · [Official X](https://x.com/veyloramarket)
+[Website](https://veyloramarket.xyz/) · [Dashboard](https://veyloramarket.xyz/dashboard) · [Marketplace](https://veyloramarket.xyz/marketplace) · [Documentation](docs/README.md) · [Support](https://veyloramarket.xyz/contact)
 
-## Planned launch schedule
+> [!IMPORTANT]
+> Mainnet uses real assets. Keep the browser profile and site data you used to create your Vault. Clearing them can permanently remove access to private funds. Reconnecting a wallet alone cannot restore private notes.
 
-Monday, 14 December 2026 (UTC):
+## Start here
 
-| Milestone | Target time |
+1. Open the dashboard and connect a [compatible EVM wallet](docs/VEYLORA-WALLET-INTEGRATION.md). Check the domain, account and network before signing.
+2. Choose the [HYPE Vault](https://veyloramarket.xyz/vault) or [USDC Vault](https://veyloramarket.xyz/usdc/vault). A public wallet balance and a private Vault balance are separate.
+3. To receive privately, share your receive tag. To pay, check the asset, amount and recipient. To give away funds, choose who can claim before sharing the link.
+
+| Feature | What you can do |
 | --- | --- |
-| Elysium mainnet, subject to readiness checks | 10:00 UTC |
-| Token launch on Montra | 12:00 UTC |
+| Private payments | Deposit, send, receive, request payment by invoice and withdraw in HYPE or USDC. Deposits and withdrawals are public. |
+| Claim links | Send to a specific recipient or create a single-use giveaway with an optional answer. Confirmed claims leave the creator’s open list and appear in the notification bell. |
+| [Bridge](https://veyloramarket.xyz/private-bridge/) and [Swap](https://veyloramarket.xyz/private-bridge/#swap) | Move funds between HyperEVM and Elysium, or review a HYPE/USDC swap quote. These are public wallet operations. |
+| OTC and procurement | Browse or publish HYPE requests for OTC deals, DAO purchases and Web3 services. Published requests are public. Keep confidential terms off the board. A request or award does not settle a trade. |
+| Workspace | Customise your name, avatar and theme. Return to the same wallet and browser to resume your profile. |
 
-Until mainnet availability is confirmed, use test HYPE only. See the [release checklist](docs/RELEASE-CHECKLIST.md) for the mainnet criteria.
+## Mainnet launch · 14 December 2026
 
-## Testnet status
+VeyLora and **$VeyLora** are live. The [token page](https://veyloramarket.xyz/token/) links to the Montra market. Verify the address against the [launch record](token/verified-launch.json) before interacting with a token.
 
-| Area | Status |
-| --- | --- |
-| OTC and DAO procurement | Browse and publish public test-HYPE requests for OTC deals, procurement and Web3 services. |
-| Private RFQs | The sealed-quote walkthrough is available. Live supplier bids, awards and marketplace settlement are not enabled. |
-| Private payments | The VeyLora-operated Vault, private HYPE payments, invoices and recipient-bound claim links are in development or preview. The payments implementation uses `@gloamtrade/sdk`. Do not send funds until the public testnet flow is enabled and verified. |
-| Bridge | The bridge preview simulates routes. It does not use a bridge SDK or move funds. |
+[Roadmap](https://veyloramarket.xyz/roadmap/) · [Tokenomics](https://veyloramarket.xyz/tokenomics/) · [Official X](https://x.com/veyloramarket)
 
-## Get started
-
-1. Open the [OTC Desk](https://veyloramarket.xyz/marketplace) or [Dashboard](https://veyloramarket.xyz/dashboard).
-2. Connect a compatible EVM wallet on Elysium Testnet. Use the wallet’s in-app browser on mobile if injection isn’t available in your usual browser. Sign-in uses a message and does not send HYPE.
-3. Publish a test request with public details only. To report it, use the full browser address including `#request-…` and [Feedback & Support](https://veyloramarket.xyz/contact).
-
-Use only test HYPE. Never share private keys, recovery phrases or payment claim links. Published request details are public; payments and settlement have separate privacy boundaries.
+Recent changes include a higher USDC amount limit, recovery checks for interrupted claims, creator notifications and aligned mobile dashboard controls. See the [mainnet guide](docs/MAINNET.md) for limits, older links and troubleshooting.
 
 ## Development
 
-Use Node.js/npm, Supabase and a Vercel-compatible environment for server routes. See [testnet setup](docs/TESTNET-INTEGRATION.md), [wallet integration](docs/VEYLORA-WALLET-INTEGRATION.md), [Vault verification](docs/PRIVATE-HYPE-TESTNET.md) and the [release checklist](docs/RELEASE-CHECKLIST.md).
+Use Node.js 24 and npm. The frontend uses React, TypeScript and Vite. Supabase and Vercel server routes handle account and payment services.
 
 ```sh
 npm ci
 npm run dev
+```
+
+Run the checks from the repository root.
+
+```sh
+npm run typecheck
+node --experimental-strip-types --test tests/*.test.mjs
 npm run build
 ```
+
+Local Vite serves the frontend. Full wallet sign-in and relay flows need the server routes and an authorised environment. Read the [developer notes](docs/README.md) and [release checklist](docs/RELEASE-CHECKLIST.md) before deploying.

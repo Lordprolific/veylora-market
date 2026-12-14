@@ -1,4 +1,8 @@
 # USDC testnet preview
+
+> [!WARNING]
+> **Archived testnet instructions.** VeyLora now runs on Elysium Mainnet (99901). Do not use these settings or addresses with real funds. See the [mainnet guide](MAINNET.md).
+
 This is a separate preview, not a change to the existing HYPE Vault.
 - The only allowed USDC is the six-decimal test token at `0x7d29d8047b905000459c0e80c34a26ceedcb47b2`, chain 99801. The current HYPE pool's USDC deposit limit is zero. Raising it in that pool requires the immutable 72-hour delay.
 - A fresh USDC-only Vault uses limits of 1 test USDC per deposit and 25 in total at setup. It retains the same verifier checks and guard. Testnet HYPE still pays gas. Neither chain ID nor currency is inferred from a link.

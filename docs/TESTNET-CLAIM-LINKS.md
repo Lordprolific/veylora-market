@@ -1,4 +1,8 @@
 # Testnet claim links
+
+> [!WARNING]
+> **Archived testnet instructions.** VeyLora now runs on Elysium Mainnet (99901). Do not use these settings or addresses with real funds. See the [mainnet guide](MAINNET.md).
+
 New private-payment and giveaway links expose their type through a branded
 preview page. Previews are static: no amount, identity, claim status, locator,
 or secret goes into social metadata.
