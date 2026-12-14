@@ -1,5 +1,5 @@
 import {
-  decodeEventLog, decodeFunctionResult, encodeFunctionData, getAddress, isAddress, numberToHex,
+  decodeEventLog, decodeFunctionResult, encodeFunctionData, getAddress, isAddress, maxUint256, numberToHex,
   parseAbi, parseEther, type Address, type Hash, type Hex,
 } from 'viem'
 import type { Provider } from './elysium-market-auth'
@@ -80,11 +80,18 @@ export type BridgePlan = Readonly<{
   kind: BridgeDirection | 'claim'; chain: TestChain; from: Address; to: Address; data: Hex; value: Hex;
   amount: bigint; maximumFee: bigint; gasLimit: bigint; recipient: Address;
 }>
+// uint256 allows at most 60 whole HYPE digits and 18 fractional digits.
+const BRIDGE_DECIMALS = 18
+const BRIDGE_WHOLE_DIGITS = 60
+export const BRIDGE_AMOUNT_INPUT_LENGTH = BRIDGE_WHOLE_DIGITS + 1 + BRIDGE_DECIMALS
+const bridgeAmountPattern = new RegExp(`^\\d{1,${BRIDGE_WHOLE_DIGITS}}(?:\\.\\d{1,${BRIDGE_DECIMALS}})?$`)
+
 export function nativeBridgeRequest(direction: BridgeDirection, account: Address, input: string) {
   const value = input.trim()
-  if (!/^\d{1,3}(?:\.\d{1,18})?$/.test(value)) throw new Error('Enter a positive HYPE amount.')
+  if (!bridgeAmountPattern.test(value)) throw new Error('Enter a positive HYPE amount with up to 18 decimal places.')
   const amount = parseEther(value)
-  if (amount <= 0n || amount > parseEther('1')) throw new Error('Enter an amount above 0 and no more than 1 HYPE.')
+  if (amount <= 0n) throw new Error('Enter a positive HYPE amount.')
+  if (amount > maxUint256) throw new Error('This amount exceeds the network’s supported range.')
   const from = address(account)
   return direction === 'deposit'
     ? { kind: direction, chain: SOURCE_CHAIN, from, to: INBOX as Address, data: encodeFunctionData({ abi, functionName: 'depositEth' }), value: numberToHex(amount), amount, recipient: from } as const
