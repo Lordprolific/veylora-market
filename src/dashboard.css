@@ -324,8 +324,6 @@
   .vy-dash-top-actions .vey-launch-live { padding:0; font-size:inherit; min-height:0; }
   .vy-dash-top-actions .vey-launch-live::before { display:none; }
   .vy-dash-top-actions .vey-launch-panel,.vy-dash-top-actions .vy-dash-notification-panel { border-radius:12px; }
-}
-@media (max-width: 540px) {
   .vy-dash-top-actions .vy-network-asset { display:none; }
 }
 @media (max-width: 360px) {
