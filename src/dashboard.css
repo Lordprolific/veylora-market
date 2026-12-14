@@ -301,3 +301,34 @@
 .vy-dash-vault-assets { display:flex; flex-wrap:wrap; gap:.6rem; margin:12px 0; font:inherit }
 .vy-dash-vault-assets a { display:inline-flex; align-items:center; min-height:42px; padding:.45rem .9rem; border:1px solid currentColor; border-radius:5px; opacity:.72; text-decoration:none }
 .vy-dash-vault-assets a[aria-current=page] { opacity:1; font-weight:650 }
+
+
+/* One dashboard toolbar with a shared baseline and full-size touch targets. */
+@media (max-width: 900px) {
+  .vy-dashboard .vy-dash-top { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+  .vy-dashboard .vy-dash-top .vy-dash-top-actions {
+    --toolbar-gap:clamp(4px,1.6vw,8px);
+    display:grid; grid-template-columns:minmax(0,1fr) 44px minmax(0,1.72fr);
+    gap:var(--toolbar-gap); width:100%; margin:0; align-items:center;
+  }
+  .vy-dash-top-actions .vy-dash-notification { position:static; }
+  .vy-dash-top-actions .vy-dash-notification>.vy-dash-bell,
+  .vy-dash-top-actions>.vy-dash-badge,
+  .vy-dash-top-actions .vey-launch-button {
+    box-sizing:border-box; height:44px; width:100%; justify-content:center;
+    border-radius:10px; background:var(--vey-panel); color:var(--vey-ink);
+    padding:0; line-height:1; gap:4px; font-size:clamp(11px,3vw,14px);
+  }
+  .vy-dash-top-actions .vey-launch-compact { margin:0; min-width:0; }
+  .vy-dash-top-actions .vey-launch-actions { display:grid; grid-template-columns:minmax(0,1fr) 44px; gap:var(--toolbar-gap); }
+  .vy-dash-top-actions .vey-launch-live { padding:0; font-size:inherit; min-height:0; }
+  .vy-dash-top-actions .vey-launch-live::before { display:none; }
+  .vy-dash-top-actions .vey-launch-panel,.vy-dash-top-actions .vy-dash-notification-panel { border-radius:12px; }
+}
+@media (max-width: 540px) {
+  .vy-dash-top-actions .vy-network-asset { display:none; }
+}
+@media (max-width: 360px) {
+  .vy-dash-top-actions .vey-launch-market svg { display:none; }
+  .vy-dash-top-actions>.vy-dash-badge { font-size:10.5px; }
+}
