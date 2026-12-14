@@ -8,7 +8,7 @@ import { ArrowDown, ArrowLeftRight, ArrowUpRight, Check, Repeat2, CircleHelp, Ro
 import { formatEther } from 'viem'
 import type { Address, Hash } from 'viem'
 import { rememberMarketWallet, preferredMarketWallet, watchMarketWallets, type MarketWallet } from './lib/elysium-market-auth'
-import { connectBridgeWallet, prepareNativeBridge, prepareNativeClaim, submitBridgePlan, type BridgePlan } from './lib/elysium-bridge-wallet'
+import { BRIDGE_AMOUNT_INPUT_LENGTH, connectBridgeWallet, prepareNativeBridge, prepareNativeClaim, submitBridgePlan, type BridgePlan } from './lib/elysium-bridge-wallet'
 import {
   TARGET_EXPLORER, pollNativeBridge, trackNativeWithdrawal, validSourceHash,
 } from './lib/elysium-bridge-tracker'
@@ -251,7 +251,7 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
                 {wallets.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
               </select></div>}
             <div className="bridge-options"><label htmlFor="bridge-amount">Amount in HYPE</label>
-              <input id="bridge-amount" inputMode="decimal" maxLength={22} placeholder="0.01" value={amount}
+              <input id="bridge-amount" inputMode="decimal" maxLength={BRIDGE_AMOUNT_INPUT_LENGTH} placeholder="0.01" value={amount}
                 onChange={event => { setAmount(event.target.value); setPlan(null) }} disabled={busy} required />
             </div>
             <button type="submit" className="bridge-primary" disabled={busy}>{reverse ? 'Review withdrawal' : 'Review deposit'} <ArrowUpRight size={18} aria-hidden="true"/></button>
