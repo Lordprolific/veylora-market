@@ -1,3 +1,4 @@
+import { vaultRead } from './vault-read'
 import { isUsdcVaultPage, testnetVaultApi } from './testnet-vault-route'
 import {
   CIRCUIT_SHA256, GLOAM_ARTIFACTS_URL, PQ_ARTIFACTS, pqProver, pqWasmBackend, buildPrivateSendIntent, buildShieldBoundIntent, buildUnshieldIntent,
@@ -199,20 +200,29 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     })
   }
   async function liveNotes(j: VaultJournal) {
+    const candidates = j.notes.filter(n => n.asset.toLowerCase() === asset && BigInt(n.amountWei) > 0n)
+    if (!candidates.length) return []
     const blockNumber = await api.getBlockNumber({ cacheTime: 0 })
-    const notes = await Promise.all(j.notes.filter(n => n.asset.toLowerCase() === asset && BigInt(n.amountWei) > 0n).map(async note => {
-      const [seen, spent] = await Promise.all([state('commitmentSeen', note.commitment, blockNumber), state('isSpent', note.nullifier, blockNumber)])
-      return seen && !spent ? note : null
-    }))
+    const notes = []
+    // Bound the burst of RPC calls and read every note at the same height.
+    for (let i = 0; i < candidates.length; i += 2) {
+      notes.push(...await Promise.all(candidates.slice(i, i + 2).map(async note => {
+        const [seen, spent] = await Promise.all([state('commitmentSeen', note.commitment, blockNumber), state('isSpent', note.nullifier, blockNumber)])
+        return seen && !spent ? note : null
+      })))
+    }
     return notes.filter((n): n is NoteExport => n !== null)
   }
 
   const refresh = () => exclusive(async () => {
     if (!wallet) await authorizePrivate()
-    await check()
+    await vaultRead('network', check)
     const j = await getJournal()
     await reconcile(j)
-    const [notes, fee] = await Promise.all([liveNotes(j), cashOutFeeLive(api, pool, 10n ** BigInt(meta.decimals))])
+    const [notes, fee] = await Promise.all([
+      vaultRead('balance', () => liveNotes(j)),
+      vaultRead('fee', () => cashOutFeeLive(api, pool, 10n ** BigInt(meta.decimals))),
+    ])
     return {
       receiveTag: veyloraReceiveTag(j.receive.tag), balance: fmt(notes.reduce((total, n) => total + BigInt(n.amountWei), 0n)),
       notes: notes.map(n => ({ commitment: n.commitment, amount: fmt(BigInt(n.amountWei)) })),
