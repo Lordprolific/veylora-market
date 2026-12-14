@@ -1,6 +1,6 @@
 import { giveawayMode, type ClaimLockMode } from './lib/vault-giveaway'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { ShieldCheck } from 'lucide-react'
+import { Check, ShieldCheck } from 'lucide-react'
 import { formatUnits, parseUnits, type Address, type EIP1193Provider } from 'viem'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ELYSIUM_CHAIN_ID, linkActiveElysiumWallet, linkedElysiumWallet, readMarketWallet, rememberMarketWallet, type MarketWallet } from './lib/elysium-market-auth'
@@ -581,7 +581,13 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
               <label>Public destination address<input name="recipient" maxLength={42} autoComplete="off" required placeholder="0x…"/></label>
               <p>Withdrawals spend the whole selected note. Current vault fee: {snapshot.feeBps / 100}%.</p>
             </>}
-            {(mode === 'deposit' || mode === 'withdraw') && <label className="hype-vault-check"><input type="checkbox" required/>I understand the amount and wallet address will be public.</label>}
+            {(mode === 'deposit' || mode === 'withdraw') && <label className="hype-vault-check">
+              <span className="vault-check-control">
+                <input type="checkbox" required/>
+                <Check aria-hidden="true" size={16} strokeWidth={3.5}/>
+              </span>
+              I understand the amount and wallet address will be public.
+            </label>}
             {(mode === 'deposit' || (mode === 'receive' && claim)) && <p>Keep this browser’s site data to retain access to your Vault balance.</p>}
             <button type="submit" className="hype-vault-button" disabled={busy || (mode === 'withdraw' && !snapshot.notes.length)}>
               {mode === 'receive' ? 'Verify and claim' : mode === 'giveaway' ? 'Create giveaway link' : mode === 'deposit' ? 'Review deposit in wallet' : mode === 'withdraw' ? 'Confirm public withdrawal' : `Send ${asset} privately`}

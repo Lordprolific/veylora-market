@@ -23,8 +23,21 @@
 .hype-vault-form,.hype-vault-share,.hype-vault-form label{display:grid;gap:9px}
 .hype-vault-form label,.hype-vault-share label,.hype-vault-share summary{font-size:13px;font-weight:550}
 .hype-vault input,.hype-vault select,.hype-vault textarea{background:var(--hv-bg);color:var(--hv-fg);border:1px solid var(--hv-rule);border-radius:10px;padding:10px;min-height:42px;width:100%;min-width:0;font:inherit;font-size:14px}
-.hype-vault input[type=checkbox]{width:17px;min-height:auto;margin:0;accent-color:var(--hv-primary)}
-.hype-vault .hype-vault-check{display:flex;align-items:center;gap:8px;font-weight:400}
+.hype-vault .hype-vault-check{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:400;cursor:pointer}
+.vault-check-control{display:grid;place-items:center;flex:0 0 22px}
+.hype-vault .vault-check-control input[type=checkbox]{
+  -webkit-appearance:none;appearance:none;grid-area:1/1;box-sizing:border-box;
+  width:22px;height:22px;min-height:0;padding:0;margin:0;border:2px solid var(--hv-muted);
+  background:transparent;border-radius:6px;cursor:pointer
+}
+.hype-vault .vault-check-control input[type=checkbox]:checked{background:var(--hv-primary);border-color:var(--hv-primary)}
+.hype-vault .vault-check-control input:focus-visible{outline:2px solid var(--hv-fg);outline-offset:3px}
+.vault-check-control svg{grid-area:1/1;pointer-events:none;visibility:hidden;position:relative}
+.hype-vault .vault-check-control input:checked + svg{visibility:visible;color:var(--hv-on-primary)}
+@media(forced-colors:active){
+  .hype-vault .vault-check-control input[type=checkbox]{appearance:auto}
+  .vault-check-control svg{display:none}
+}
 .hype-vault-share div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
 .hype-vault-share>div{margin-block:8px}
 .hype-vault-controls>p[role]{margin-top:10px}
