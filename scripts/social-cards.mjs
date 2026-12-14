@@ -23,7 +23,7 @@ export function socialCards() {
         const title = label || (kind === 'market' ? heading : heading + ' | VeyLora')
         const description = ['claim','giveaway','invoice'].includes(kind)
           ? (route.startsWith('/usdc/') ? 'USDC' : 'HYPE') + ' on Elysium Mainnet. ' + copy : copy
-        const image = 'https://' + host + '/social/' + kind + '-v2.jpg'
+        const image = 'https://' + host + '/social/' + kind + '-v2.jpg?mono=3'
         const values = {
           'og:type':'website','og:site_name':'VeyLora Market','og:url':'https://' + host + route,
           'og:title':title,'og:description':description,'og:image':image,'og:image:secure_url':image,
