@@ -528,7 +528,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
   return <section className="hype-vault" aria-labelledby="hype-vault-title">
     <div className="hype-vault-intro">
       <div className="hype-vault-ident"><ShieldCheck size={18} aria-hidden="true"/> Veylora Vault</div>
-      <span className="hype-vault-status">Mainnet preview · Real funds</span>
+      <span className="hype-vault-status">Elysium Mainnet · Real funds</span>
       <h2 id="hype-vault-title">Private payments</h2>
       <p>Pay someone directly from a private {asset} balance. No deal room required.</p>
     </div>
@@ -536,7 +536,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
       <div className="hype-vault-balance">
         <span>Private {asset} balance</span>
         <strong>{snapshot ? snapshot.balance : '—'} <small>{asset}</small></strong>
-        <p>{snapshot ? 'Keep this browser and preview address. Clearing site data can permanently lose your funds.' : 'A balance appears only after a verified mainnet connection.'}</p>
+        <p>{snapshot ? 'Keep this browser and site address. Clearing site data can permanently lose your funds.' : 'A balance appears only after a verified mainnet connection.'}</p>
         {config && vault && <button type="button" className="hype-vault-button" disabled={busy} onClick={refresh}>Refresh balance</button>}
         {vault?.sessionOnly && !link && <button type="button" disabled={busy} onClick={()=>void connect()}>Connect wallet for deposits and withdrawals</button>}
       </div>
@@ -550,7 +550,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
             <button type="button" disabled={busy} onClick={()=>setReviewDismissed(false)}>Review link</button>
             <button type="button" disabled={busy} onClick={removeCurrentEntry}>Clear link</button>
           </div>}
-        {!config ? <div className="hype-vault-state"><b>Mainnet payments not enabled</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the mainnet vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Connect on Elysium Mainnet</b><p>Real funds and gas fees apply. A third-party relay processes private transfers and withdrawals. Use this browser and preview address to access your Vault. Clearing site data can permanently lock you out of your funds.</p>
+        {!config ? <div className="hype-vault-state"><b>Mainnet payments not enabled</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the mainnet vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Connect on Elysium Mainnet</b><p>Real funds and gas fees apply. A third-party relay processes private transfers and withdrawals. Use this browser and site address to access your Vault. Clearing site data can permanently lock you out of your funds.</p>
           {!vault && <button type="button" className="hype-vault-button hype-vault-connect" disabled={busy} onClick={()=>void connect()}>{busy ? 'Opening Vault…' : 'Connect wallet to Vault'}</button>}
         </div> : <>
           {mode === 'receive' && !claim && <div className="hype-vault-share">

@@ -28,7 +28,7 @@ const bridgeEnabled = __VEY_MARKET_PREVIEW__ || import.meta.env.VITE_HYPE_BRIDGE
 const bridgePath = '/private-bridge/'
 const sections = [
   { id: 'overview', name: 'Overview', icon: LayoutGrid, title: 'Your workspace', description: 'Manage Elysium Mainnet HYPE requests and the next step for each deal.' },
-  { id: 'vault', name: 'Vault', icon: Wallet, title: 'Vault', description: vaultEnabled ? 'Manage private payments separately from your marketplace requests.' : 'Preview the Mainnet Vault. Sending and receiving are not enabled yet.' },
+  { id: 'vault', name: 'Vault', icon: Wallet, title: 'Vault', description: vaultEnabled ? 'Manage private payments separately from your marketplace requests.' : 'Open the Mainnet Vault. Sending and receiving are not enabled yet.' },
   { id: 'deals', name: 'Deal Rooms', icon: FileText, title: 'Deal Rooms', description: 'Find the requests you opened, the offers you made, and their settlement status.' },
   { id: 'activity', name: 'Activity', icon: Activity, title: 'Activity', description: 'A record of HYPE requests and offers from your marketplace account.' },
 ] as const
@@ -398,10 +398,10 @@ export default function Dashboard() {
           {section === 'overview' && profile && (profile.name || profile.photo || profile.icon !== 'veylora') && <WorkspaceAvatar profile={profile} />}
           <div><h1>{section === 'overview' && profile?.name ? `Welcome, ${profile.name}` : currentSection.title}</h1><p>{currentSection.description}</p></div>
         </div>
-        {section !== 'vault' && <a className="vy-dash-button vy-dash-primary vy-dash-desktop-pay" onClick={followWorkspaceLink} href={vaultPath}><LockKeyhole size={16} aria-hidden="true"/> {vaultEnabled ? 'Pay privately' : 'Preview Vault'}</a>}
+        {section !== 'vault' && <a className="vy-dash-button vy-dash-primary vy-dash-desktop-pay" onClick={followWorkspaceLink} href={vaultPath}><LockKeyhole size={16} aria-hidden="true"/> {vaultEnabled ? 'Pay privately' : 'Vault'}</a>}
       </div>
       <section className="vy-dash-panel vy-dash-wallet" aria-labelledby="dash-wallet-title">
-        <div><div className="vy-dash-kicker"><Wallet size={15} aria-hidden="true"/> MAINNET PREVIEW · 99901</div>
+        <div><div className="vy-dash-kicker"><Wallet size={15} aria-hidden="true"/> ELYSIUM MAINNET · 99901</div>
           <h2 id="dash-wallet-title">Your wallet</h2>
           <p>{connected && activeAddress ? `Verified · ${activeAddress.slice(0, 6)}…${activeAddress.slice(-4)}${verified ? '' : ' · Switch to Elysium to pay'}` : restoring ? 'Restoring wallet…' : 'Connect an EVM wallet to verify your Veylora account. Sign-in does not send HYPE.'}</p>
         </div>
@@ -441,7 +441,7 @@ export default function Dashboard() {
               </li>)}</ul> : <p>{error ? 'Refresh before relying on your action list.' : 'No pending actions on your loaded requests.'}</p>}
           </section>
           <section className="vy-dash-panel vy-dash-balance" data-scroll-reveal="0" aria-labelledby="dash-private">
-            <div className="vy-dash-kicker"><LockKeyhole size={13} aria-hidden="true"/> PRIVATE PAYMENTS</div><h2 id="dash-private">{vaultEnabled ? 'Private balance' : 'Private payments preview'}</h2>
+            <div className="vy-dash-kicker"><LockKeyhole size={13} aria-hidden="true"/> PRIVATE PAYMENTS</div><h2 id="dash-private">{vaultEnabled ? 'Private balance' : 'Private payments'}</h2>
             <p>{vaultEnabled ? 'Open your Vault to view your verified balance, receive, or make a private payment.' : 'You can explore the Vault now. Deposits, payments, and withdrawals stay off until the public test passes.'}</p>
             <a className="vy-dash-button" onClick={followWorkspaceLink} href={vaultPath}>{vaultEnabled ? 'Open Vault' : 'Explore the Vault'} <ArrowUpRight size={15} aria-hidden="true"/></a>
           </section>

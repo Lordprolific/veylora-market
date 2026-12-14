@@ -78,7 +78,7 @@ export default function TestnetSwap({wallet, wallets, onWalletChange, onConnecte
       </form>
       {quote && (testSwapCanSubmit
         ? <button type="button" className="bridge-primary" disabled={busy || !wallet} onClick={()=>void run('swap')}>Review in wallet <ArrowUpRight size={18} aria-hidden="true"/></button>
-        : <p className="bridge-hint">Quote-only preview. Swap signing is off.</p>)}
+        : <p className="bridge-hint">Quote only. Swap signing is off.</p>)}
       {quote && testSwapCanSubmit && !wallet && <p className="bridge-hint">Open this page in an EVM wallet to continue.</p>}
       {message && <p role="status" className="bridge-hint">{message}</p>}
       {testSwapCanSubmit && <details ref={recovery} className="bridge-swap-recovery"><summary>Check previous swap</summary>

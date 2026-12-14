@@ -131,8 +131,8 @@ export default function OpenHypeRequests({ listings, categoryLabel }: {
             <div className="vey-request-orbit" aria-hidden="true"><Radio size={24} strokeWidth={1.5} /></div>
             <div>
               <h3>No live requests to display</h3>
-              <p>Explore a sample brief or publish the first request for your team.</p>
-              <a href="#sample">Explore a sample brief <ArrowRight size={16} aria-hidden="true" /></a>
+              <p>Publish the first request for your team.</p>
+              <a href="/marketplace?action=create">Create a request <ArrowRight size={16} aria-hidden="true" /></a>
             </div>
           </div>
         </div>

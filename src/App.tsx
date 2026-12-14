@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js'
 import { connectElysiumMarket, linkedElysiumWallet, preferredMarketWallet, readMarketWallet, watchMarketWallets, type Provider } from './lib/elysium-market-auth'
-import { Check, ChevronRight, LockKeyhole, X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
 import './styles.css'
 import SitePage from './SitePage'
 import Dashboard from './Dashboard'
@@ -13,15 +13,10 @@ import OtcDesk, { QuoteTicket } from './OtcDesk'
 import { categoryLabels, parseQuoteDraft, type DealCategory, type Market } from './lib/otc-terms'
 
 declare const __VEY_MARKET_PREVIEW__: boolean
-const readOnlyPreview = !__VEY_MARKET_PREVIEW__ || import.meta.env.VITE_SUPABASE_URL !== 'https://qslnhdirvwkeqwztptmp.supabase.co'
+const readOnlyPreview = !__VEY_MARKET_PREVIEW__
 const OwnerDashboard = lazy(() => import('./OwnerDashboard'))
 
 const categoryLabel=(category:string)=>categoryLabels[category as DealCategory]??categoryLabels.otc
-const demos:Market[] = [
- {id:'demo-1',title:'Request a private token quote',description:'Compare private offers for a token transaction. Define the asset, target size, acceptable price range and settlement terms.',quantity:'25,000 HYPE · illustrative',currency:'HYPE',closesAt:new Date(Date.now()+19*3600000).toISOString(),owner:'James',demo:true,status:'Open',bids:3,category:'otc'},
- {id:'demo-2',title:'Source a smart contract security review',description:'A protocol is seeking audit providers. Scope, methodology, delivery window and relevant experience should be assessed by the buyer.',quantity:'One audit engagement',currency:'HYPE',closesAt:new Date(Date.now()+31*3600000).toISOString(),owner:'Oliver',demo:true,status:'Open',bids:2,category:'web3-services'},
- {id:'demo-3',title:'DAO infrastructure procurement',description:'A DAO is comparing providers for infrastructure support. Suppliers should describe scope, service levels, delivery plan and total cost.',quantity:'One service contract',currency:'HYPE',closesAt:new Date(Date.now()+42*3600000).toISOString(),owner:'Oliver',demo:true,status:'Open',bids:0,category:'dao-procurement'}
-]
 function localDateTime(value: number) {
  const date = new Date(value)
  return new Date(value - date.getTimezoneOffset()*60000).toISOString().slice(0,16)
@@ -54,9 +49,8 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
  const authGeneration = useRef(0)
  const readGeneration = useRef(0)
  const notifyTimer = useRef<number | undefined>(undefined)
- const [markets, setMarkets] = useState<Market[]>(() => demos)
- const [modal, setModal] = useState<'create' | 'bid' | 'feedback' | null>(null)
- const [selected, setSelected] = useState<Market | null>(null)
+ const [markets, setMarkets] = useState<Market[]>([])
+ const [modal, setModal] = useState<'create' | 'feedback' | null>(null)
  const [toast, setToast] = useState('')
  const [feedback, setFeedback] = useState('')
  const [refreshing, setRefreshing] = useState(false)
@@ -88,7 +82,6 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
   if (!isMarketplacePage) return
   const params = new URLSearchParams(location.search)
   if (params.get('action') === 'create') openCreate('otc')
-  else if (params.get('sample') === 'offer') { setSelected(demos[0]); setModal('bid') }
  }, [isMarketplacePage])
 
  useEffect(() => {
@@ -177,7 +170,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
     status: m.status, bids: 0, category: (m.category || 'otc') as DealCategory, createdAt: m.created_at,
    }))
    setLoadError('')
-   setMarkets(isMarketplacePage ? live : live.concat(demos))
+   setMarkets(live)
    if (showToast) notify(live.length ? 'Loaded ' + live.length + ' ' + currency + ' request(s).' : 'No ' + currency + ' requests found.')
   } catch {
    if (generation === readGeneration.current) setLoadError('Could not refresh requests. Previously loaded rows may be stale.')
@@ -221,17 +214,6 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
   } finally { writeInProgress.current = false; setPublishing(false) }
  }
 
- function submitBid(event: FormEvent) {
-  event.preventDefault()
-  if (!selected?.demo) return
-  const f = new FormData(event.currentTarget as HTMLFormElement), amount = Number(f.get('amount'))
-  if (!Number.isFinite(amount) || amount <= 0 || Date.parse(selected.closesAt) <= Date.now()) {
-   notify('Enter a positive sample amount for an open request.'); return
-  }
-  setMarkets(current => current.map(m => m.id === selected.id ? { ...m, bids: m.bids + 1 } : m))
-  setModal(null)
-  notify('Sample offer saved in this page only. Nothing was sent to the network.')
- }
 
  async function sendFeedback(event: FormEvent) {
   event.preventDefault()
@@ -252,18 +234,11 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
  <SiteFooter featured={!isMarketplacePage} onFeedback={readOnlyPreview ? undefined : () => setModal('feedback')}/>
  {modal === 'create' && <QuoteTicket initialCategory={createCategory} deadline={localDateTime(Date.now()+86400000)} busy={publishing || walletBusy} verified={walletVerified} readOnly={readOnlyPreview}
    message={toast} onClose={() => setModal(null)} onSubmit={create}/>}
-{modal && modal !== 'create' && <div className="backdrop"><section className="modal" role="dialog" aria-modal="true" aria-label={modal==='bid'?'Try a sample HYPE offer':'Feedback'}>
+{modal && modal !== 'create' && <div className="backdrop"><section className="modal" role="dialog" aria-modal="true" aria-label="Feedback">
  <button className="close" aria-label="Close" disabled={publishing} onClick={()=>setModal(null)}><X/></button>
- {modal==='bid'?<>
-   <div className="eyebrow">HYPE OFFER · SAMPLE ONLY</div><h2>Try an offer</h2><p>{selected?.title} · {selected?.quantity}</p>
-   <form onSubmit={submitBid}><label>Sample amount (HYPE)<input name="amount" type="number" min="0.00000001" step="0.00000001" required placeholder="0.0000"/></label>
-   <div className="rule"><LockKeyhole/><p>This simulation stays in this page. No wallet, payment details, or funds are used.</p></div>
-   <button className="primary full" type="submit">Save sample offer <ChevronRight size={15}/></button></form>
- </>:<>
-   <div className="eyebrow">BETA FEEDBACK</div><h2>Tell us what you noticed</h2><p>Share an idea or report an issue.</p>
+   <div className="eyebrow">FEEDBACK</div><h2>Tell us what you noticed</h2><p>Share an idea or report an issue.</p>
    <form onSubmit={sendFeedback}><label>Your feedback<textarea required minLength={5} maxLength={3000} rows={5} value={feedback} onChange={e=>setFeedback(e.target.value)} placeholder="What happened, and what did you expect?"/></label><button className="primary full" type="submit">Send feedback</button></form>
    <a className="issue-link" href="https://github.com/Lordprolific/veylora-market/issues" target="_blank" rel="noreferrer">Or open a GitHub issue ↗</a>
- </>}
  </section></div>}
  {toast && modal !== 'create' && <div className="toast" role="status"><Check size={15}/>{toast}</div>}</div>
 }

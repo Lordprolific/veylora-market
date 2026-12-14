@@ -4,15 +4,16 @@ import { createRequire } from 'node:module'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-if (process.env.VERCEL_ENV && (process.env.VITE_SUPABASE_URL !== 'https://qslnhdirvwkeqwztptmp.supabase.co' || process.env.VERCEL_ENV !== 'preview' ||
-    process.env.VERCEL_GIT_COMMIT_REF !== 'dot/usdc-dual-vault-candidate')) {
-  throw new Error('This mainnet review build is restricted to the preview branch.')
-}
+const production = process.env.VERCEL_ENV === 'production' && process.env.VERCEL_GIT_COMMIT_REF === 'main' &&
+  process.env.VITE_SUPABASE_URL === 'https://astlmmgjanedcixwsoqs.supabase.co'
+const candidate = process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_GIT_COMMIT_REF === 'dot/usdc-dual-vault-candidate' &&
+  process.env.VITE_SUPABASE_URL === 'https://qslnhdirvwkeqwztptmp.supabase.co'
+if (process.env.VERCEL_ENV && !production && !candidate) throw new Error('Invalid mainnet build target.')
 
 const require = createRequire(import.meta.url)
 
 export default defineConfig({
-  ...(process.env.VERCEL_ENV === 'preview' ? { worker: { format: 'es' as const } } : {}),
+  worker: { format: 'es' as const },
   // circomlibjs is loaded only by the test vault. Its browser bundle still
   // imports these Node-style module names; resolve the browser implementations.
   resolve: { alias: [
@@ -39,7 +40,7 @@ export default defineConfig({
       },
     },
   ],
-  define: { __VEY_MARKET_PREVIEW__: JSON.stringify(process.env.VERCEL_ENV === 'preview') },
+  define: { __VEY_MARKET_PREVIEW__: JSON.stringify(production || candidate) },
   build: {
     rollupOptions: {
       input: {
@@ -50,7 +51,7 @@ export default defineConfig({
         giveaway: resolve(process.cwd(), 'giveaway/index.html'),
         howItWorks: resolve(process.cwd(), 'how-it-works/index.html'),
         about: resolve(process.cwd(), 'about/index.html'),
-        ...(process.env.VERCEL_ENV !== 'production' || process.env.VITE_HYPE_BRIDGE_ENABLED === 'true'
+        ...(production || process.env.VERCEL_ENV !== 'production'
           ? { privateBridge: resolve(process.cwd(), 'private-bridge/index.html') } : {}),
         roadmap: resolve(process.cwd(), 'roadmap/index.html'),
         tokenomics: resolve(process.cwd(), 'tokenomics/index.html'),

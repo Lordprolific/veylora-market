@@ -18,7 +18,7 @@ export function parseVaultPaymentAmount(value: string, asset: VaultPaymentAsset)
   if (fraction.length > decimals) throw new Error('Amount has too many decimal places for ' + asset + '.')
   const units = BigInt(integer) * 10n ** BigInt(decimals) + BigInt(fraction.padEnd(decimals, '0'))
   if (units < 1n || units > maxInvoice) {
-    throw new Error('Enter a preview amount above zero, up to ' + (asset === 'HYPE' ? '0.1 HYPE.' : '1 USDC.'))
+    throw new Error('Enter an amount above zero, up to ' + (asset === 'HYPE' ? '0.1 HYPE.' : '1 USDC.'))
   }
   const trimmed = fraction.replace(/0+$/, '')
   return { units, canonical: String(BigInt(integer)) + (trimmed ? '.' + trimmed : '') }

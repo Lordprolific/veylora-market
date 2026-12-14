@@ -39,7 +39,7 @@ export default function PrivatePaymentIllustration() {
   return <figure ref={figure} className="payment-ledger" id="private-payments" aria-labelledby="private-pay-title" aria-describedby="private-pay-description">
     <div className="payment-ledger-heading">
       <div>
-        <span className="payment-ledger-eyebrow">SAMPLE PAYMENTS</span>
+        <span className="payment-ledger-eyebrow">PAYMENT ILLUSTRATION</span>
         <h3 id="private-pay-title">Private payments</h3>
       </div>
       <button className="payment-ledger-toggle" aria-label={paused ? 'Play payment animation' : 'Pause payment animation'}
@@ -48,7 +48,7 @@ export default function PrivatePaymentIllustration() {
         {paused ? 'Play' : 'Pause'}
       </button>
     </div>
-    <span className="payment-ledger-sr" id="private-pay-description">Sample receipts compare payment details with a public view where recipient and amount are redacted.</span>
+    <span className="payment-ledger-sr" id="private-pay-description">Illustrative receipts compare payment details with a public view where recipient and amount are redacted.</span>
     <div className="payment-ledger-visual" aria-hidden="true">
       <div className="payment-ledger-key"><span>Payment details</span><ArrowRight size={13}/><span>Public view</span></div>
       <div className="payment-ledger-window" data-paused={paused === true} data-override={paused === false}>

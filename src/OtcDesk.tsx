@@ -70,7 +70,7 @@ export default function OtcDesk({ markets, selectedId, isRefreshing, loadError, 
       <div className="otc-viewbar" aria-label="Request view">
         <button type="button" aria-pressed={!mine} onClick={() => { setMine(false); onSelect('') }}>Market board</button>
         <button type="button" aria-pressed={mine} onClick={() => { setMine(true); onSelect('') }}>My desk</button>
-        <span className="otc-env"><span className="otc-dot"/> {readOnly ? 'READ-ONLY PREVIEW' : 'MAINNET PREVIEW'}</span>
+        <span className="otc-env"><span className="otc-dot"/> {readOnly ? 'READ ONLY' : 'ELYSIUM MAINNET'}</span>
       </div>
       <div className={'otc-grid' + (selectedId ? ' otc-room-open' : '')}>
         <section className="otc-board" aria-labelledby="desk-board-title">
@@ -87,7 +87,7 @@ export default function OtcDesk({ markets, selectedId, isRefreshing, loadError, 
             </div>
           </div>
           {loadError && <div className="otc-warning" role="status">{loadError}</div>}
-          {mine && readOnly ? <div className="otc-empty"><LockKeyhole size={20}/><h3>My Desk is read-only in preview</h3><p>Wallet sign-in is disabled. You can still browse the request board and review both request forms.</p></div>
+          {mine && readOnly ? <div className="otc-empty"><LockKeyhole size={20}/><h3>My Desk is read-only</h3><p>Wallet sign-in is disabled. You can still browse the request board and review both request forms.</p></div>
             : mine && !hasSession ? <div className="otc-empty"><LockKeyhole size={20}/><h3>Connect to open your desk</h3><p>See requests created with your wallet-linked Veylora account.</p><button type="button" className="otc-control" onClick={onConnect} disabled={walletBusy}>Connect wallet</button></div>
             : rows.length ? <div className="otc-table-wrap"><table className="otc-table"><caption className="otc-sr">Elysium Mainnet requests</caption>
               <thead><tr><th scope="col">Request / asset</th><th scope="col">Side</th><th scope="col">Size / scope</th><th scope="col">Deadline</th><th scope="col">Status</th></tr></thead>
@@ -161,7 +161,7 @@ export function QuoteTicket({ initialCategory, deadline, busy, verified, readOnl
       <label>Public notes <small>Optional</small><textarea name="notes" rows={2} maxLength={1200} placeholder="Only include terms you want published."/></label>
       <div className="otc-visibility"><LockKeyhole size={16}/><div><strong>Public request, no payment</strong><p>All fields above are visible on the marketplace. Do not include private information. A wallet signature verifies your account; it does not send HYPE.</p></div></div>
       {message && <p className="otc-warning" role="status">{message}</p>}
-      <button type="submit" className="otc-create" disabled={busy || readOnly}>{readOnly ? 'Publishing disabled in preview' : busy ? 'Publishing…' : verified ? 'Publish mainnet request' : 'Verify wallet & publish'} <ChevronRight size={16}/></button>
+      <button type="submit" className="otc-create" disabled={busy || readOnly}>{readOnly ? 'Publishing disabled' : busy ? 'Publishing…' : verified ? 'Publish mainnet request' : 'Verify wallet & publish'} <ChevronRight size={16}/></button>
     </form>
   </dialog>
 }

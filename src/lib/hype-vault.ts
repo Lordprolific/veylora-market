@@ -93,7 +93,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     const state = (await relayStatus(relayOptions)).find(item => item.chainId === chain.id)
     if ((!state || (state as { asset?: string }).asset !== symbol ||
       (state as { pool?: string }).pool?.toLowerCase() !== pool.toLowerCase())) {
-      throw new Error('The relay does not match this preview Vault. No funds moved.')
+      throw new Error('The relay does not match this Vault. No funds moved.')
     }
     if (state?.lowBalance) throw new Error('The mainnet relay needs a gas top-up. Try again later.')
     if (state?.gasHigh) throw new Error('Mainnet gas is high right now. Try again shortly.')

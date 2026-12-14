@@ -214,7 +214,7 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
   return <div className="bridge-shell">
     <header className="bridge-header">
       <a className="bridge-brand" href="/"><img src="/veylora-mark.svg" alt="" width="25" height="25"/> Veylora Market</a>
-      <span className="bridge-chip">MAINNET PREVIEW · REAL FUNDS</span>
+      <span className="bridge-chip">ELYSIUM MAINNET · REAL FUNDS</span>
       <LaunchCountdown compact />
     </header>
     <main className="bridge-main">

@@ -64,7 +64,7 @@ export default function WorkspaceProfileEditor({ profile, storageKey, onSave, on
       </div>
       <div className="vy-profile-preview">
         <WorkspaceAvatar profile={draft} />
-        <div><span>GREETING PREVIEW</span><strong>{cleanWorkspaceName(draft.name) ? `Welcome, ${cleanWorkspaceName(draft.name)}` : 'Welcome to your workspace'}</strong></div>
+        <div><span>GREETING</span><strong>{cleanWorkspaceName(draft.name) ? `Welcome, ${cleanWorkspaceName(draft.name)}` : 'Welcome to your workspace'}</strong></div>
       </div>
       <label className="vy-profile-name">Display name<input autoFocus value={draft.name} onChange={e => setDraft(p => ({ ...p, name:e.target.value }))} placeholder="Enter a display name" maxLength={64} autoComplete="off" /></label>
       <fieldset className="vy-profile-options">
@@ -92,7 +92,7 @@ export default function WorkspaceProfileEditor({ profile, storageKey, onSave, on
             <span>{themeNames[theme]}</span>
           </button>)}
         </div>
-        <p>Tap a theme to preview it. Save to keep it.</p>
+        <p>Select a theme. Save to keep it.</p>
       </fieldset>
       <p className="vy-profile-privacy">Profile and appearance are saved for this wallet in this browser only.</p>
       {error && <p role="alert" className="vy-profile-error">{error}</p>}

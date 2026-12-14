@@ -31,7 +31,7 @@ export function swapAmount(value: string, asset: SwapSide) {
   if (!(new RegExp('^\\d{1,3}(?:\\.\\d{1,' + places + '})?$')).test(value)) throw new Error('Enter a valid mainnet amount.')
   const amount = parseUnits(value, places)
   const cap = parseUnits(asset === 'HYPE' ? '0.01' : '10', places)
-  if (amount <= 0n || amount > cap) throw new Error('The preview limit is 0.01 HYPE or 10 USDC per swap.')
+  if (amount <= 0n || amount > cap) throw new Error('The limit is 0.01 HYPE or 10 USDC per swap.')
   return amount
 }
 export function swapOutput(q: TestSwapQuote, min = false) {
@@ -69,7 +69,7 @@ export function swapErrorMessage(error: Error, from: SwapSide) {
 
 export const testSwapCanSubmit = swapWritesEnabled
 export async function submitTestnetSwap(q: TestSwapQuote, provider: Provider, account: Address) {
-  if (!swapWritesEnabled || !navigator.locks) throw new Error('Swap submissions are not enabled in this preview.')
+  if (!swapWritesEnabled || !navigator.locks) throw new Error('Swap submissions are not enabled in this browser.')
   return navigator.locks.request('veylora:public-swap:99901:' + account.toLowerCase(), async () => {
     const wallet = createWalletClient({chain: rpc, account, transport: custom(provider as unknown as EIP1193Provider, { retryCount: 0 })})
     const check = async () => {
