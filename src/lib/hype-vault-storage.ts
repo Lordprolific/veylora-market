@@ -10,6 +10,7 @@ export type VaultJournal = {
   deliveryCursor?: number
   incoming?: { hash: Hex; ticket: string }[]
   paidInvoices?: string[]
+  unconfirmedClaims?: { input: Hex; target: Hex }[]
   operation: {
     kind: 'deposit' | 'pay' | 'receive' | 'withdraw'
     paymentKind?: PaymentActivity['kind']

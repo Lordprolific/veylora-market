@@ -1,3 +1,4 @@
+import { inspectClaim } from './claim-recovery'
 import { publicRpc } from './public-rpc.ts'
 import { vaultRead } from './vault-read'
 import { isUsdcVaultPage, testnetVaultApi } from './testnet-vault-route'
@@ -215,6 +216,33 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     return notes.filter((n): n is NoteExport => n !== null)
   }
 
+  // User-initiated check only. No relay or wallet submission.
+  const checkClaim = () => exclusive(async () => {
+    await authorizePrivate()
+    await vaultRead('network', check)
+    const j = await getJournal()
+    const op = j.operation
+    if (op?.kind !== 'receive') return 'changed'
+    if (op.hash) {
+      const confirmed = await reconcile(j)
+      return confirmed ? 'received' : j.operation ? 'pending' : 'reverted'
+    }
+    const height = await api.getBlockNumber({ cacheTime: 0 })
+    if (height <= config.block) return 'pending'
+    const status = await inspectClaim(j, asset, height, state)
+    if (status !== 'pending') {
+      if (status === 'unsettled' && op.input && op.target) {
+        j.unconfirmedClaims ??= []
+        j.unconfirmedClaims.push({ input: op.input, target: op.target })
+      }
+      // The old output remains in liveNotes even if the relay lands late.
+      // Only a deliberate new claim can submit another sweep of this input.
+      j.operation = null
+      await storage.save(j)
+    }
+    return status
+  })
+
   const refresh = () => exclusive(async () => {
     if (!wallet) await authorizePrivate()
     await vaultRead('network', check)
@@ -224,6 +252,13 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       vaultRead('balance', () => liveNotes(j)),
       vaultRead('fee', () => cashOutFeeLive(api, pool, 10n ** BigInt(meta.decimals))),
     ])
+    if (j.unconfirmedClaims?.length) {
+      const remaining = j.unconfirmedClaims.filter(c => !notes.some(n => n.commitment === c.target))
+      if (remaining.length !== j.unconfirmedClaims.length) {
+        j.unconfirmedClaims = remaining
+        await storage.save(j)
+      }
+    }
     return {
       receiveTag: veyloraReceiveTag(j.receive.tag), balance: fmt(notes.reduce((total, n) => total + BigInt(n.amountWei), 0n)),
       notes: notes.map(n => ({ commitment: n.commitment, amount: fmt(BigInt(n.amountWei)) })),
@@ -293,6 +328,9 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       },
       submit: async intent => { const hash = await relayWithJournal(intent); await saveHash(hash); return hash },
     })
+    if (result.hash && hashOk(result.hash) && j.operation?.kind === 'receive' && !j.operation.hash) {
+      await saveHash(result.hash)
+    }
     if (result.status === 'already_spent') return null
     if (!result.final || !result.hash || !result.freshNote) throw new Error(j.operation ? 'The claim has not been verified. Refresh before continuing.' : 'The claim did not complete. Check the payment code and relay, then try again.')
     await finalize(result.hash)
@@ -494,7 +532,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     await storage.save(j)
     await reconcile(j)
   })
-  return { refresh, run, reconcileHash, syncIncoming, sessionOnly: !wallet }
+  return { refresh, run, checkClaim, reconcileHash, syncIncoming, sessionOnly: !wallet }
 }
 
 export type HypeVault = ReturnType<typeof createHypeVault>

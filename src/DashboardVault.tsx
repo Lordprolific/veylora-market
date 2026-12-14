@@ -445,6 +445,26 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
     const next = await vault.refresh()
     if (epoch.current === id) setSnapshot(next)
   }) }
+  function checkPreviousClaim() {
+    if (!vault || snapshot?.pending !== 'receive') return
+    void withStatus(async id => {
+      const outcome = await vault.checkClaim()
+      const next = await vault.refresh()
+      if (epoch.current !== id) return
+      setSnapshot(next)
+      if (next.pending) {
+        setNotice('Still waiting for confirmation. Keep this browser’s site data and check again shortly.')
+        return
+      }
+      if (outcome === 'received' || outcome === 'spent' || outcome === 'unsettled') setReviewDismissed(true)
+      setNotice(outcome === 'received' ? 'Previous claim confirmed. Check your private balance.'
+        : outcome === 'spent' ? 'The previous gift was spent. This browser’s saved claim could not be confirmed. Check your balance.'
+        : outcome === 'unsettled' ? 'No confirmed claim found. The original may still settle. This browser kept the recovery record. Check the balance before reopening the link.'
+        : outcome === 'reverted' ? 'The previous claim reverted. You can try again.'
+        : 'Vault status updated. Check your balance before continuing.')
+    })
+  }
+  const checkClaimButton = <button type="button" className="hype-vault-button" disabled={busy} onClick={checkPreviousClaim}>Check previous claim</button>
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
@@ -566,6 +586,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
             {createdInvoice && <div><input aria-label="Invoice link" value={createdInvoice} readOnly/><button type="button" disabled={busy} onClick={()=>copy(createdInvoice,'Invoice link copied.')}>Copy link</button></div>}
           </div>}
           {snapshot.pending ? <form className="hype-vault-form" onSubmit={checkHash}>
+            {snapshot.pending === 'receive' && checkClaimButton}
             <p>A previous operation is awaiting verification. If it landed, enter its transaction hash. Do not retry or clear browser data while it is unresolved.</p>
             <label>Mainnet transaction hash<input name="hash" required maxLength={66} autoComplete="off"/></label>
             <button type="submit" className="hype-vault-button" disabled={busy}>Verify transaction</button>
@@ -632,6 +653,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
               ? 'Check the amount and the recipient’s receive tag before you pay.'
               : giveaway ? 'One person can claim this gift. Keep this browser’s site data to retain access to your balance.' : 'Claim this payment in the Vault that created your receive tag.'}</p>
             <form className="hype-vault-form" onSubmit={submit}>
+              {notice && !invoice && <p role="status">{notice}</p>}
               {invoice ? <>
                 <label>Amount in {asset}<input name="amount" readOnly value={invoice.amount}/></label>
                 <label>Recipient’s receive tag<input name="recipient" readOnly value={invoice.recipient}/></label>
@@ -662,8 +684,10 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
                   <button type="submit" className="hype-vault-button" disabled={busy || !canReviewLink}>Confirm payment</button>
                 </div>
               </> : canReviewLink ? <button type="submit" className="hype-vault-button" disabled={busy}>{giveaway ? 'Claim giveaway' : 'Verify and claim'}</button> : <>
-                <p>{snapshot?.pending
-                  ? 'Finish verifying your previous Vault transaction first.'
+                {snapshot?.pending === 'receive' && checkClaimButton}
+                <p>{snapshot?.pending === 'receive'
+                  ? 'Your previous claim needs verification. Checking it won’t submit another transaction. Keep this browser’s site data.'
+                  : snapshot?.pending ? 'Finish verifying your previous Vault transaction first.'
                   : handoffScope ? 'This tab could not open the private Vault for your session.' : 'Open the claim in your signed-in Vault.'}</p>
                 <button type="button" disabled={busy} onClick={() => {
                   setReviewDismissed(true)
