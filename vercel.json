@@ -4,47 +4,49 @@
     {"source":"/veylora-mainnet-status.json","headers":[{"key":"Cache-Control","value":"no-store"}]},
     { "source": "/owner/:path*", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }, { "key": "Cache-Control", "value": "private, no-store" }] }],
   "rewrites": [
-    {"source": "/usdc/vault", "destination": "/index.html"},
-    {"source": "/usdc/vault/", "destination": "/index.html"},
-    {"source": "/usdc/claim", "destination": "/claim/index.html"},
-    {"source": "/usdc/claim/", "destination": "/claim/index.html"},
-    {"source": "/usdc/giveaway", "destination": "/giveaway/index.html"},
-    {"source": "/usdc/giveaway/", "destination": "/giveaway/index.html"},
+    {"source":"/invoice","destination":"/social/invoice.html"},
+    {"source":"/usdc/invoice","destination":"/social/usdc-invoice.html"},
+    {"source": "/usdc/vault", "destination": "/social/usdc-vault.html"},
+    {"source": "/usdc/vault/", "destination": "/social/usdc-vault.html"},
+    {"source": "/usdc/claim", "destination": "/social/usdc-claim.html"},
+    {"source": "/usdc/claim/", "destination": "/social/usdc-claim.html"},
+    {"source": "/usdc/giveaway", "destination": "/social/usdc-giveaway.html"},
+    {"source": "/usdc/giveaway/", "destination": "/social/usdc-giveaway.html"},
     { "source": "/claim", "destination": "/claim/index.html" },
     { "source": "/giveaway", "destination": "/giveaway/index.html" },
     { "source": "/owner", "destination": "/index.html" },
     { "source": "/owner/", "destination": "/index.html" },
     {
       "source": "/explore",
-      "destination": "/index.html"
+      "destination": "/social/explore.html"
     },
     {
       "source": "/explore/",
-      "destination": "/index.html"
+      "destination": "/social/explore.html"
     },
     {
       "source": "/marketplace",
-      "destination": "/index.html"
+      "destination": "/social/marketplace.html"
     },
     {
       "source": "/marketplace/",
-      "destination": "/index.html"
+      "destination": "/social/marketplace.html"
     },
     {
       "source": "/vault",
-      "destination": "/index.html"
+      "destination": "/social/vault.html"
     },
     {
       "source": "/vault/",
-      "destination": "/index.html"
+      "destination": "/social/vault.html"
     },
     {
       "source": "/dashboard",
-      "destination": "/index.html"
+      "destination": "/social/dashboard.html"
     },
     {
       "source": "/dashboard/",
-      "destination": "/index.html"
+      "destination": "/social/dashboard.html"
     }
   ],
   "redirects": [

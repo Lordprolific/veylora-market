@@ -1,7 +1,8 @@
+import './claim-card.css'
 import { networkMessage } from './lib/public-rpc'
 import { giveawayMode, type ClaimLockMode } from './lib/vault-giveaway'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { Check, ShieldCheck } from 'lucide-react'
+import { Check, ShieldCheck, X } from 'lucide-react'
 import { formatUnits, parseUnits, type Address, type EIP1193Provider } from 'viem'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ELYSIUM_CHAIN_ID, linkActiveElysiumWallet, linkedElysiumWallet, readMarketWallet, rememberMarketWallet, type MarketWallet } from './lib/elysium-market-auth'
@@ -616,18 +617,20 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
         </>}
           {link && <dialog
             ref={reviewDialog}
-            className="hype-vault-review"
+            className="hype-vault-review vl-receipt" data-card={invoice ? 'invoice' : giveaway ? 'giveaway' : 'claim'}
             aria-labelledby="hype-vault-review-title"
             onCancel={event => { event.preventDefault(); if (!busy) setReviewDismissed(true) }}
           >
             <div className="hype-vault-review-top">
-              <span className="hype-vault-ident"><ShieldCheck size={16} aria-hidden="true"/> Elysium Mainnet</span>
-              {!invoice && <button type="button" autoFocus disabled={busy} onClick={()=>setReviewDismissed(true)}>Close</button>}
+              <span className="vl-sign"><img src="/veylora-mark.svg" width="24" height="24" alt=""/>VeyLora</span>
+              {!invoice && <button type="button" aria-label="Close" autoFocus disabled={busy} onClick={()=>setReviewDismissed(true)}><X size={17}/></button>}
             </div>
-            <h3 id="hype-vault-review-title">{invoice ? 'Review payment request' : giveaway ? 'Claim giveaway' : 'Claim private payment'}</h3>
+            <div className="vl-art" aria-hidden="true"/>
+            <div className="vl-chain">{asset} · Elysium Mainnet</div>
+            <h3 id="hype-vault-review-title">{invoice ? 'Review payment request' : giveaway ? 'Private giveaway' : 'Private payment'}</h3>
             <p>{invoice
               ? 'Check the amount and the recipient’s receive tag before you pay.'
-              : giveaway ? 'Claim this payment into your private Vault. This browser holds the claimed balance.' : 'Use the Vault that created the receive tag. Review the payment, then claim it into your private balance.'}</p>
+              : giveaway ? 'One person can claim this gift. Keep this browser’s site data to retain access to your balance.' : 'Claim this payment in the Vault that created your receive tag.'}</p>
             <form className="hype-vault-form" onSubmit={submit}>
               {invoice ? <>
                 <label>Amount in {asset}<input name="amount" readOnly value={invoice.amount}/></label>

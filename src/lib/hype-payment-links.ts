@@ -16,7 +16,7 @@ export type VaultLink = { kind: 'invoice'; invoice: VaultInvoice } | { kind: 'cl
 const maxLinkLength = 6300
 const maxLifetimeMs = 7 * 24 * 60 * 60 * 1000
 export const vaultPath = isUsdcVaultPage() ? usdcVaultPath : '/vault'
-export const isVaultPath = (path: string) => /^\/(?:usdc\/)?vault\/?$/.test(path)
+export const isVaultPath = (path: string) => /^\/(?:usdc\/)?(?:vault|invoice)\/?$/.test(path)
 const prefix = '#vault/'
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 function fail(): never { throw new Error('This is not a supported Veylora mainnet vault link.') }
@@ -45,7 +45,8 @@ export function vaultLink(origin: string, link: VaultLink): string {
   const wireKind = link.kind === 'invoice' && link.invoice.asset === 'USDC' ? 'usdc-invoice' : link.kind
   const hash = prefix + wireKind + '/' + encodeURIComponent(payload)
   if (hash.length > maxLinkLength) fail()
-  return new URL(vaultPath + hash, origin).href
+  const path = link.kind === 'invoice' ? (link.invoice.asset === 'USDC' ? '/usdc/invoice' : '/invoice') : vaultPath
+  return new URL(path + hash, origin).href
 }
 export function parseVaultLink(hash: string, pool: string, allowedAssets: readonly VaultPaymentAsset[] = ['HYPE']): VaultLink {
   if (!hash.startsWith(prefix) || hash.length > maxLinkLength) fail()

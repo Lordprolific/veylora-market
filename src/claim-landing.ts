@@ -1,6 +1,7 @@
 import '@fontsource-variable/inter-tight/wght.css'
 import { resolveClaimShare, type ClaimShareKind } from './lib/claim-share'
 import { isVaultPaymentHash, presentVaultEntry } from './lib/hype-payment-links'
+import './claim-card.css'
 import './claim-landing.css'
 
 const kind: ClaimShareKind = window.location.pathname.replace(/\/$/,'').endsWith('/giveaway') ? 'giveaway' : 'claim'

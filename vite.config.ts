@@ -1,3 +1,4 @@
+import { socialCards } from './scripts/social-cards.mjs'
 import { resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { defineConfig } from 'vite'
@@ -21,6 +22,7 @@ export default defineConfig({
   ] },
   plugins: [
     react(),
+    socialCards(),
     {
       name: 'veylora-public-editorial-pages',
       transformIndexHtml: {
