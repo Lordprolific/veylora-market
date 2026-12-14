@@ -1,0 +1,54 @@
+@import '@fontsource-variable/inter-tight/wght.css';
+@import '../src/site-unity.css';
+@import '../src/neon-atmosphere.css';
+:root{--ink:var(--vey-ink);--sub:var(--vey-muted);--rule:var(--vey-line);--panel:var(--vey-panel);--edge:clamp(19px,5.3vw,78px)}
+*{box-sizing:border-box}
+body,h1,h2,p,dl,dd{margin:0}
+[hidden]{display:none!important}
+a{color:inherit;text-underline-offset:4px}
+a:focus-visible,button:focus-visible,code:focus-visible{outline:2px solid var(--ink);outline-offset:4px}
+.shell{max-width:1380px;margin:auto;padding:0 var(--edge)}
+.bar,.bar nav,.index,.actions{display:flex;align-items:center;gap:14px 24px;flex-wrap:wrap}
+.bar{justify-content:space-between;padding:21px 0;border-bottom:1px solid var(--rule)}
+.bar nav{font-size:14px}
+.bar nav a,.index a,.brand{text-decoration:none}
+.bar nav a:hover,.index a:hover{text-decoration:underline}
+.brand{display:inline-flex;align-items:center;gap:9px;font-size:16px;font-weight:625}
+.brand img{width:29px;height:29px}
+.hero{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,0.65fr);align-items:center;min-height:442px;padding:64px 0;gap:26px;overflow:hidden}
+.eyebrow{font-size:11px;letter-spacing:.14em;line-height:1.35;font-weight:660}
+h1{font-size:clamp(68px,11vw,162px);font-weight:460;line-height:.88;letter-spacing:-.075em;margin:23px 0}
+.intro{color:var(--sub);font-size:clamp(18px,2.1vw,24px);line-height:1.42;max-width:38ch}
+.hero-link{display:inline-flex;gap:16px;align-items:center;margin-top:25px;border-bottom:1px solid currentColor;text-decoration:none;padding-bottom:4px;font-weight:620}
+.seal{aspect-ratio:1;width:min(100%,405px);justify-self:end;display:grid;place-items:center;border:1px solid var(--rule);border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 15%,var(--rule) 15.15% 15.4%,transparent 15.6% 21%)}
+.seal img{width:62%;opacity:.93}
+.index{padding:17px 0;border-block:1px solid var(--rule);font-size:13px;font-weight:560}
+.section{display:grid;grid-template-columns:minmax(152px,.54fr) minmax(0,2fr);gap:18px;padding:clamp(36px,6vw,82px) 0;border-bottom:1px solid var(--rule);scroll-margin-top:12px}
+.section>.eyebrow{margin-top:8px}
+h2{font-size:clamp(35px,5vw,62px);font-weight:490;line-height:.99;letter-spacing:-.05em;margin-bottom:20px}
+.contract,.utility{padding:clamp(16px,3.1vw,30px);background:var(--panel);border:1px solid var(--rule)}
+.contract p:not(.eyebrow){color:var(--sub);line-height:1.45}
+.state{display:flex;align-items:center;gap:8px;margin-bottom:13px}
+.state span{width:7px;height:7px;border-radius:50%;background:var(--sub)}
+.state.live span{background:var(--ink)}
+#official-address{display:block;overflow-wrap:anywhere;word-break:normal;font:clamp(13px,1.8vw,19px)/1.55 ui-monospace,monospace;color:var(--ink);margin-bottom:16px}
+.actions{gap:9px}
+.actions a,.actions button{font:inherit;font-size:14px;color:var(--ink);font-weight:600;text-decoration:none;border:1px solid var(--rule);border-radius:3px;min-height:44px;padding:10px 13px;display:inline-flex;align-items:center;background:transparent;cursor:pointer}
+.actions button{background:var(--ink);color:var(--vey-paper);border-color:var(--ink)}
+.actions a:hover{background:var(--vey-hover)}
+.copy-status:empty{display:none}
+.copy-status{margin-top:11px}
+.note{color:var(--sub);margin-top:13px;line-height:1.45;font-size:15px;max-width:70ch}
+.facts>div{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--rule);padding:13px 0;font-size:17px}
+.facts dd{min-width:0;overflow-wrap:anywhere;font-weight:580;text-align:right}
+.utility{max-width:630px;margin-top:20px}
+.utility p+p{color:var(--sub);margin-top:7px;line-height:1.45;font-size:15px}
+.lower{margin-top:16px}
+.foot{border:0;padding-bottom:36px}
+@media(max-width:680px){.hero{grid-template-columns:1fr;min-height:0;padding:76px 0 40px}.seal{position:absolute;z-index:-1;right:-17%;top:10px;width:65%;opacity:.17}.section{grid-template-columns:1fr;gap:12px}.section>.eyebrow{margin-top:0}.index{gap:9px 17px}.bar{gap:12px 18px}.bar nav{gap:9px 15px}}
+
+/* Match VeyLora’s Tokenomics appearance in the shared dark theme. */
+:root[data-theme=dark] body{background:radial-gradient(ellipse 60% 37rem at 90% 12rem,rgb(var(--vey-neon-violet) / .19),transparent 81%),radial-gradient(ellipse 56% 34rem at 75% 28rem,rgb(var(--vey-neon-cyan) / .12),transparent 82%),#060711}
+:root[data-theme=dark] .seal{background:url('/vey-aurora.svg') center / 145% auto no-repeat}
+:root[data-theme=dark] .brand img{filter:invert(1)}
+:root[data-theme=dark] .seal img{filter:invert(1) drop-shadow(0 0 28px rgb(var(--vey-neon-blue) / .35))}

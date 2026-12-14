@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { isVerifiedLaunch } from './token/release-state.mjs'
 import { socialCards } from './scripts/social-cards.mjs'
 import { resolve } from 'node:path'
 import { createRequire } from 'node:module'
@@ -11,6 +13,8 @@ const candidate = process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_GIT
 if (process.env.VERCEL_ENV && !production && !candidate) throw new Error('Invalid mainnet build target.')
 
 const require = createRequire(import.meta.url)
+const tokenRecord: unknown = JSON.parse(readFileSync('token/verified-launch.json', 'utf8'))
+const publicTokenRecord = JSON.stringify(isVerifiedLaunch(tokenRecord) ? tokenRecord : null)
 
 export default defineConfig({
   worker: { format: 'es' as const },
@@ -26,11 +30,15 @@ export default defineConfig({
     socialCards(),
     {
       name: 'veylora-public-editorial-pages',
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'veylora-token-status.json', source: publicTokenRecord })
+      },
       transformIndexHtml: {
         order: 'pre',
         handler(html, context) {
           if (process.env.VERCEL_ENV !== 'production') return html
-          const match = /^\/(roadmap|tokenomics)\/index\.html$/.exec(context.path)
+          if (context.path === '/token/index.html' && !isVerifiedLaunch(tokenRecord)) return html
+          const match = /^\/(roadmap|tokenomics|token)\/index\.html$/.exec(context.path)
           if (!match) return html
           return html.replace(
             /<meta name="robots" content="noindex(?:,nofollow)?">/,
@@ -55,6 +63,7 @@ export default defineConfig({
           ? { privateBridge: resolve(process.cwd(), 'private-bridge/index.html') } : {}),
         roadmap: resolve(process.cwd(), 'roadmap/index.html'),
         tokenomics: resolve(process.cwd(), 'tokenomics/index.html'),
+        token: resolve(process.cwd(), 'token/index.html'),
         privacy: resolve(process.cwd(), 'privacy/index.html'),
         terms: resolve(process.cwd(), 'terms/index.html'),
         riskDisclosures: resolve(process.cwd(), 'risk-disclosures/index.html'),

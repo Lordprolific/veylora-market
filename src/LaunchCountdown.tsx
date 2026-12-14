@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowUpRight, ChevronDown, Timer } from 'lucide-react'
-import { formatLaunchCountdown, isMainnetLaunchLive, launchMilestones } from './lib/launch-countdown'
+import { formatLaunchCountdown, isMainnetLaunchLive, isTokenLaunchLive, launchMilestones } from './lib/launch-countdown'
 import './launch-countdown.css'
 
 function FlipDigit({ digit }: { digit: string }) {
@@ -34,12 +34,15 @@ export default function LaunchCountdown({ compact = false }: { compact?: boolean
   const [now, setNow] = useState(Date.now)
   const [open, setOpen] = useState(false)
   const [releaseStatus, setReleaseStatus] = useState<unknown>(null)
+  const [tokenStatus, setTokenStatus] = useState<unknown>(null)
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const id = useId()
   const next = launchMilestones.find(({ at }) => at > now)
   const mainnetDue = now >= launchMilestones[0].at
   const mainnetLive = isMainnetLaunchLive(now, releaseStatus)
+  const tokenDue = now >= launchMilestones[1].at
+  const tokenLive = isTokenLaunchLive(now, tokenStatus)
 
   useEffect(() => {
     if (!next) return
@@ -63,11 +66,18 @@ export default function LaunchCountdown({ compact = false }: { compact?: boolean
       request = controller
       const timeout = window.setTimeout(() => controller.abort(), 8000)
       try {
-        const response = await fetch('/veylora-mainnet-status.json', { cache: 'no-store', signal: controller.signal })
-        const status: unknown = response.ok ? await response.json() : null
-        if (!controller.signal.aborted) setReleaseStatus(status)
-      } catch {
-        if (!controller.signal.aborted) setReleaseStatus(null)
+        const read = async (url: string, apply: (value: unknown) => void) => {
+          try {
+            const response = await fetch(url, { cache: 'no-store', signal: controller.signal })
+            const status: unknown = response.ok ? await response.json() : null
+            if (!controller.signal.aborted) apply(status)
+          } catch {
+            if (!controller.signal.aborted) apply(null)
+          }
+        }
+        const checks = [read('/veylora-mainnet-status.json', setReleaseStatus)]
+        if (tokenDue) checks.push(read('/veylora-token-status.json', setTokenStatus))
+        await Promise.all(checks)
       } finally {
         window.clearTimeout(timeout)
         request = undefined
@@ -83,7 +93,7 @@ export default function LaunchCountdown({ compact = false }: { compact?: boolean
       document.removeEventListener('visibilitychange', check)
       window.removeEventListener('focus', check)
     }
-  }, [mainnetDue])
+  }, [mainnetDue, tokenDue])
 
   useEffect(() => {
     if (!open) return
@@ -105,10 +115,10 @@ export default function LaunchCountdown({ compact = false }: { compact?: boolean
 
   return <div className={compact ? 'vey-launch vey-launch-compact' : 'vey-launch'} ref={root}>
     <button className="vey-launch-button" type="button" ref={button} aria-expanded={open} aria-controls={id}
-      aria-label={mainnetLive ? 'VeyLora mainnet is live. Open launch schedule' : next ? `Launch schedule: next up, ${next.name}` : 'Launch schedule: awaiting confirmation'}
+      aria-label={tokenLive ? '$VeyLora is live. Open launch schedule' : mainnetLive ? 'VeyLora mainnet is live. Open launch schedule' : next ? `Launch schedule: next up, ${next.name}` : 'Launch schedule: awaiting confirmation'}
       onClick={() => setOpen(value => !value)}>
-      {mainnetLive
-        ? <span className="vey-launch-live"><span className="vey-launch-live-dot" aria-hidden="true" />VeyLora mainnet is live</span>
+      {tokenLive || mainnetLive
+        ? <span className="vey-launch-live"><span className="vey-launch-live-dot" aria-hidden="true" />{tokenLive ? '$VeyLora is live' : 'VeyLora mainnet is live'}</span>
         : <>
           <Timer size={17} aria-hidden="true" />
           <span className="vey-launch-label">{next?.short ?? 'Launch schedule'}</span>
@@ -121,9 +131,11 @@ export default function LaunchCountdown({ compact = false }: { compact?: boolean
       <h2 id={id + '-title'}>Launch schedule</h2>
       <ul>{launchMilestones.map(({at, iso, name, venue, schedule}) => <li key={iso}>
         <div><strong>{name}</strong><span>{venue} · <time dateTime={iso}>{schedule}</time></span></div>
-        <span className={at > now ? 'vey-launch-clock' : 'vey-launch-status'} role={at > now ? 'timer' : undefined}>
-          {at > now ? formatLaunchCountdown(at, now) : mainnetLive && at === launchMilestones[0].at ? 'Live' : 'Awaiting confirmation'}
-        </span>
+        {at === launchMilestones[1].at && tokenLive
+          ? <a className="vey-launch-token-link" href="/token/" aria-label="Open the verified $VeyLora token page">Live <ArrowUpRight size={14} aria-hidden="true" /></a>
+          : <span className={at > now ? 'vey-launch-clock' : 'vey-launch-status'} role={at > now ? 'timer' : undefined}>
+            {at > now ? formatLaunchCountdown(at, now) : mainnetLive && at === launchMilestones[0].at ? 'Live' : 'Awaiting confirmation'}
+          </span>}
       </li>)}</ul>
       <a href="/roadmap/">View the roadmap <ArrowUpRight size={14} aria-hidden="true" /></a>
     </section>

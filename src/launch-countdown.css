@@ -145,3 +145,7 @@
   .vey-launch-live::before,.vey-launch-live-dot { animation:none; }
   .vey-launch-live::before { border-color:#049b79 #1476d2 #7953c7 #049b79; }
 }
+
+.vey-launch-panel li .vey-launch-token-link {
+  align-items:center; gap:4px; flex:none; border:0; padding:5px 0; white-space:nowrap;
+}

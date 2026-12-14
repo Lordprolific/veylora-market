@@ -1,0 +1,12 @@
+{
+  "chainId": 99901,
+  "token": "0xDC81D7174281d124613b2F3ADd080077F776575D",
+  "transaction": "0xf01ff6b113e0b3897ceeff3502d7510cabd04a8a4085d98e22f69af7b7321cb3",
+  "poolId": "0x6c1be93a045d2166ef9b3732985c6f691e18b83e87b578dc4ff5517ef63d2b7a",
+  "initialSupplyRaw": "1000000000000000000000000000",
+  "totalSupplyRaw": "999999999999999999999999548",
+  "burnedSupplyRaw": "452",
+  "decimals": 18,
+  "block": "24506278",
+  "market": ""
+}
