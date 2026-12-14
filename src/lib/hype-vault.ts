@@ -1,3 +1,4 @@
+import { publicRpc } from './public-rpc.ts'
 import { vaultRead } from './vault-read'
 import { isUsdcVaultPage, testnetVaultApi } from './testnet-vault-route'
 import {
@@ -11,7 +12,7 @@ import {
 } from '@gloamtrade/sdk'
 import {
   createPublicClient, createWalletClient, custom, decodeEventLog, defineChain, erc20Abi, formatUnits, getAddress,
-  http, isAddress, keccak256, parseAbi, type Address, type EIP1193Provider, type Hex,
+  isAddress, keccak256, parseAbi, type Address, type EIP1193Provider, type Hex,
 } from 'viem'
 import { HYPE_RPC, ELYSIUM_MAINNET_CHAIN_ID, type HypeVaultConfig } from './hype-vault-config'
 import { validateInvoice, type VaultInvoice } from './hype-payment-links'
@@ -81,9 +82,9 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
   const asset = meta.address
   const fmt = (units: bigint) => formatUnits(units, meta.decimals)
   const positiveAmount = (value: string) => parseVaultPaymentAmount(value.trim(), symbol).units
-  const transport = http(HYPE_RPC, {timeout:20000,retryCount:1})
+  const transport = publicRpc(HYPE_RPC, 20_000)
   const api = createPublicClient({ chain, transport, pollingInterval: 1_250 })
-  const wallet = provider ? createWalletClient({ chain, account, transport: custom(provider) }) : null
+  const wallet = provider ? createWalletClient({ chain, account, transport: custom(provider, { retryCount: 0 }) }) : null
   const relayOptions = {url: config.relay, fetch: (async (input, init) => {
     if (input !== testnetVaultApi('hype-relay') || window.location.protocol !== 'https:') throw new Error('Unexpected mainnet relay.')
     return fetch(input, {...init, redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer', signal:AbortSignal.timeout(90000)})
@@ -118,7 +119,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
   }
   const id = localVaultId(chain.id, pool, account)
   const storage = vaultJournal(id)
-  const tree = sweepChainFromClient(api, { pool, fromBlock: config.block, chunkSize: BigInt(ELYSIUM_LOG_RANGE_DEFAULT) })
+  const tree = sweepChainFromClient(api, { pool, fromBlock: config.block, chunkSize: BigInt(ELYSIUM_LOG_RANGE_DEFAULT), concurrency: 2, retries: 1 })
   const check = async () => {
     const [id, code, latest] = await Promise.all([api.getChainId(), api.getCode({ address: pool }), api.getBlockNumber()])
     if (id !== chain.id || !code || code === '0x' || keccak256(code).toLowerCase() !== config.codeHash.toLowerCase() || config.block > latest) {
@@ -253,7 +254,9 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     }
     const finalize = async (hash: Hex) => {
       await saveHash(hash)
-      const result = await receipt(hash)
+      const result = await receipt(hash).catch(() => {
+        throw new Error('Transaction submitted. Confirmation is pending. Refresh your Vault to check its status before starting another payment.')
+      })
       if (result.status !== 'success') {
         j.operation = null
         await save()
@@ -430,7 +433,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       const notes = await liveNotes(j)
       const input = notes.filter(n => BigInt(n.amountWei) >= amount).sort((a, b) => BigInt(a.amountWei) < BigInt(b.amountWei) ? -1 : 1)[0]
       if (!input) throw new Error('No single confirmed deposit covers this payment. Make a smaller payment.')
-      const path = await tree.pathForCommitment(input.commitment)
+      const path = await vaultRead('pool history', () => tree.pathForCommitment(input.commitment))
       if (!path) throw new Error('The pool has not indexed this balance yet. Try refreshing.')
       const intent = await buildPrivateSendIntent({ chainId: chain.id, poolAddress: pool, asset, path,
         secretHex: input.secret, amountInWei: BigInt(input.amountWei), amountPayWei: amount, prove: await getProver('transfer') })
@@ -465,7 +468,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     if (!isAddress(command.recipient)) throw new Error('Enter a valid Elysium mainnet withdrawal address.')
     const note = (await liveNotes(j)).find(n => n.commitment === command.commitment)
     if (!note) throw new Error('Choose an available balance entry.')
-    const path = await tree.pathForCommitment(note.commitment)
+    const path = await vaultRead('pool history', () => tree.pathForCommitment(note.commitment))
     if (!path) throw new Error('This entry has not been indexed yet.')
     const intent = await buildUnshieldIntent({ chainId: chain.id, poolAddress: pool, asset, path,
       secretHex: note.secret, amountWei: BigInt(note.amountWei), to: getAddress(command.recipient), prove: await getProver('unshield'), client: api })

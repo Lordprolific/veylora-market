@@ -1,3 +1,4 @@
+import { publicRpc, readFailure } from './public-rpc.ts'
 import { concatHex, decodeEventLog, encodeFunctionData, getAddress, isAddress, keccak256, numberToHex, parseAbi, sliceHex, toRlp } from 'viem'
 import type { Address, Hash, Hex } from 'viem'
 
@@ -93,33 +94,31 @@ export function readNativeDeposit(logs: RpcLog[]): Candidate | null {
 
 type Rpc = <T>(url: string, method: string, params: unknown[]) => Promise<T>
 
-const singleRead: Rpc = async <T,>(url: string, method: string, params: unknown[]): Promise<T> => {
-  const timeout = new AbortController()
-  const timer = setTimeout(() => timeout.abort(), 12_000)
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-      signal: timeout.signal,
-      credentials: 'omit',
-      cache: 'no-store',
-      referrerPolicy: 'no-referrer',
-    })
-    if (!response.ok) throw new Error('RPC unavailable')
-    const data = await response.json()
-    if (data.id !== 1 || data.error || !Object.prototype.hasOwnProperty.call(data, 'result')) throw new Error('RPC unavailable')
-    return data.result as T
-  } finally {
-    clearTimeout(timer)
+const backup = 'https://hyperliquid.drpc.org'
+// A bridge receipt must belong to the exact request sent to the selected network.
+const bridgeFetch: typeof fetch = async (input, init) => {
+  const response = await fetch(input, init)
+  if (response.ok) {
+    const body = await response.clone().json()
+    const id = JSON.parse(String(init?.body)).id
+    if (body?.id !== id || (!body.error && !Object.prototype.hasOwnProperty.call(body, 'result'))) {
+      throw new Error('Unexpected bridge response.')
+    }
   }
+  return response
+}
+const readers = new Map([PARENT_RPC, CHILD_RPC, backup].map(url => [url, publicRpc(url, 12_000, bridgeFetch)({}).request]))
+const singleRead: Rpc = async <T,>(url: string, method: string, params: unknown[]) => {
+  const request = readers.get(url)
+  if (!request) throw new Error('Unexpected bridge network.')
+  return await request({ method, params }) as T
 }
 
-const rpcRequest: Rpc = async <T,>(url: string, method: string, params: unknown[]): Promise<T> => {
+export const rpcRequest: Rpc = async <T,>(url: string, method: string, params: unknown[]) => {
   try { return await singleRead<T>(url,method,params) }
   catch (error) {
-    if (url!==PARENT_RPC) throw error
-    const backup='https://hyperliquid.drpc.org'
+    const kind = readFailure(error)
+    if (url !== PARENT_RPC || !kind || kind === 'failed') throw error
     await checkNetwork(singleRead, backup, SOURCE_CHAIN)
     return singleRead<T>(backup,method,params)
   }

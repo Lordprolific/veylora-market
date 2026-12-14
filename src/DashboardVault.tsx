@@ -1,3 +1,4 @@
+import { networkMessage } from './lib/public-rpc'
 import { giveawayMode, type ClaimLockMode } from './lib/vault-giveaway'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, ShieldCheck } from 'lucide-react'
@@ -26,7 +27,7 @@ const actionDescriptions: Record<VaultView, string> = {
   deposit: `Move ${asset} from your wallet into your private balance.`,
   withdraw: 'Withdraw to an Elysium mainnet address. The destination and amount are public.',
 }
-const errorCopy = (err: unknown) => err instanceof Error ? err.message.split('\n')[0].slice(0, 220) : 'Could not complete this vault action.'
+const errorCopy = (err: unknown) => networkMessage(err) ?? (err instanceof Error ? err.message.split('\n')[0].slice(0, 220) : 'Could not complete this vault action.')
 function readEntry(hash: string): { link: VaultLink | null; error: string } {
   if (!hash) return { link: null, error: '' }
   if (!config) return { link: null, error: 'Payment links are unavailable until this mainnet vault is enabled.' }

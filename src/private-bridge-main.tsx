@@ -1,3 +1,4 @@
+import { networkMessage } from './lib/public-rpc'
 import { useWalletConnection } from './lib/use-wallet-connection'
 import LaunchCountdown from './LaunchCountdown'
 import '@fontsource-variable/inter-tight/wght.css'
@@ -107,6 +108,8 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
   }
   function walletError(e: unknown) {
     const err = e as { code?: number } | null
+    const message = networkMessage(e)
+    if (message) return message
     return err?.code === 4001 ? 'Wallet approval was cancelled.' : e instanceof Error ? e.message.split('\n')[0].slice(0, 180)
       : 'Could not verify the wallet request. Check wallet activity before trying again.'
   }

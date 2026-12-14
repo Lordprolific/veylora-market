@@ -1,10 +1,11 @@
-import { createPublicClient, http, parseAbi, parseEventLogs, type Hex } from 'viem'
+import { publicRpc } from '../src/lib/public-rpc.js'
+import { createPublicClient, parseAbi, parseEventLogs, type Hex } from 'viem'
 import { allowRequest, clientKey } from '../server/rate-limit.js'
 import { sendJson, serviceClient } from '../server/supabase.js'
 import { preview,pool } from '../server/preview-network.js'
 type Request = { method?:string;query?:{after?:string;vault?:string};headers:Record<string,string|string[]|undefined>;body?:{hash?:Hex;ticket?:string} }
 type Response = { status:(code:number)=>{json:(body:unknown)=>unknown};setHeader:(name:string,value:string)=>unknown }
-const client=createPublicClient({transport:http('https://rpc.elysium.kinetiq.xyz')})
+const client=createPublicClient({transport:publicRpc('https://rpc.elysium.kinetiq.xyz', 7000)})
 const abi=parseAbi(['event Transferred(bytes32 indexed nullifier, bytes32[2] newCommitments)'])
 export default async function handler(req:Request,res:Response) {
   res.setHeader('Cache-Control','private, no-store')

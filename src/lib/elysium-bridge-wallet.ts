@@ -3,7 +3,7 @@ import {
   parseAbi, parseEther, type Address, type Hash, type Hex,
 } from 'viem'
 import type { Provider } from './elysium-market-auth'
-import { BRIDGE, INBOX, OUTBOX, SOURCE_CHAIN, TARGET_CHAIN, validSourceHash } from './elysium-bridge-tracker.ts'
+import { rpcRequest, BRIDGE, INBOX, OUTBOX, SOURCE_CHAIN, TARGET_CHAIN, validSourceHash } from './elysium-bridge-tracker.ts'
 
 export type BridgeDirection = 'deposit' | 'withdraw'
 export type TestChain = typeof SOURCE_CHAIN | typeof TARGET_CHAIN
@@ -37,20 +37,7 @@ export type BridgeRpc = (chain: TestChain, method: string, params?: unknown[]) =
 const readMethods = new Set(['eth_chainId','eth_estimateGas','eth_gasPrice','eth_getBalance','eth_call','eth_blockNumber','eth_getLogs','eth_getBlockByHash','eth_getTransactionReceipt'])
 export const bridgeRpc: BridgeRpc = async (chain, method, params = []) => {
   if (!readMethods.has(method)) throw new Error('Only read-only mainnet RPC calls are allowed here.')
-  const paths = chain === SOURCE_CHAIN ? [BRIDGE_RPCS[chain], 'https://hyperliquid.drpc.org'] : [BRIDGE_RPCS[chain]]
-  for (const url of paths) {
-    try {
-      const req = await fetch(url, {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-        signal: AbortSignal.timeout(18000), credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', redirect: 'error',
-      })
-      if (!req.ok) continue
-      const body = await req.json()
-      if (body?.id === 1 && !body.error && Object.prototype.hasOwnProperty.call(body, 'result')) return body.result
-    } catch { /* An alternate read-only provider is safe; transaction approval never uses this path. */ }
-  }
-  throw new Error('The mainnet RPC could not verify this action. No transaction was submitted.')
+  return rpcRequest(BRIDGE_RPCS[chain], method, params)
 }
 function bigintQuantity(data: unknown) {
   if (typeof data !== 'string' || !quantity.test(data)) throw new Error('Unexpected mainnet response.')

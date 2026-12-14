@@ -1,4 +1,5 @@
-import { createPublicClient, createWalletClient, custom, decodeFunctionData, defineChain, encodeFunctionData, erc20Abi, formatUnits, encodeAbiParameters, parseAbiParameters, zeroAddress, http, keccak256, parseAbi, parseUnits, type Address, type EIP1193Provider } from 'viem'
+import { publicRpc, networkMessage } from './public-rpc.ts'
+import { createPublicClient, createWalletClient, custom, decodeFunctionData, defineChain, encodeFunctionData, erc20Abi, formatUnits, encodeAbiParameters, parseAbiParameters, zeroAddress, keccak256, parseAbi, parseUnits, type Address, type EIP1193Provider } from 'viem'
 import { HYPE_RPC } from './hype-vault-config'
 import type { Provider } from './elysium-market-auth'
 import { matchesPendingTestSwap, pendingTestSwap, publicSwapHash, publicSwapMarker, type PendingTestSwap } from './testnet-swap-recovery'
@@ -22,7 +23,7 @@ export function swapInput(q: TestSwapQuote) {
   // SWAP_EXACT_IN_SINGLE, SETTLE_ALL, TAKE_ALL. Output goes to the signing caller.
   return encodeAbiParameters(parseAbiParameters('bytes,bytes[]'),['0x060c0f',[swap,settle,take]])
 }
-const chain = createPublicClient({chain: rpc, transport: http(HYPE_RPC, {timeout: 25_000, retryCount: 1, batch: true})})
+const chain = createPublicClient({chain: rpc, transport: publicRpc(HYPE_RPC, 20_000)})
 export type SwapSide = 'HYPE' | 'USDC'
 export type TestSwapQuote = { from: SwapSide; amount: bigint; out: bigint; min: bigint; expires: number }
 export function swapAmount(value: string, asset: SwapSide) {
@@ -63,14 +64,14 @@ export function checkSwapGasBalance(from: SwapSide, amount: bigint, balance: big
 
 export function swapErrorMessage(error: Error, from: SwapSide) {
   if (/(insufficient funds|gas \* gas fee \+ value|exceeds the balance of the account)/i.test(error.message)) return gasMessage(from)
-  return error.message.split('\n')[0].slice(0, 240)
+  return networkMessage(error) ?? error.message.split('\n')[0].slice(0, 240)
 }
 
 export const testSwapCanSubmit = swapWritesEnabled
 export async function submitTestnetSwap(q: TestSwapQuote, provider: Provider, account: Address) {
   if (!swapWritesEnabled || !navigator.locks) throw new Error('Swap submissions are not enabled in this preview.')
   return navigator.locks.request('veylora:public-swap:99901:' + account.toLowerCase(), async () => {
-    const wallet = createWalletClient({chain: rpc, account, transport: custom(provider as unknown as EIP1193Provider)})
+    const wallet = createWalletClient({chain: rpc, account, transport: custom(provider as unknown as EIP1193Provider, { retryCount: 0 })})
     const check = async () => {
       if (Date.now() >= q.expires) throw new Error('The quote expired. Request a new quote.')
       if (await wallet.getChainId() !== rpc.id || (await wallet.getAddresses())[0]?.toLowerCase() !== account.toLowerCase()) {
@@ -172,7 +173,7 @@ async function tryClearExpiredTestSwap(wallet: Pick<ReturnType<typeof createWall
 
 export async function reconcileTestnetSwap(provider: Provider, walletHash?: string, clearExpired = false) {
   if (!navigator.locks) throw new Error('This browser cannot safely check the previous swap.')
-  const wallet = createWalletClient({ chain: rpc, transport: custom(provider as unknown as EIP1193Provider) })
+  const wallet = createWalletClient({ chain: rpc, transport: custom(provider as unknown as EIP1193Provider, { retryCount: 0 }) })
   const [account] = await wallet.getAddresses()
   if (!account || await wallet.getChainId() !== rpc.id) throw new Error('Open the original wallet account on Elysium Mainnet.')
   return navigator.locks.request('veylora:public-swap:99901:' + account.toLowerCase(), async () => {

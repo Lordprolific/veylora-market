@@ -31,7 +31,7 @@ function poolConfig(_env: NodeJS.ProcessEnv) {
 
 async function readPool(env: NodeJS.ProcessEnv) {
   const { address, firstBlock, codeHash } = poolConfig(env)
-  const rpc = createPublicClient({ transport: http('https://rpc.elysium.kinetiq.xyz', { timeout: 7000, retryCount: 0 }) })
+  const rpc = createPublicClient({ transport: http('https://rpc.elysium.kinetiq.xyz', { timeout: 7000, retryCount: 2, retryDelay: 600 }) })
   const [id, head] = await Promise.all([rpc.getChainId(), rpc.getBlockNumber({ cacheTime: 0 })])
   const block = head - confirmationDepth
   if (id !== chainId || block < firstBlock) throw new Error('Unexpected Vault network or block')
