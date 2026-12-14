@@ -68,7 +68,7 @@ export function vaultJournal(id: string) {
 }
 
 export function localVaultId(chain: number, pool: string, address: string) {
-  return chain + ':' + pool.toLowerCase() + ':' + address.toLowerCase()
+  return (typeof window !== 'undefined' && window.location.pathname.startsWith('/usdc/') ? 'USDC:' : 'HYPE:') + chain + ':' + pool.toLowerCase() + ':' + address.toLowerCase()
 }
 
 export async function markVaultActivityRead(id: string, entries: readonly string[]) {

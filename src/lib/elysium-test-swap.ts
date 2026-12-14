@@ -1,54 +1,61 @@
-import { createPublicClient, createWalletClient, custom, decodeFunctionData, defineChain, encodeFunctionData, erc20Abi, formatUnits, getAddress, http, keccak256, parseAbi, parseUnits, type Address, type EIP1193Provider } from 'viem'
+import { createPublicClient, createWalletClient, custom, decodeFunctionData, defineChain, encodeFunctionData, erc20Abi, formatUnits, encodeAbiParameters, parseAbiParameters, zeroAddress, http, keccak256, parseAbi, parseUnits, type Address, type EIP1193Provider } from 'viem'
 import { HYPE_RPC } from './hype-vault-config'
 import type { Provider } from './elysium-market-auth'
 import { matchesPendingTestSwap, pendingTestSwap, publicSwapHash, publicSwapMarker, type PendingTestSwap } from './testnet-swap-recovery'
 import { vaultPaymentAssets } from './vault-payment-assets'
 
-const rpc = defineChain({ id: 99801, name: 'Elysium Testnet', testnet: true, nativeCurrency: { name: 'Test HYPE', symbol: 'HYPE', decimals: 18 }, rpcUrls: { default: { http: [HYPE_RPC] } } })
-const router = '0x72D435b8030A5195Bdb7594EDEa1ff315B9994c7'
-const pair = '0xfb3a6F0b6Ec7837EAF298Efe0e5DC534Bf1D746a'
-const wrapped = '0xfF5681eB95bBaCfbB334F80fCDBc31fB59F22332'
+const rpc = defineChain({ id: 99901, name: 'Elysium Mainnet', testnet: false, nativeCurrency: { name: 'HYPE', symbol: 'HYPE', decimals: 18 }, rpcUrls: { default: { http: [HYPE_RPC] } } })
+// Uniswap Universal Router 2.1.2, V4Quoter and Permit2 on Elysium 99901.
+const router = '0xa13f7611115752deb2b13813bdde16a5073e4b45'
+const quoter = '0x379f556c5a748bd7cc9baf0f7a344094ac1814f5'
+const permit = '0x000000000022D473030F116dDEE9F6B43aC78BA3'
 const usdc = vaultPaymentAssets.USDC.address
-const routerHash = '0xf57cb0c0c73b617d43bb6cce97fbffe9821a15c4cdf1521dc4e0b64a25267b5d'
-const pairHash = '0x93e5f5253de386c5581d3041fa28d70cc49b140fe5bc4354678f7665c55e61e6'
-const abi = parseAbi([
-  'function getAmountsOut(uint256 amountIn, address[] path) view returns (uint256[] amounts)',
-  'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
-  'function swapExactTokensForETH(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline) returns (uint256[] amounts)',
-])
+const key = [zeroAddress,usdc,3000,60,zeroAddress] as const
+const abi = parseAbi(['function execute(bytes,bytes[],uint256) payable'])
+const quoteAbi = parseAbi(['function quoteExactInputSingle(((address,address,uint24,int24,address),bool,uint128,bytes)) returns (uint256,uint256)'])
+const approvalAbi = parseAbi(['function approve(address token,address spender,uint160 amount,uint48 expiration)'])
+export function swapInput(q: TestSwapQuote) {
+  const native = q.from==='HYPE'
+  const swap=encodeAbiParameters(parseAbiParameters('((address,address,uint24,int24,address),bool,uint128,uint128,bytes)'),[[key,native,q.amount,q.min,'0x']])
+  const settle=encodeAbiParameters(parseAbiParameters('address,uint256'),[native?zeroAddress:usdc,q.amount])
+  const take=encodeAbiParameters(parseAbiParameters('address,uint256'),[native?usdc:zeroAddress,q.min])
+  // SWAP_EXACT_IN_SINGLE, SETTLE_ALL, TAKE_ALL. Output goes to the signing caller.
+  return encodeAbiParameters(parseAbiParameters('bytes,bytes[]'),['0x060c0f',[swap,settle,take]])
+}
 const chain = createPublicClient({chain: rpc, transport: http(HYPE_RPC, {timeout: 8_000, retryCount: 0})})
 export type SwapSide = 'HYPE' | 'USDC'
 export type TestSwapQuote = { from: SwapSide; amount: bigint; out: bigint; min: bigint; expires: number }
 export function swapAmount(value: string, asset: SwapSide) {
   const places = vaultPaymentAssets[asset].decimals
-  if (!(new RegExp('^\\d{1,3}(?:\\.\\d{1,' + places + '})?$')).test(value)) throw new Error('Enter a valid testnet amount.')
+  if (!(new RegExp('^\\d{1,3}(?:\\.\\d{1,' + places + '})?$')).test(value)) throw new Error('Enter a valid mainnet amount.')
   const amount = parseUnits(value, places)
   const cap = parseUnits(asset === 'HYPE' ? '0.01' : '10', places)
-  if (amount <= 0n || amount > cap) throw new Error('The preview limit is 0.01 test HYPE or 10 test USDC per swap.')
+  if (amount <= 0n || amount > cap) throw new Error('The preview limit is 0.01 HYPE or 10 USDC per swap.')
   return amount
 }
 export function swapOutput(q: TestSwapQuote, min = false) {
   return formatUnits(min ? q.min : q.out, q.from === 'HYPE' ? 6 : 18)
 }
-export const testSwapQuoteEnabled = (import.meta.env?.VITE_TESTNET_SWAP_QUOTE_PREVIEW === 'true' || import.meta.env?.VITE_TESTNET_SWAP_ENABLED === 'true')
-const swapWritesEnabled = (import.meta.env?.VITE_TESTNET_SWAP_WRITE_PREVIEW === 'true' || import.meta.env?.VITE_TESTNET_SWAP_ENABLED === 'true')
-const pathFor = (from: SwapSide) => from === 'HYPE' ? [wrapped, usdc] as const : [usdc, wrapped] as const
+export const testSwapQuoteEnabled = true
+const swapWritesEnabled = true
 async function verifyRoute() {
-  const [id, code, lp] = await Promise.all([chain.getChainId(), chain.getCode({ address: router }), chain.getCode({ address: pair })])
-  if (id !== rpc.id || !code || !lp || keccak256(code) !== routerHash || keccak256(lp) !== pairHash) {
-    throw new Error('This Elysium Testnet swap route could not be verified.')
-  }
+  const [id,r,v,p]=await Promise.all([chain.getChainId(),chain.getCode({address:router}),chain.getCode({address:quoter}),chain.getCode({address:permit})])
+  if(id!==rpc.id||!r||!v||!p||
+    keccak256(r)!=='0x1a7af429c3883cbf53ec7e54fad35a99232faffe04505efb971a799a993ca6a8'||
+    keccak256(v)!=='0x469aa0c619f9e32d2e75aaf4e6d86c2d3ddeb43349936a912b4e0bd49fef7e9f'||
+    keccak256(p)!=='0xecc8810a534829aab9326a3f868a21ed05f1c62b57dcc82429c8a78b3a27cfdc')
+    throw new Error('Elysium swap contracts could not be verified.')
 }
 export async function quoteTestnetSwap(from: SwapSide, text: string): Promise<TestSwapQuote> {
   const amount = swapAmount(text.trim(), from)
   await verifyRoute()
-  const [input, out] = await chain.readContract({ address: router, abi, functionName: 'getAmountsOut', args: [amount, pathFor(from)] })
-  if (input !== amount || !out || out < 100n) throw new Error('No usable quote is available for that amount.')
-  return { from, amount, out, min: out * 99n / 100n, expires: Date.now() + 60_000 }
+  const {result:[out]}=await chain.simulateContract({address:quoter,abi:quoteAbi,functionName:'quoteExactInputSingle',args:[[key,from==='HYPE',amount,'0x']]})
+  if(out<100n) throw new Error('No usable quote is available for that amount.')
+  return { from, amount, out, min: out * 99n / 100n, expires: Date.now() + 120_000 }
 }
 const gasMessage = (from: SwapSide) => from === 'HYPE'
-  ? 'Not enough test HYPE on Elysium Testnet to cover the swap and gas. Bridge test HYPE to Elysium or lower the swap amount.'
-  : 'Keep some test HYPE on Elysium Testnet for gas, even when swapping USDC.'
+  ? 'Not enough HYPE on Elysium Mainnet to cover the swap and gas. Bridge HYPE to Elysium or lower the swap amount.'
+  : 'Keep some HYPE on Elysium Mainnet for gas, even when swapping USDC.'
 
 export function checkSwapGasBalance(from: SwapSide, amount: bigint, balance: bigint) {
   if (balance === 0n || (from === 'HYPE' && balance <= amount)) throw new Error(gasMessage(from))
@@ -62,12 +69,12 @@ export function swapErrorMessage(error: Error, from: SwapSide) {
 export const testSwapCanSubmit = swapWritesEnabled
 export async function submitTestnetSwap(q: TestSwapQuote, provider: Provider, account: Address) {
   if (!swapWritesEnabled || !navigator.locks) throw new Error('Swap submissions are not enabled in this preview.')
-  return navigator.locks.request('veylora:public-swap:99801:' + account.toLowerCase(), async () => {
+  return navigator.locks.request('veylora:public-swap:99901:' + account.toLowerCase(), async () => {
     const wallet = createWalletClient({chain: rpc, account, transport: custom(provider as unknown as EIP1193Provider)})
     const check = async () => {
       if (Date.now() >= q.expires) throw new Error('The quote expired. Request a new quote.')
       if (await wallet.getChainId() !== rpc.id || (await wallet.getAddresses())[0]?.toLowerCase() !== account.toLowerCase()) {
-        throw new Error('Reconnect the original wallet on Elysium Testnet.')
+        throw new Error('Reconnect the original wallet on Elysium Mainnet.')
       }
     }
     await verifyRoute()
@@ -83,33 +90,31 @@ export async function submitTestnetSwap(q: TestSwapQuote, provider: Provider, ac
     const gasBalance = await chain.getBalance({ address: account, blockTag: 'pending' })
     checkSwapGasBalance(q.from, q.amount, gasBalance)
     if (q.from === 'USDC') {
-      const allowance = () => chain.readContract({ address: usdc, abi: erc20Abi, functionName: 'allowance', args: [account, router] })
+      const allowance = () => chain.readContract({ address: usdc, abi: erc20Abi, functionName: 'allowance', args: [account, permit] })
       if (await allowance() < q.amount) {
-        const approval = await chain.simulateContract({ account, address: usdc, abi: erc20Abi, functionName: 'approve', args: [router, q.amount] })
-        if (!approval.result) throw new Error('Test USDC rejected the approval.')
+        const approval = await chain.simulateContract({ account, address: usdc, abi: erc20Abi, functionName: 'approve', args: [permit, q.amount] })
+        if (!approval.result) throw new Error('USDC rejected the approval.')
         await check()
         const hash = await wallet.writeContract(approval.request)
         if ((await chain.waitForTransactionReceipt({ hash, timeout: 30_000 })).status !== 'success' || await allowance() < q.amount) {
-          throw new Error('Test USDC approval was not confirmed.')
+          throw new Error('USDC approval was not confirmed.')
         }
       }
+      await check()
+      const approval = await chain.simulateContract({account,address:permit,abi:approvalAbi,functionName:'approve',
+        args:[usdc,router,q.amount,Math.floor(q.expires/1000)]})
+      await check()
+      const hash = await wallet.writeContract(approval.request)
+      if ((await chain.waitForTransactionReceipt({hash,timeout:45000})).status!=='success') throw new Error('Permit2 approval was not confirmed.')
     }
     await check()
-    const to = getAddress(account)
-    const deadline = BigInt(Math.floor(q.expires / 1000))
-    const params = { account, address: router, abi } as const
+    const args = ['0x10',[swapInput(q)],BigInt(Math.floor(q.expires/1000))] as const
+    const value = q.from==='HYPE'?q.amount:0n
     let record: PendingTestSwap | undefined
     async function sign() {
-      if (q.from === 'HYPE') {
-        const prepared = await chain.simulateContract({ ...params, functionName: 'swapExactETHForTokens', args: [q.min, pathFor(q.from), to, deadline], value: q.amount })
-        await check()
-        record = { data: encodeFunctionData({abi, functionName:'swapExactETHForTokens', args:[q.min, pathFor(q.from), to, deadline]}), value: q.amount.toString() }
-        localStorage.setItem(marker, JSON.stringify(record))
-        return wallet.writeContract(prepared.request)
-      }
-      const prepared = await chain.simulateContract({ ...params, functionName: 'swapExactTokensForETH', args: [q.amount, q.min, pathFor(q.from), to, deadline] })
+      const prepared = await chain.simulateContract({account,address:router,abi,functionName:'execute',args,value})
       await check()
-      record = { data: encodeFunctionData({abi, functionName:'swapExactTokensForETH', args:[q.amount, q.min, pathFor(q.from), to, deadline]}), value: '0' }
+      record = {data:encodeFunctionData({abi,functionName:'execute',args}),value:value.toString()}
       localStorage.setItem(marker, JSON.stringify(record))
       return wallet.writeContract(prepared.request)
     }
@@ -136,9 +141,7 @@ export function canClearExpiredTestSwap(row: PendingTestSwap, confirmedTime: big
   if (row.hash || confirmedNonce !== pendingNonce) return false
   try {
     const call = decodeFunctionData({abi, data: row.data})
-    const deadline = call.functionName === 'swapExactETHForTokens' ? call.args[3]
-      : call.functionName === 'swapExactTokensForETH' ? call.args[4] : null
-    return deadline !== null && confirmedTime > deadline
+    return call.args[0]==='0x10' && confirmedTime>call.args[2]
   } catch { return false }
 }
 
@@ -171,10 +174,10 @@ export async function reconcileTestnetSwap(provider: Provider, walletHash?: stri
   if (!navigator.locks) throw new Error('This browser cannot safely check the previous swap.')
   const wallet = createWalletClient({ chain: rpc, transport: custom(provider as unknown as EIP1193Provider) })
   const [account] = await wallet.getAddresses()
-  if (!account || await wallet.getChainId() !== rpc.id) throw new Error('Open the original wallet account on Elysium Testnet.')
-  return navigator.locks.request('veylora:public-swap:99801:' + account.toLowerCase(), async () => {
+  if (!account || await wallet.getChainId() !== rpc.id) throw new Error('Open the original wallet account on Elysium Mainnet.')
+  return navigator.locks.request('veylora:public-swap:99901:' + account.toLowerCase(), async () => {
     const row = pendingTestSwap(localStorage, account)
-    if (!row) return 'No pending swap for this wallet on Elysium Testnet.'
+    if (!row) return 'No pending swap for this wallet on Elysium Mainnet.'
     const hash = row.hash ?? walletHash?.trim()
     if (clearExpired && !hash) {
       return await tryClearExpiredTestSwap(wallet, account, row) ? expiredSwapMessage

@@ -19,7 +19,7 @@ export const vaultPath = isUsdcVaultPage() ? usdcVaultPath : '/vault'
 export const isVaultPath = (path: string) => /^\/(?:usdc\/)?vault\/?$/.test(path)
 const prefix = '#vault/'
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
-function fail(): never { throw new Error('This is not a supported Veylora testnet vault link.') }
+function fail(): never { throw new Error('This is not a supported Veylora mainnet vault link.') }
 
 export function invoiceAmount(input: string, asset: VaultPaymentAsset = 'HYPE'): string {
   return parseVaultPaymentAmount(input, asset).canonical
@@ -56,7 +56,7 @@ export function parseVaultLink(hash: string, pool: string, allowedAssets: readon
   try { value = decodeURIComponent(path.slice(divider + 1)) } catch { return fail() }
   if (kind === 'claim' && sdkPaymentCode(value)) return { kind, ticket: value }
   if (kind === 'giveaway' && giveawayMode(value)) return { kind, ticket: value }
-  if ((kind !== 'invoice' && kind !== 'usdc-invoice') || value.length > 520) fail()
+  if ((kind !== 'invoice' && kind !== 'usdc-invoice') || value.length > 2400) fail()
   let invoice: VaultInvoice
   try { invoice = JSON.parse(value) as VaultInvoice } catch { return fail() }
   if ((kind === 'usdc-invoice') !== (invoice?.asset === 'USDC')) fail()

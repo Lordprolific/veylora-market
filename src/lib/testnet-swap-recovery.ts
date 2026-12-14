@@ -2,7 +2,7 @@ import type { Address, Hex } from 'viem'
 
 export type PendingTestSwap = { data: Hex; value: string; hash?: Hex }
 export const publicSwapHash = (value: unknown): value is Hex => typeof value === 'string' && /^0x[\da-f]{64}$/i.test(value)
-export const publicSwapMarker = (address: Address) => 'veylora:pending-public-swap:' + address.toLowerCase()
+export const publicSwapMarker = (address: Address) => 'veylora:pending-public-swap:99901:' + address.toLowerCase()
 export function pendingTestSwap(storage: Pick<Storage,'getItem'>, address: Address): PendingTestSwap | null {
   const raw = storage.getItem(publicSwapMarker(address))
   if (!raw) return null

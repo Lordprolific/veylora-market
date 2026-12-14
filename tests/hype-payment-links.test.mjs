@@ -10,13 +10,13 @@ const otherPool = '0x2234567890abcdef1234567890abcdef12345678'
 const origin = 'https://veylora.example'
 
 test('invoice round trips with exact HYPE amount and receive tag', async () => {
-  const receiver = await generateReceiveKey()
+  const receiver = await generateReceiveKey({postQuantum:true})
   const invoice = makeInvoice(pool, receiver.tag, ' 0.0004000 ')
   const url = new URL(vaultLink(origin, { kind: 'invoice', invoice }))
   assert.equal(url.pathname, '/vault')
   assert.equal(url.search, '')
   assert.equal(invoice.amount, '0.0004')
-  assert.match(invoice.recipient, /^veylorar1\./)
+  assert.match(invoice.recipient, /^veylorar2\./)
   assert.equal(sdkReceiveTag(invoice.recipient), receiver.tag)
   assert.deepEqual(parseVaultLink(url.hash, pool), { kind: 'invoice', invoice })
   assert.throws(() => parseVaultLink(url.hash, otherPool))
@@ -34,7 +34,7 @@ test('rejects unsafe, zero and over-cap amounts without float rounding', () => {
 })
 
 test('claim links carry recipient-encrypted ciphertext only in the fragment', async () => {
-  const receiver = await generateReceiveKey(), wrong = await generateReceiveKey()
+  const receiver = await generateReceiveKey({postQuantum:true}), wrong = await generateReceiveKey({postQuantum:true})
   const encoded = await sealToReceiveTag('synthetic note', receiver.tag)
   const url = new URL(vaultLink(origin, { kind: 'claim', ticket: encoded }))
   assert.equal(url.origin, origin)
@@ -53,7 +53,7 @@ test('claim links carry recipient-encrypted ciphertext only in the fragment', as
 
 test('same-page vault entries are scrubbed before the dashboard receives them', async () => {
   const { captureVaultEntry, vaultEntryEvent, vaultEntryLink } = await import('../src/lib/hype-payment-links.ts')
-  const receiver = await generateReceiveKey()
+  const receiver = await generateReceiveKey({postQuantum:true})
   const url = new URL(vaultLink(origin, { kind: 'invoice', invoice: makeInvoice(pool, receiver.tag, '0.0004') }))
   const fakeWindow = new EventTarget()
   fakeWindow.location = { pathname: '/dashboard', search: '', hash: url.hash }
@@ -78,7 +78,7 @@ test('same-page vault entries are scrubbed before the dashboard receives them', 
 })
 
 test('legacy invoice and claim links work with the existing receive key', async () => {
-  const key = await generateReceiveKey()
+  const key = await generateReceiveKey({postQuantum:true})
   const invoice = { ...makeInvoice(pool, key.tag, '0.01'), recipient: key.tag }
   const parsed = parseVaultLink('#vault/invoice/' + encodeURIComponent(JSON.stringify(invoice)), pool)
   assert.equal(parsed.invoice.recipient, veyloraReceiveTag(key.tag))
@@ -98,7 +98,7 @@ test('legacy invoice and claim links work with the existing receive key', async 
 test('only an invoice survives the tab reload and dismissal clears it', async () => {
   const { captureVaultEntry, clearVaultEntry } = await import('../src/lib/hype-payment-links.ts')
   const { vaultEntryLink: readAfterReload } = await import('../src/lib/hype-payment-links.ts?reload')
-  const receiver = await generateReceiveKey()
+  const receiver = await generateReceiveKey({postQuantum:true})
   const invoice = new URL(vaultLink(origin, { kind: 'invoice', invoice: makeInvoice(pool, receiver.tag, '0.005') }))
   const fakeWindow = new EventTarget()
   const values = new Map()
@@ -137,7 +137,7 @@ test('USDC invoices preserve six decimals and never downgrade to HYPE', async ()
   for (const amount of ['0.0000001', '0', '1.000001', '-0.05', '1e-3']) {
     assert.throws(() => parseVaultPaymentAmount(amount, 'USDC'), amount)
   }
-  const receiver = await generateReceiveKey()
+  const receiver = await generateReceiveKey({postQuantum:true})
   const invoice = makeInvoice(pool, receiver.tag, '0.000001', Date.now(), 'USDC')
   const url = new URL(vaultLink(origin, { kind: 'invoice', invoice }))
   assert.match(url.hash, /^#vault\/usdc-invoice\//)

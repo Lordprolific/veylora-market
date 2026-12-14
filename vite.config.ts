@@ -3,6 +3,11 @@ import { createRequire } from 'node:module'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+if (process.env.VERCEL_ENV && (process.env.VITE_SUPABASE_URL !== 'https://qslnhdirvwkeqwztptmp.supabase.co' || process.env.VERCEL_ENV !== 'preview' ||
+    process.env.VERCEL_GIT_COMMIT_REF !== 'dot/usdc-dual-vault-candidate')) {
+  throw new Error('This mainnet review build is restricted to the preview branch.')
+}
+
 const require = createRequire(import.meta.url)
 
 export default defineConfig({

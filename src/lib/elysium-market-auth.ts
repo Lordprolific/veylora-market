@@ -1,12 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { stringToHex } from 'viem'
 
-export const ELYSIUM_CHAIN_ID = '0x185d9'
+export const ELYSIUM_CHAIN_ID = '0x1863d'
 const chain = {
   chainId: ELYSIUM_CHAIN_ID,
-  chainName: 'Elysium Testnet',
+  chainName: 'Elysium Mainnet',
   nativeCurrency: { name: 'HYPE', symbol: 'HYPE', decimals: 18 },
-  rpcUrls: ['https://testnet-rpc.elysium.kinetiq.xyz'],
+  rpcUrls: ['https://rpc.elysium.kinetiq.xyz'],
 }
 export type Provider = {
   request(args: { method: string; params?: unknown[] }): Promise<unknown>
@@ -156,7 +156,7 @@ async function walletApi(token: string, body?: Record<string, unknown>): Promise
 
 export async function linkedElysiumWallet(token: string) {
   const result = await walletApi(token)
-  return result.verified && result.identity?.network === 'elysium-testnet'
+  return result.verified && result.identity?.network === 'elysium-mainnet'
     ? result.identity.identity_address.toLowerCase() : null
 }
 
@@ -183,11 +183,11 @@ export async function linkActiveElysiumWallet(
   client: SupabaseClient, provider: Provider, expectedAddress?: string, isCurrent = () => true,
 ) {
   const address = await readMarketWallet(provider)
-  if (!address) throw new Error('Select Elysium Testnet (99801) in your wallet.')
+  if (!address) throw new Error('Select Elysium Mainnet (99901) in your wallet.')
   const assertActive = async () => {
     if (!isCurrent() || (expectedAddress && expectedAddress !== address) ||
       await readMarketWallet(provider) !== address || !isCurrent()) {
-      throw new Error('Your active wallet or network changed. Reconnect on Elysium Testnet.')
+      throw new Error('Your active wallet or network changed. Reconnect on Elysium Mainnet.')
     }
   }
   await assertActive()

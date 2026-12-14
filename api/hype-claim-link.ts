@@ -1,5 +1,5 @@
-import { selectTestnetVaultEnv } from '../server/testnet-vault-request.js'
-import { isAddress } from 'viem'
+import { pool, preview } from '../server/preview-network.js'
+
 import { allowRequest, clientKey } from '../server/rate-limit.js'
 import { sendJson, serviceClient } from '../server/supabase.js'
 
@@ -12,8 +12,7 @@ type Response = { status:(code:number)=>{json:(body:unknown)=>unknown}; setHeade
 export default async function handler(req:Request,res:Response) {
   res.setHeader?.('Cache-Control','private, no-store')
   res.setHeader?.('X-Content-Type-Options','nosniff')
-  const env = selectTestnetVaultEnv(req.query?.vault)
-  if (!env) return sendJson(res, 404, { error: 'This testnet Vault route is not enabled.' })
+  if (!preview() || (req.query?.vault!==undefined && req.query.vault!=='usdc')) return sendJson(res,404,{error:'Preview only.'})
   res.setHeader?.('X-Robots-Tag','noindex, nofollow')
   const error = (status:number, message:string) => sendJson(res,status,{ok:false,error:message})
   if (req.method !== 'POST') return error(405,'Use POST.')
@@ -25,14 +24,10 @@ export default async function handler(req:Request,res:Response) {
   const { id, box } = (req.body ?? {}) as { id?:unknown; box?:unknown }
   if (typeof id !== 'string' || !claimShareId.test(id) ||
       (box !== undefined && (typeof box !== 'string' || !claimShareBox.test(box)))) return error(400,'Invalid claim record.')
-  if (!allowRequest('testnet-claim-link:'+(box===undefined?'read:':'write:')+clientKey(h),box===undefined?30:8)) {
+  if (!allowRequest('mainnet-claim-link:'+(box===undefined?'read:':'write:')+clientKey(h),box===undefined?30:8)) {
     res.setHeader?.('Retry-After','60')
     return error(429,'Claim links are busy right now.')
   }
-  if (env.TESTNET_VAULT_NAMESPACE === 'usdc' && env.HYPE_RELAY_PASS_ENABLED !== 'true') return error(503,'Claim links are unavailable.')
-  const pool=env.HYPE_VAULT_ADDRESS?.toLowerCase()
-  // The deployment is for the current Elysium Testnet Vault only.
-  if (env.HYPE_RELAY_FUNCTION_ENABLED !== 'true' || !pool || !isAddress(pool)) return error(503,'Claim links are unavailable.')
   try {
     const db=serviceClient()
     if (typeof box === 'string') {

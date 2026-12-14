@@ -15,7 +15,7 @@ export function openVaultWallet(provider: Provider, isCurrent: () => boolean) {
   let phase: 'idle' | 'switch' | 'accounts' = 'idle'
   let observedAddress: string | null = null
   const current = () => {
-    if (!isCurrent()) throw new Error('Wallet or network changed. Reconnect on Elysium Testnet.')
+    if (!isCurrent()) throw new Error('Wallet or network changed. Reconnect on Elysium Mainnet.')
   }
   const request = async (method: string, params?: unknown[]) => {
     current()
@@ -42,19 +42,19 @@ export function openVaultWallet(provider: Provider, isCurrent: () => boolean) {
             const codes = errorCodes(error)
             if (codes.includes('4001') || !codes.includes('4902')) throw error
             await request('wallet_addEthereumChain', [{
-              chainId: ELYSIUM_CHAIN_ID, chainName: 'Elysium Testnet',
+              chainId: ELYSIUM_CHAIN_ID, chainName: 'Elysium Mainnet',
               rpcUrls: [HYPE_RPC], nativeCurrency: { name: 'HYPE', symbol: 'HYPE', decimals: 18 },
             }])
             if (!onTestnet(await request('eth_chainId'))) await switchNetwork()
           }
-          if (!onTestnet(await request('eth_chainId'))) throw new Error('Select Elysium Testnet (99801) in your wallet.')
+          if (!onTestnet(await request('eth_chainId'))) throw new Error('Select Elysium Mainnet (99901) in your wallet.')
         }
         phase = 'accounts'
         const address = firstAddress(await request('eth_requestAccounts'))
         phase = 'idle'
         if (!address) throw new Error('No account is connected.')
         if ((observedAddress && address !== observedAddress) || await readMarketWallet(provider) !== address) {
-          throw new Error('Wallet or network changed. Reconnect on Elysium Testnet.')
+          throw new Error('Wallet or network changed. Reconnect on Elysium Mainnet.')
         }
         current()
         return address
@@ -62,10 +62,10 @@ export function openVaultWallet(provider: Provider, isCurrent: () => boolean) {
         const codes = errorCodes(error)
         if (codes.includes('4001')) throw new Error('Wallet connection cancelled. Try again when you’re ready.')
         if (codes.includes('4200') || codes.includes('4901') || codes.includes('-32601')) {
-          throw new Error('This wallet couldn’t switch to Elysium Testnet (99801).')
+          throw new Error('This wallet couldn’t switch to Elysium Mainnet (99901).')
         }
         if (error instanceof Error) throw error
-        throw new Error('Could not connect to Elysium Testnet (99801). Check your wallet and try again.')
+        throw new Error('Could not connect to Elysium Mainnet (99901). Check your wallet and try again.')
       } finally {
         phase = 'idle'
       }

@@ -19,7 +19,7 @@ type OfferMarket = Pick<MarketRow, 'id' | 'title' | 'currency' | 'status'> & { w
 type RecordRow = { id: string; title: string; time: string; description: string; status: string; amount: string; href: string }
 declare const __VEY_MARKET_PREVIEW__: boolean
 const vaultEnabled = readHypeVaultConfig() !== null
-const vaultRehearsal = __VEY_MARKET_PREVIEW__ && import.meta.env.VITE_USDC_VAULT_PREVIEW === 'true' && import.meta.env.VITE_TESTNET_VAULT_ASSET === 'USDC'
+const vaultRehearsal = false
 const configuredVaultActions = (vaultRehearsal || isUsdcVaultPage()) ? vaultActions.map(action => ({
   ...action,
   label: action.label.replace('HYPE', 'USDC'),
@@ -27,8 +27,8 @@ const configuredVaultActions = (vaultRehearsal || isUsdcVaultPage()) ? vaultActi
 const bridgeEnabled = __VEY_MARKET_PREVIEW__ || import.meta.env.VITE_HYPE_BRIDGE_ENABLED === 'true'
 const bridgePath = '/private-bridge/'
 const sections = [
-  { id: 'overview', name: 'Overview', icon: LayoutGrid, title: 'Your workspace', description: 'Manage Elysium Testnet HYPE requests and the next step for each deal.' },
-  { id: 'vault', name: 'Vault', icon: Wallet, title: 'Vault', description: vaultEnabled ? 'Manage private payments separately from your marketplace requests.' : 'Preview the Testnet Vault. Sending and receiving are not enabled yet.' },
+  { id: 'overview', name: 'Overview', icon: LayoutGrid, title: 'Your workspace', description: 'Manage Elysium Mainnet HYPE requests and the next step for each deal.' },
+  { id: 'vault', name: 'Vault', icon: Wallet, title: 'Vault', description: vaultEnabled ? 'Manage private payments separately from your marketplace requests.' : 'Preview the Mainnet Vault. Sending and receiving are not enabled yet.' },
   { id: 'deals', name: 'Deal Rooms', icon: FileText, title: 'Deal Rooms', description: 'Find the requests you opened, the offers you made, and their settlement status.' },
   { id: 'activity', name: 'Activity', icon: Activity, title: 'Activity', description: 'A record of HYPE requests and offers from your marketplace account.' },
 ] as const
@@ -169,11 +169,11 @@ export default function Dashboard() {
       })
       // The isolated payments rehearsal has wallet auth but no marketplace tables.
       if (vaultRehearsal) { await linkedWallet; return }
-      const ownMarkets = client.from('markets').select(marketColumns)
+      const ownMarkets = client.from('mainnet_preview_markets').select(marketColumns)
         .eq('owner_id', nextOwner).eq('is_demo', false).eq('currency', 'HYPE').order('created_at', { ascending: false }).limit(100)
       const [owned, submitted] = await Promise.all([
         ownMarkets,
-        client.from('bids').select('id,market_id,amount::text,committed_at').eq('bidder_id', nextOwner).order('committed_at', { ascending: false }).limit(100),
+        client.from('mainnet_preview_bids').select('id,market_id,amount::text,committed_at').eq('bidder_id', nextOwner).order('committed_at', { ascending: false }).limit(100),
         linkedWallet,
       ])
       if (!current()) return
@@ -182,7 +182,7 @@ export default function Dashboard() {
       setMarkets((owned.data ?? []) as MarketRow[])
       setBids(ownBids)
       if (!ownBids.length) { setOfferMarkets([]); return }
-      const references = await client.from('markets').select('id,title,currency,status,winner_bid_id').in('id', [...new Set(ownBids.map(bid => bid.market_id))])
+      const references = await client.from('mainnet_preview_markets').select('id,title,currency,status,winner_bid_id').in('id', [...new Set(ownBids.map(bid => bid.market_id))])
       if (current()) setOfferMarkets(references.error ? [] : (references.data ?? []) as OfferMarket[])
     } catch (failure) {
       if (current()) setError(failure instanceof Error ? failure.message : 'Unable to load account data.')
@@ -294,7 +294,7 @@ export default function Dashboard() {
       await load(db)
     } catch (failure) {
       const rejected = (failure as { code?: number })?.code === 4001
-      setWalletMessage(rejected ? 'The wallet request was cancelled. You can try again.' : failure instanceof Error ? failure.message : 'Could not connect to Elysium Testnet. Check your wallet and try again.')
+      setWalletMessage(rejected ? 'The wallet request was cancelled. You can try again.' : failure instanceof Error ? failure.message : 'Could not connect to Elysium Mainnet. Check your wallet and try again.')
     } finally {
       connecting.current = false
       setWalletBusy(false)
@@ -380,7 +380,7 @@ export default function Dashboard() {
     </aside>
 
     <main className="vy-dash-main">
-      <div className="vy-dash-top"><span>Veylora <ChevronRight size={13} aria-hidden="true"/> {currentSection.name}</span><div className="vy-dash-top-actions"><span className="vy-dash-badge">Elysium Testnet{section === 'vault' ? '' : ' · HYPE'}</span><PaymentNotifications key={(userId ?? '') + ':' + (linkedAddress ?? '')} account={linkedAddress} user={userId} db={db} vaultOpen={section === 'vault'}/><LaunchCountdown compact /></div></div>
+      <div className="vy-dash-top"><span>Veylora <ChevronRight size={13} aria-hidden="true"/> {currentSection.name}</span><div className="vy-dash-top-actions"><span className="vy-dash-badge">Elysium Mainnet{section === 'vault' ? '' : ' · HYPE'}</span><PaymentNotifications key={(userId ?? '') + ':' + (linkedAddress ?? '')} account={linkedAddress} user={userId} db={db} vaultOpen={section === 'vault'}/><LaunchCountdown compact /></div></div>
       {section === 'vault' && usdcVaultNavigationEnabled && <nav className="vy-dash-vault-assets" aria-label="Vault assets">
         <a href="/vault" aria-current={!isUsdcVaultPage() ? 'page' : undefined}>HYPE</a>
         <a href={usdcVaultPath} aria-current={isUsdcVaultPage() ? 'page' : undefined}>USDC</a>
@@ -393,12 +393,12 @@ export default function Dashboard() {
         {section !== 'vault' && <a className="vy-dash-button vy-dash-primary vy-dash-desktop-pay" onClick={followWorkspaceLink} href={vaultPath}><LockKeyhole size={16} aria-hidden="true"/> {vaultEnabled ? 'Pay privately' : 'Preview Vault'}</a>}
       </div>
       <section className="vy-dash-panel vy-dash-wallet" aria-labelledby="dash-wallet-title">
-        <div><div className="vy-dash-kicker"><Wallet size={15} aria-hidden="true"/> ELYSIUM TESTNET · 99801</div>
+        <div><div className="vy-dash-kicker"><Wallet size={15} aria-hidden="true"/> MAINNET PREVIEW · 99901</div>
           <h2 id="dash-wallet-title">Your wallet</h2>
           <p>{verified && activeAddress ? `Verified · ${activeAddress.slice(0, 6)}…${activeAddress.slice(-4)}` : 'Connect an EVM wallet to verify your Veylora account. Sign-in does not send HYPE.'}</p>
         </div>
         <div className="vy-dash-wallet-actions">
-          {bridgeEnabled && <a className="vy-dash-button" href={bridgePath}><ArrowLeftRight size={16} aria-hidden="true"/> Testnet Bridge</a>}
+          {bridgeEnabled && <a className="vy-dash-button" href={bridgePath}><ArrowLeftRight size={16} aria-hidden="true"/> Mainnet Bridge</a>}
           <label><span>Wallet</span><select id="dash-wallet-picker" aria-label="Choose EVM wallet" value={selectedWallet?.id ?? ''} disabled={walletBusy || reviewingInvoice || !selectedWallet} onChange={event => { setActiveAddress(null); setWalletChoice(event.target.value); setWalletMessage('') }}>
             {!selectedWallet && <option value="">{reviewingInvoice ? 'Waiting for signed-in wallet' : 'No wallet detected'}</option>}
             {selectedWallet && !wallets.some(wallet => wallet.id === selectedWallet.id) && <option value={selectedWallet.id}>{selectedWallet.name}</option>}
@@ -428,7 +428,7 @@ export default function Dashboard() {
         {section === 'overview' && <div className="vy-dash-overview">
           <section className="vy-dash-panel" aria-labelledby="dash-action">
             <div className="vy-dash-kicker">NEXT STEPS</div><h2 id="dash-action">Needs your action</h2>
-            {loading ? <p role="status">Checking for updates…</p> : !userId ? <><p>Connect your wallet above to publish and manage test HYPE requests.</p><a className="vy-dash-button" href="/marketplace?action=create">Publish HYPE request <ArrowUpRight size={15} aria-hidden="true"/></a></> :
+            {loading ? <p role="status">Checking for updates…</p> : !userId ? <><p>Connect your wallet above to publish and manage HYPE requests.</p><a className="vy-dash-button" href="/marketplace?action=create">Publish HYPE request <ArrowUpRight size={15} aria-hidden="true"/></a></> :
               due.length ? <ul className="vy-dash-action-list">{due.slice(0, 5).map(market => <li key={market.id}>
                 <a href={marketLink(market.id)}><span><b>Review closed request</b><small>{market.title}</small></span><ArrowUpRight size={16} aria-hidden="true"/></a>
               </li>)}</ul> : <p>{error ? 'Refresh before relying on your action list.' : 'No pending actions on your loaded requests.'}</p>}
@@ -441,7 +441,7 @@ export default function Dashboard() {
         </div>}
 
         {(section === 'deals' || section === 'activity' || (section === 'overview' && (userId || loading))) && <section className="vy-dash-record-panel" data-scroll-reveal="0" aria-label={section === 'deals' ? 'Deal records' : 'Account activity'}>
-          <div className="vy-dash-section-head"><div><h2>{section === 'activity' ? 'HYPE account activity' : section === 'deals' ? 'Your records' : 'Recent HYPE activity'}</h2><p>{section === 'deals' ? (verified ? 'Elysium wallet verified. New requests use test HYPE.' : 'Verify an Elysium wallet to publish HYPE requests.') : 'Only HYPE activity from your marketplace account.'}</p></div>
+          <div className="vy-dash-section-head"><div><h2>{section === 'activity' ? 'HYPE account activity' : section === 'deals' ? 'Your records' : 'Recent HYPE activity'}</h2><p>{section === 'deals' ? (verified ? 'Elysium wallet verified. New requests use HYPE.' : 'Verify an Elysium wallet to publish HYPE requests.') : 'Only HYPE activity from your marketplace account.'}</p></div>
             {userId && <button type="button" className="vy-dash-button" disabled={!db || loading} onClick={() => db && void load(db)}><RefreshCw size={15} aria-hidden="true"/> Refresh</button>}
           </div>
           {section === 'deals' && <div className="vy-dash-filters" role="group" aria-label="Deal records">{dealViews.map(view => <button type="button" key={view} aria-pressed={dealView === view} onClick={() => { setDealView(view); setQuery('') }}>{view}</button>)}</div>}

@@ -91,7 +91,7 @@ export default function OpenHypeRequests({ listings, categoryLabel }: {
       <div className="vey-requests-head">
         <div>
           <h2 id="vey-requests-title">Open HYPE requests</h2>
-          <p>Browse testnet briefs from the Elysium marketplace.</p>
+          <p>Browse mainnet briefs from the Elysium marketplace.</p>
         </div>
         {count > 0 && (
           <button className="vey-requests-toggle" type="button" aria-label={paused ? 'Play request motion' : 'Pause request motion'} onClick={() => setPaused(value => !value)}>

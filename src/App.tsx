@@ -13,7 +13,7 @@ import OtcDesk, { QuoteTicket } from './OtcDesk'
 import { categoryLabels, parseQuoteDraft, type DealCategory, type Market } from './lib/otc-terms'
 
 declare const __VEY_MARKET_PREVIEW__: boolean
-const readOnlyPreview = __VEY_MARKET_PREVIEW__
+const readOnlyPreview = !__VEY_MARKET_PREVIEW__ || import.meta.env.VITE_SUPABASE_URL !== 'https://qslnhdirvwkeqwztptmp.supabase.co'
 const OwnerDashboard = lazy(() => import('./OwnerDashboard'))
 
 const categoryLabel=(category:string)=>categoryLabels[category as DealCategory]??categoryLabels.otc
@@ -147,7 +147,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
    const verified = await connectElysiumMarket(db, selectedProvider.current)
    authGeneration.current++
    setUserId(verified.session.user.id); setWalletAddress(verified.address); setLinkedAddress(verified.address)
-   notify('Elysium Testnet wallet verified. You can now publish HYPE requests.')
+   notify('Elysium Mainnet wallet verified. You can now publish HYPE requests.')
    return verified
   } catch (error) {
    notify(error instanceof Error ? error.message : 'Could not verify your Elysium wallet.')
@@ -161,7 +161,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
   try {
    const currency = 'HYPE'
    const activeId = isMarketplacePage ? readSelectedId() : ''
-   const findMarkets = () => db.from('markets').select('id,title,description,quantity,category,currency,closes_at,owner_id,status,created_at').eq('currency', currency).eq('is_demo', false)
+   const findMarkets = () => db.from('mainnet_preview_markets').select('id,title,description,quantity,category,currency,closes_at,owner_id,status,created_at').eq('currency', currency).eq('is_demo', false)
    const rows = await findMarkets().order('created_at', { ascending: false }).limit(100)
    if (rows.error) throw rows.error
    const data = rows.data ?? []
@@ -206,7 +206,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
     if (!verified) return
     session = verified.session
    }
-   const saved = await db.from('markets').insert({
+   const saved = await db.from('mainnet_preview_markets').insert({
     owner_id: session.user.id, title, description, quantity, category, closes_at: closesAt,
     currency: 'HYPE', status: 'open', is_demo: false, tie_break_rule: 'earliest_valid_bid',
    }).select('id,created_at').single()
@@ -237,7 +237,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
   event.preventDefault()
   if (readOnlyPreview) return
   if (!db || !userId) { notify('Connect a marketplace account or use GitHub Issues for tracked feedback.'); return }
-  const result = await db.from('feedback').insert({ user_id: userId, category: 'idea', message: feedback })
+  const result = await db.from('mainnet_preview_feedback').insert({ user_id: userId, category: 'idea', message: feedback })
   if (result.error) { notify('Could not save feedback. Use GitHub Issues instead.'); return }
   setFeedback(''); setModal(null); notify('Feedback saved.')
  }
@@ -247,7 +247,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
     isRefreshing={refreshing} loadError={loadError} readOnly={readOnlyPreview} walletVerified={walletVerified} walletBusy={walletBusy} hasSession={Boolean(userId)}
     onRefresh={() => void refreshMarkets()} onConnect={() => void connectWallet()} onSelect={selectRequest} onCreate={openCreate}/>
   : <><div className="mercury-gradient" aria-hidden="true"><span/><span/><span/><span/></div>
-    <header className="vey-launch-header"><a className="brand" href="/"><span className="mark"><img src="/veylora-mark.svg" alt=""/></span><span><b>VEYLORA</b><small>ELYSIUM TESTNET</small></span></a><nav className="editorial-nav"><a href="/how-it-works">How it works</a><a href="#requests">Open requests</a><a href="/dashboard">Dashboard</a></nav><LaunchCountdown /></header>
+    <header className="vey-launch-header"><a className="brand" href="/"><span className="mark"><img src="/veylora-mark.svg" alt=""/></span><span><b>VEYLORA</b><small>ELYSIUM MAINNET</small></span></a><nav className="editorial-nav"><a href="/how-it-works">How it works</a><a href="#requests">Open requests</a><a href="/dashboard">Dashboard</a></nav><LaunchCountdown /></header>
     <main><Homepage markets={markets} categoryLabel={category => category === 'otc' ? 'OTC & token deals' : categoryLabel(category)}/></main></>}
  <SiteFooter featured={!isMarketplacePage} onFeedback={readOnlyPreview ? undefined : () => setModal('feedback')}/>
  {modal === 'create' && <QuoteTicket initialCategory={createCategory} deadline={localDateTime(Date.now()+86400000)} busy={publishing || walletBusy} verified={walletVerified} readOnly={readOnlyPreview}

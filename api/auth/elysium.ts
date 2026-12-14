@@ -1,11 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { recoverMessageAddress, type Hex } from 'viem'
 import { allowRequest, clientKey } from '../../server/rate-limit.js'
+import { preview } from '../../server/preview-network.js'
 import { authenticatedUser, bearerToken, sendJson, serviceClient, SupabaseConfigurationError, SupabaseRequestError } from '../../server/supabase.js'
 
 type Request = { method?: string; body?: unknown; headers?: Record<string, string | string[] | undefined> }
 type Response = { status: (code: number) => { json: (body: unknown) => unknown }; setHeader?: (name: string, value: string) => unknown }
-const marker = 'Veylora Market Elysium Testnet (99801) sign-in'
+const marker = 'Veylora Market Elysium Mainnet (99901) sign-in'
 const addressFormat = /^0x[0-9a-f]{40}$/i
 
 function header(headers: Request['headers'], name: string) {
@@ -26,6 +27,7 @@ function sameOrigin(headers: Request['headers']) {
 }
 
 export default async function handler(req: Request, res: Response) {
+  if (!preview()) return sendJson(res,404,{error:'Preview only.'})
   res.setHeader?.('Cache-Control', 'no-store')
   if (req.method !== 'GET' && req.method !== 'POST') return sendJson(res, 405, { ok: false, error: 'Use GET or POST.' })
   if (!allowRequest('elysium:' + req.method + ':' + clientKey(req.headers), req.method === 'GET' ? 30 : 12)) {
@@ -46,9 +48,9 @@ export default async function handler(req: Request, res: Response) {
     const db = serviceClient()
     const user = await authenticatedUser(db, token)
     if (req.method === 'GET') {
-      const linked = await db.from('elysium_identities').select('identity_address,verified_at').eq('user_id', user.id).maybeSingle()
+      const linked = await db.from('mainnet_preview_wallets').select('identity_address,verified_at').eq('user_id', user.id).maybeSingle()
       if (linked.error) throw linked.error
-      const identity = linked.data ? { ...linked.data, network: 'elysium-testnet' } : null
+      const identity = linked.data ? { ...linked.data, network: 'elysium-mainnet' } : null
       return sendJson(res, 200, { ok: true, verified: Boolean(identity), identity })
     }
 
@@ -91,13 +93,13 @@ export default async function handler(req: Request, res: Response) {
     if (!consumed.data) return sendJson(res, 401, { ok: false, error: 'This Elysium sign-in challenge has already been used.' })
 
     const verifiedAt = new Date().toISOString()
-    const saved = await db.from('elysium_identities').upsert({ user_id: user.id, identity_address: address, verified_at: verifiedAt }, { onConflict: 'user_id', ignoreDuplicates: true })
+    const saved = await db.from('mainnet_preview_wallets').upsert({ user_id: user.id, identity_address: address, verified_at: verifiedAt }, { onConflict: 'user_id', ignoreDuplicates: true })
     if (saved.error?.code === '23505') return sendJson(res, 409, { ok: false, error: 'That Elysium wallet is already linked to another Veylora account.' })
     if (saved.error) throw saved.error
-    const linked = await db.from('elysium_identities').select('identity_address,verified_at').eq('user_id', user.id).maybeSingle()
+    const linked = await db.from('mainnet_preview_wallets').select('identity_address,verified_at').eq('user_id', user.id).maybeSingle()
     if (linked.error) throw linked.error
     if (linked.data?.identity_address !== address) return sendJson(res, 409, { ok: false, error: 'Select the Elysium wallet already linked to this Veylora account.' })
-    return sendJson(res, 200, { ok: true, identityAddress: address, network: 'elysium-testnet', verifiedAt: linked.data.verified_at })
+    return sendJson(res, 200, { ok: true, identityAddress: address, network: 'elysium-mainnet', verifiedAt: linked.data.verified_at })
   } catch (error) {
     if (error instanceof SupabaseConfigurationError) return sendJson(res, 503, { ok: false, error: error.message })
     if (error instanceof SupabaseRequestError) return sendJson(res, 401, { ok: false, error: error.message })

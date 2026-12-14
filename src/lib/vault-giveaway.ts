@@ -2,7 +2,7 @@ export type ClaimLockMode = 'text' | 'digits'
 type ClaimLock = { mode: ClaimLockMode; code: string }
 const openPrefix = 'veylorag1.'
 const lockedPrefix = 'veylorag2.'
-const aad = new TextEncoder().encode('Veylora Elysium testnet giveaway v2')
+const aad = new TextEncoder().encode('Veylora Elysium mainnet giveaway v2')
 const payload = /^[A-Za-z0-9_-]{32,1700}$/
 
 const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')

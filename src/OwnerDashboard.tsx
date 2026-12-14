@@ -163,7 +163,7 @@ export default function OwnerDashboard() {
           <div className="vey-owner-hero-top"><span><Wallet size={18} aria-hidden="true"/> VAULT OVERVIEW</span><strong>{metrics.network.label}</strong></div>
           <h2>Held in the Vault</h2>
           <div className="vey-owner-balance">{metrics.vault?.balanceHype ?? 'Unavailable'}{metrics.vault && <span> HYPE</span>}</div>
-          <p>{metrics.vault ? `Confirmed at block ${Number(metrics.vault.block).toLocaleString()} · Test HYPE only` : 'The confirmed testnet Vault balance is temporarily unavailable.'}</p>
+          <p>{metrics.vault ? `Confirmed at block ${Number(metrics.vault.block).toLocaleString()} · HYPE only` : 'The confirmed mainnet Vault balance is temporarily unavailable.'}</p>
         </div>
         <div className="vey-owner-columns">
           <section className="vey-owner-section" id="owner-accounts" aria-labelledby="owner-accounts-title">
@@ -183,7 +183,7 @@ export default function OwnerDashboard() {
         </div>
         <section className="vey-owner-section vey-owner-scope" id="owner-scope" aria-labelledby="owner-scope-title">
           <div className="vey-owner-section-head"><span><ShieldCheck size={19} aria-hidden="true"/></span><div><h2 id="owner-scope-title">Data scope</h2><p>Aggregate figures only</p></div></div>
-          <div className="vey-owner-scope-copy"><p>No private payments, individual balances or links between accounts and deposits are shown here.</p><p>One Elysium Testnet Vault · Chain {metrics.network.id}. Mainnet figures are not connected.</p></div>
+          <div className="vey-owner-scope-copy"><p>No private payments, individual balances or links between accounts and deposits are shown here.</p><p>One Elysium Mainnet Vault · Chain {metrics.network.id}. Mainnet figures are not connected.</p></div>
           <div className="vey-owner-meta"><Database size={15} aria-hidden="true"/> Account snapshot <time dateTime={metrics.asOf}>{new Date(metrics.asOf).toLocaleString()}</time></div>
         </section>
       </> : <div className="vey-owner-card" aria-live="polite">

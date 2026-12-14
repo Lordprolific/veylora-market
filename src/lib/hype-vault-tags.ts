@@ -1,8 +1,8 @@
 // VeyLora's wire labels wrap the existing SDK payload without changing the
 // receive key, encrypted note, or the version used by the stored journal.
-export const VEYLORA_RECEIVE_PREFIX = 'veylorar1.'
+export const VEYLORA_RECEIVE_PREFIX = 'veylorar2.'
 export const VEYLORA_PAYMENT_PREFIX = 'veylorap1.'
-const sdkReceivePrefix = 'gloamr1.'
+const sdkReceivePrefix = 'gloamr2.'
 const sdkPaymentPrefix = 'gloam2t.'
 const maxSdkPaymentCodeLength = 6000
 export const MAX_PAYMENT_CODE_LENGTH = maxSdkPaymentCodeLength + VEYLORA_PAYMENT_PREFIX.length - sdkPaymentPrefix.length
@@ -11,7 +11,7 @@ function translate(value: unknown, from: string, to: string) {
   if (typeof value !== 'string' || !value.startsWith(from)) return value
   return to + value.slice(from.length)
 }
-const sdkTagPattern = /^gloamr1\.[A-Za-z0-9_-]{121,122}$/
+const sdkTagPattern = /^gloamr2\.[A-Za-z0-9_-]{1666}$/
 const sdkPaymentPattern = /^gloam2t\.[A-Za-z0-9_.-]+$/
 export function sdkReceiveTag(value: unknown): string | null {
   const tag = translate(value, VEYLORA_RECEIVE_PREFIX, sdkReceivePrefix)

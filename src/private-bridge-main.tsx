@@ -15,7 +15,7 @@ import './private-bridge.css'
 import TestnetSwap from './TestnetSwap'
 import { testSwapQuoteEnabled } from './lib/elysium-test-swap'
 
-const SESSION_KEY = 'vey.elysium-testnet.bridge.source.v1'
+const SESSION_KEY = 'vey.elysium-mainnet.bridge.source.v1'
 
 type Direction = 'deposit' | 'withdraw'
 
@@ -29,20 +29,20 @@ function savedHash(key: string): Hash | null {
 }
 
 const stateCopy: Record<BridgeResult['state'], string> = {
-  'source-pending': 'No source receipt yet. If this persists, check that your hash is from HyperEVM Testnet (998).',
-  'source-failed': 'The HyperEVM Testnet transaction reverted. No bridge deposit was credited from it.',
+  'source-pending': 'No source receipt yet. If this persists, check that your hash is from HyperEVM Mainnet (999).',
+  'source-failed': 'The HyperEVM Mainnet transaction reverted. No bridge deposit was credited from it.',
   unsupported: 'The source receipt does not contain a single supported native HYPE deposit. Token swaps, retryable routes, and batches are not verified here.',
   unavailable: 'The chain data could not be verified. Check the explorer or try again; don’t send again just because this check is unavailable.',
-  'destination-pending': 'Source deposit verified. Waiting for the corresponding Elysium Testnet receipt.',
-  'destination-failed': 'The corresponding Elysium Testnet transaction reverted. No wallet credit was verified.',
+  'destination-pending': 'Source deposit verified. Waiting for the corresponding Elysium Mainnet receipt.',
+  'destination-failed': 'The corresponding Elysium Mainnet transaction reverted. No wallet credit was verified.',
   'withdrawal-pending': 'Withdrawal confirmed on Elysium. It has not been claimed on HyperEVM. Use Review claim to check whether it is ready.',
-  'withdrawal-claimed': 'The canonical HyperEVM Testnet outbox confirms this withdrawal was claimed.',
-  'wallet-confirmed': 'Elysium Testnet wallet delivery confirmed. This has not funded a private vault balance.',
+  'withdrawal-claimed': 'The canonical HyperEVM Mainnet outbox confirms this withdrawal was claimed.',
+  'wallet-confirmed': 'Elysium Mainnet wallet delivery confirmed. This has not funded a private vault balance.',
 }
 
 function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; choose: (value: Direction) => void; swapOpen: boolean }) {
   const reverse = direction === 'withdraw'
-  const sourceName = reverse ? 'Elysium Testnet' : 'HyperEVM Testnet'
+  const sourceName = reverse ? 'Elysium Mainnet' : 'HyperEVM Mainnet'
   const key = reverse ? SESSION_KEY + '.withdraw' : SESSION_KEY
   const [hash, setHash] = useState(() => savedHash(key))
   const [input, setInput] = useState(() => savedHash(key) ?? '')
@@ -62,7 +62,7 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
   const busyRef = useRef(false)
   const walletReviewRef = useRef<HTMLDivElement>(null)
   useEffect(() => { if (plan) walletReviewRef.current?.focus() }, [plan])
-  const intentKey = 'vey.testnet.bridge.wallet-review'
+  const intentKey = 'vey.mainnet.bridge.wallet-review'
   useEffect(() => watchMarketWallets(setWallets), [])
   useEffect(() => {
     const invalidate = () => { setPlan(null) }
@@ -93,7 +93,7 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
     busyRef.current = true
     setBusy(true); setPlan(null); setProblem(''); setMessage('')
     try {
-      const chain = kind === 'withdraw' ? 99801 : 998
+      const chain = kind === 'withdraw' ? 99901 : 999
       const account: Address = await connectBridgeWallet(wallet.provider, chain)
       if (kind === 'claim') {
         if (!hash) throw new Error('Track an Elysium withdrawal before reviewing its claim.')
@@ -178,8 +178,8 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
 
   const done = result?.state === 'wallet-confirmed' || result?.state === 'withdrawal-claimed'
   const status = reverse && result
-    ? result.state === 'source-pending' ? 'No withdrawal receipt yet on Elysium Testnet (99801).'
-    : result.state === 'source-failed' ? 'The Elysium Testnet transaction reverted. No withdrawal was initiated.'
+    ? result.state === 'source-pending' ? 'No withdrawal receipt yet on Elysium Mainnet (99901).'
+    : result.state === 'source-failed' ? 'The Elysium Mainnet transaction reverted. No withdrawal was initiated.'
     : result.state === 'unsupported' ? 'This receipt does not contain one supported native HYPE withdrawal.'
     : stateCopy[result.state]
     : result ? stateCopy[result.state] : 'Checking ' + sourceName + '…'
@@ -187,7 +187,7 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
   return <div className="bridge-shell">
     <header className="bridge-header">
       <a className="bridge-brand" href="/"><img src="/veylora-mark.svg" alt="" width="25" height="25"/> Veylora Market</a>
-      <span className="bridge-chip">TESTNET{import.meta.env.VITE_HYPE_BRIDGE_ENABLED === 'true' ? '' : ' · PREVIEW'}</span>
+      <span className="bridge-chip">MAINNET PREVIEW · REAL FUNDS</span>
       <LaunchCountdown compact />
     </header>
     <main className="bridge-main">
@@ -200,38 +200,38 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
       <div hidden={swapOpen}>
       <div className="bridge-lead">
         <div className="bridge-mono bridge-accent">01 / CROSS-CHAIN FUNDING</div>
-        <h1>Testnet Bridge</h1>
-        <p>Move native test HYPE between HyperEVM and Elysium. Approve in your wallet and verify both chains without leaving VeyLora.</p>
+        <h1>Mainnet Bridge</h1>
+        <p>Move native HYPE between HyperEVM and Elysium. Approve in your wallet and verify both chains without leaving VeyLora.</p>
         <div className="bridge-footnote"><CircleHelp size={17} aria-hidden="true"/> Bridge transfers are public. Depositing in the private vault is a separate step.</div>
       </div>
       <div className="bridge-grid">
         <section className="bridge-ticket" aria-labelledby="bridge-ticket-title">
           <div className="bridge-mono bridge-accent">01 / FUND</div>
-          <h2 id="bridge-ticket-title">Send test HYPE</h2>
+          <h2 id="bridge-ticket-title">Send HYPE</h2>
           <div className="bridge-segments" role="group" aria-label="Transfer direction">
             <button type="button" aria-pressed={!reverse} disabled={busy} onClick={() => choose('deposit')}>To Elysium</button>
             <button type="button" aria-pressed={reverse} disabled={busy} onClick={() => choose('withdraw')}>To HyperEVM</button>
           </div>
           <dl className="bridge-details">
-            <div><dt>From</dt><dd><strong>{sourceName}</strong><small>Chain {reverse ? 99801 : 998} · native HYPE</small></dd></div>
+            <div><dt>From</dt><dd><strong>{sourceName}</strong><small>Chain {reverse ? 99901 : 999} · native HYPE</small></dd></div>
             <div className="bridge-step-arrow" aria-hidden="true"><ArrowDown size={15}/></div>
-            <div><dt>To</dt><dd><strong>{reverse ? 'HyperEVM Testnet' : 'Elysium Testnet'}</strong><small>Chain {reverse ? 998 : 99801} · public wallet</small></dd></div>
+            <div><dt>To</dt><dd><strong>{reverse ? 'HyperEVM Mainnet' : 'Elysium Mainnet'}</strong><small>Chain {reverse ? 999 : 99901} · public wallet</small></dd></div>
           </dl>
           <form className="bridge-wallet-form" onSubmit={event => { event.preventDefault(); void review(direction) }}>
             {wallets.length > 1 && <div className="bridge-options"><label htmlFor="bridge-wallet">Wallet</label>
               <select id="bridge-wallet" disabled={busy} value={wallet?.id ?? ''} onChange={e => { setWalletId(e.target.value); setPlan(null) }}>
                 {wallets.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
               </select></div>}
-            <div className="bridge-options"><label htmlFor="bridge-amount">Amount in test HYPE</label>
+            <div className="bridge-options"><label htmlFor="bridge-amount">Amount in HYPE</label>
               <input id="bridge-amount" inputMode="decimal" maxLength={22} placeholder="0.01" value={amount}
                 onChange={event => { setAmount(event.target.value); setPlan(null) }} disabled={busy} required />
             </div>
             <button type="submit" className="bridge-primary" disabled={busy}>{reverse ? 'Review withdrawal' : 'Review deposit'} <ArrowUpRight size={18} aria-hidden="true"/></button>
           </form>
           {plan && <div className="bridge-approval" ref={walletReviewRef} tabIndex={-1} aria-label="Wallet approval summary">
-            <p><b>{plan.kind === 'claim' ? 'Claim' : plan.kind === 'withdraw' ? 'Withdraw' : 'Deposit'} {formatEther(plan.amount)} test HYPE</b></p>
+            <p><b>{plan.kind === 'claim' ? 'Claim' : plan.kind === 'withdraw' ? 'Withdraw' : 'Deposit'} {formatEther(plan.amount)} HYPE</b></p>
             <p>Wallet: <code>{plan.recipient}</code></p>
-            <p>Approve on {plan.chain === 998 ? 'HyperEVM Testnet (998)' : 'Elysium Testnet (99801)'}. Estimated gas allowance: {formatEther(plan.maximumFee)} test HYPE.</p>
+            <p>Approve on {plan.chain === 999 ? 'HyperEVM Mainnet (999)' : 'Elysium Mainnet (99901)'}. Estimated gas allowance: {formatEther(plan.maximumFee)} HYPE.</p>
             <button type="button" className="bridge-primary" onClick={() => void approve()} disabled={busy}>Approve in wallet</button>
             <button type="button" className="bridge-back" onClick={() => setPlan(null)} disabled={busy}>Cancel review</button>
           </div>}
@@ -239,7 +239,7 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
           {problem && <p className="bridge-problem" role="alert">{problem}</p>}
           {problem && /wallet request needs checking/i.test(problem) &&
             <button type="button" className="bridge-back" disabled={busy} onClick={acknowledgeWalletActivity}>I checked my wallet activity</button>}
-          {reverse && <p className="bridge-hint">Withdrawals require a separate claim after rollup confirmation. The claim uses gas on HyperEVM Testnet.</p>}
+          {reverse && <p className="bridge-hint">Withdrawals require a separate claim after rollup confirmation. The claim uses gas on HyperEVM Mainnet.</p>}
         </section>
 
         <section className="bridge-visibility" aria-labelledby="bridge-visibility-title">
@@ -293,7 +293,7 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
       {testSwapQuoteEnabled && <div hidden={!swapOpen}><TestnetSwap wallet={wallet} wallets={wallets} onWalletChange={setWalletId}/></div>}
       </div>
       </div>
-      <footer className="bridge-footer"><span>VEYLORA MARKET</span><a href="/vault">Open testnet vault <ArrowUpRight size={14} aria-hidden="true"/></a></footer>
+      <footer className="bridge-footer"><span>VEYLORA MARKET</span><a href="/vault">Open mainnet vault <ArrowUpRight size={14} aria-hidden="true"/></a></footer>
     </main>
   </div>
 }

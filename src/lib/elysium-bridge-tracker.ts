@@ -1,17 +1,15 @@
 import { concatHex, decodeEventLog, encodeFunctionData, getAddress, isAddress, keccak256, numberToHex, parseAbi, sliceHex, toRlp } from 'viem'
 import type { Address, Hash, Hex } from 'viem'
 
-export const TESTNET_BRIDGE_URL = 'https://testnet.elysium.kinetiq.xyz/bridge/'
-export const TARGET_EXPLORER = 'https://explorer-elysium-testnet.t.conduit.xyz/tx/'
-export const SOURCE_CHAIN = 998
-export const TARGET_CHAIN = 99801
+export const TESTNET_BRIDGE_URL = 'https://elysium.kinetiq.xyz/bridge/'
+export const TARGET_EXPLORER = 'https://elysium.kinetiq.xyz/explorer/tx/'
+export const SOURCE_CHAIN = 999
+export const TARGET_CHAIN = 99901
 
-// Canonical post-Nitro rollup pairing from the Hypedexer-operated node config:
-// Enigma-Validator/elysium-rpc-node@e24d657da78ab5e3ed0a14697f13586265a56100.
-// These constants are for receipt verification only, never transaction submission.
-export const INBOX = '0x11178Df40CBf87a4343f4B3F8B09B366ceFA8Ec0'
-export const BRIDGE = '0x36dAbc3CEE2E1084B7d04c8015Ef68Cac78f4f37'
-export const OUTBOX = '0x87391d602aaffb3fe8051eccdb75d6eee8c31060'
+// Verified via HyperEVM bridge.rollup(), rollup.chainId(), inbox() and outbox().
+export const INBOX = '0xce59f8B65ad41C9DAE4c07A0571a39824bD92cff'
+export const BRIDGE = '0x503D572157113fAaaD4DbeD2647Bb10b949216B6'
+export const OUTBOX = '0xeC6B106DfA14428FE5Eec2a4065a7be599f02728'
 const ARBSYS = '0x0000000000000000000000000000000000000064'
 const withdrawalAbi = parseAbi([
   'event L2ToL1Tx(address caller, address indexed destination, uint256 indexed hash, uint256 indexed position, uint256 arbBlockNum, uint256 ethBlockNum, uint256 timestamp, uint256 callvalue, bytes data)',
@@ -19,8 +17,8 @@ const withdrawalAbi = parseAbi([
   'function bridge() view returns (address)',
   'function allowedOutboxes(address outbox) view returns (bool)',
 ])
-const PARENT_RPC = 'https://rpc.hyperliquid-testnet.xyz/evm'
-const CHILD_RPC = 'https://elysium-testnet-rpc.hypedexer.com'
+const PARENT_RPC = 'https://rpc.hyperliquid.xyz/evm'
+const CHILD_RPC = 'https://rpc.elysium.kinetiq.xyz'
 const NATIVE_DEPOSIT_KIND = 12
 
 const abi = parseAbi([

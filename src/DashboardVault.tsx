@@ -19,17 +19,17 @@ const config = readHypeVaultConfig()
 const asset = config?.asset ?? 'HYPE'
 const decimals = vaultPaymentAssets[asset].decimals
 const actionDescriptions: Record<VaultView, string> = {
-  pay: `Pay someone directly from a private test ${asset} balance.`,
+  pay: `Pay someone directly from a private ${asset} balance.`,
   receive: 'Share your receive tag or claim an encrypted payment.',
-  invoice: `Create a payment request with a fixed test ${asset} amount.`,
+  invoice: `Create a payment request with a fixed ${asset} amount.`,
   giveaway: `Create a single-use private ${asset} claim link.`,
-  deposit: `Move test ${asset} from your wallet into your private balance.`,
-  withdraw: 'Withdraw to an Elysium testnet address. The destination and amount are public.',
+  deposit: `Move ${asset} from your wallet into your private balance.`,
+  withdraw: 'Withdraw to an Elysium mainnet address. The destination and amount are public.',
 }
 const errorCopy = (err: unknown) => err instanceof Error ? err.message.split('\n')[0].slice(0, 220) : 'Could not complete this vault action.'
 function readEntry(hash: string): { link: VaultLink | null; error: string } {
   if (!hash) return { link: null, error: '' }
-  if (!config) return { link: null, error: 'Payment links are unavailable until this testnet vault is enabled.' }
+  if (!config) return { link: null, error: 'Payment links are unavailable until this mainnet vault is enabled.' }
   try { return { link: parseVaultLink(hash, config.pool, [asset]), error: '' } }
   catch (err) { return { link: null, error: errorCopy(err) } }
 }
@@ -504,7 +504,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
     void withStatus(async id => {
       await vault.reconcileHash(hash)
       const next = await vault.refresh()
-      if (epoch.current === id) { setSnapshot(next); setNotice('The matching testnet transaction was verified.') }
+      if (epoch.current === id) { setSnapshot(next); setNotice('The matching mainnet transaction was verified.') }
     })
   }
   function copyClaimShare(hash: string, ticket: string, kind: 'claim' | 'giveaway') {
@@ -548,15 +548,15 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
   return <section className="hype-vault" aria-labelledby="hype-vault-title">
     <div className="hype-vault-intro">
       <div className="hype-vault-ident"><ShieldCheck size={18} aria-hidden="true"/> Veylora Vault</div>
-      <span className="hype-vault-status">Elysium testnet</span>
+      <span className="hype-vault-status">Mainnet preview · Real funds</span>
       <h2 id="hype-vault-title">Private payments</h2>
-      <p>Pay someone directly from a private test {asset} balance. No deal room required.</p>
+      <p>Pay someone directly from a private {asset} balance. No deal room required.</p>
     </div>
     <div className="hype-vault-split">
       <div className="hype-vault-balance">
         <span>Private {asset} balance</span>
         <strong>{snapshot ? snapshot.balance : '—'} <small>{asset}</small></strong>
-        <p>{snapshot ? 'Confirmed notes held by this browser.' : 'A balance appears only after a verified testnet connection.'}</p>
+        <p>{snapshot ? 'Keep this browser and preview address. Clearing site data can permanently lose your funds.' : 'A balance appears only after a verified mainnet connection.'}</p>
         {config && vault && <button type="button" className="hype-vault-button" disabled={busy} onClick={refresh}>Refresh balance</button>}
         {vault?.sessionOnly && !link && <button type="button" disabled={busy} onClick={()=>void connect()}>Connect wallet for deposits and withdrawals</button>}
       </div>
@@ -565,12 +565,12 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
           <h3 ref={actionHeading} tabIndex={-1}>{vaultActions.find(action => action.key === mode)?.title.replace('HYPE', asset)}</h3>
         </div>
           {link && <div className="hype-vault-state">
-            <b>{invoice ? `Review request for ${invoice.amount} test ${asset}` : giveaway ? 'Giveaway link loaded' : 'Encrypted claim link loaded'}</b>
+            <b>{invoice ? `Review request for ${invoice.amount} ${asset}` : giveaway ? 'Giveaway link loaded' : 'Encrypted claim link loaded'}</b>
             <p>{invoice ? 'Confirm the receive tag with the person who sent you the link. Opening it does not send a payment.' : giveaway ? 'The first person to claim this link receives the payment.' : 'Open this in the original recipient’s Vault. Opening the link does not claim the payment.'}</p>
             <button type="button" disabled={busy} onClick={()=>setReviewDismissed(false)}>Review link</button>
             <button type="button" disabled={busy} onClick={removeCurrentEntry}>Clear link</button>
           </div>}
-        {!config ? <div className="hype-vault-state"><b>Testnet payments not enabled</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the test vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Connect on Elysium Testnet</b><p>Use a test-only wallet. No email or real funds are needed.</p>
+        {!config ? <div className="hype-vault-state"><b>Mainnet payments not enabled</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the mainnet vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Connect on Elysium Mainnet</b><p>Real assets and gas fees apply. Your private notes live in this browser on this preview address. Clearing site data can permanently lose access.</p>
           {!vault && <button type="button" className="hype-vault-button hype-vault-connect" disabled={busy} onClick={()=>void connect()}>{busy ? 'Opening Vault…' : 'Connect wallet to Vault'}</button>}
           {config.hosted && !signedIn && db && <details>
             <summary>Already use email to sign in?</summary>
@@ -586,7 +586,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
           </div>}
           {mode === 'invoice' && !snapshot.pending && <div className="hype-vault-share">
             <form className="hype-vault-form" onSubmit={createInvoice}>
-              <label>Request amount in test {asset}<input name="requestAmount" inputMode="decimal" maxLength={27} required placeholder="0.001" onChange={()=>setCreatedInvoice('')}/></label>
+              <label>Request amount in {asset}<input name="requestAmount" inputMode="decimal" maxLength={27} required placeholder="0.001" onChange={()=>setCreatedInvoice('')}/></label>
               <p>Anyone with the link can read the amount and receive tag. Share it privately. It expires in 7 days.</p>
               <button type="submit" disabled={busy}>Create payment request</button>
             </form>
@@ -594,11 +594,11 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
           </div>}
           {snapshot.pending ? <form className="hype-vault-form" onSubmit={checkHash}>
             <p>A previous operation is awaiting verification. If it landed, enter its transaction hash. Do not retry or clear browser data while it is unresolved.</p>
-            <label>Testnet transaction hash<input name="hash" required maxLength={66} autoComplete="off"/></label>
+            <label>Mainnet transaction hash<input name="hash" required maxLength={66} autoComplete="off"/></label>
             <button type="submit" className="hype-vault-button" disabled={busy}>Verify transaction</button>
           </form> : mode !== 'invoice' && !link && (!vault?.sessionOnly || mode === 'receive') && <form className="hype-vault-form" key={mode + (invoice?.id ?? (claim ? ':claim' : ''))} onSubmit={submit}>
-            {mode === 'pay' && <label>Recipient’s receive tag<input name="recipient" maxLength={220} autoComplete="off" required placeholder={VEYLORA_RECEIVE_PREFIX + '…'} readOnly={!!invoice} defaultValue={invoice?.recipient}/></label>}
-            {(mode === 'pay' || mode === 'deposit' || mode === 'giveaway') && <label>Amount in test {asset}<input name="amount" inputMode="decimal" maxLength={27} autoComplete="off" placeholder="0.00" readOnly={mode === 'pay' && !!invoice} defaultValue={mode === 'pay' ? invoice?.amount : undefined} required/></label>}
+            {mode === 'pay' && <label>Recipient’s receive tag<input name="recipient" maxLength={1700} autoComplete="off" required placeholder={VEYLORA_RECEIVE_PREFIX + '…'} readOnly={!!invoice} defaultValue={invoice?.recipient}/></label>}
+            {(mode === 'pay' || mode === 'deposit' || mode === 'giveaway') && <label>Amount in {asset}<input name="amount" inputMode="decimal" maxLength={27} autoComplete="off" placeholder="0.00" readOnly={mode === 'pay' && !!invoice} defaultValue={mode === 'pay' ? invoice?.amount : undefined} required/></label>}
             {mode === 'giveaway' && <>
               <label>Who can claim<select name="protection" value={lockMode} onChange={event=>setLockMode(event.target.value as typeof lockMode)}>
                 <option value="open">Anyone with the link</option>
@@ -620,7 +620,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
             {(mode === 'deposit' || mode === 'withdraw') && <label className="hype-vault-check"><input type="checkbox" required/>I understand the amount and wallet address will be public.</label>}
             {(mode === 'deposit' || (mode === 'receive' && claim)) && <p>Keep this browser’s site data to retain access to your Vault balance.</p>}
             <button type="submit" className="hype-vault-button" disabled={busy || (mode === 'withdraw' && !snapshot.notes.length)}>
-              {mode === 'receive' ? 'Verify and claim' : mode === 'giveaway' ? 'Create giveaway link' : mode === 'deposit' ? 'Review deposit in wallet' : mode === 'withdraw' ? 'Confirm public withdrawal' : `Send test ${asset} privately`}
+              {mode === 'receive' ? 'Verify and claim' : mode === 'giveaway' ? 'Create giveaway link' : mode === 'deposit' ? 'Review deposit in wallet' : mode === 'withdraw' ? 'Confirm public withdrawal' : `Send ${asset} privately`}
             </button>
           </form>}
           {(mode === 'pay' || mode === 'giveaway') && !!shownOutbox.length && <details open className="hype-vault-share">
@@ -643,7 +643,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
             onCancel={event => { event.preventDefault(); if (!busy) setReviewDismissed(true) }}
           >
             <div className="hype-vault-review-top">
-              <span className="hype-vault-ident"><ShieldCheck size={16} aria-hidden="true"/> Elysium Testnet</span>
+              <span className="hype-vault-ident"><ShieldCheck size={16} aria-hidden="true"/> Elysium Mainnet</span>
               {!invoice && <button type="button" autoFocus disabled={busy} onClick={()=>setReviewDismissed(true)}>Close</button>}
             </div>
             <h3 id="hype-vault-review-title">{invoice ? 'Review payment request' : giveaway ? 'Claim giveaway' : 'Claim private payment'}</h3>
@@ -652,7 +652,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
               : giveaway ? 'Claim this payment into your private Vault. This browser holds the claimed balance.' : 'Use the Vault that created the receive tag. Review the payment, then claim it into your private balance.'}</p>
             <form className="hype-vault-form" onSubmit={submit}>
               {invoice ? <>
-                <label>Amount in test {asset}<input name="amount" readOnly value={invoice.amount}/></label>
+                <label>Amount in {asset}<input name="amount" readOnly value={invoice.amount}/></label>
                 <label>Recipient’s receive tag<input name="recipient" readOnly value={invoice.recipient}/></label>
               </> : giveaway && giveaway !== 'open' ? <label>{giveaway === 'digits' ? 'Claim number' : 'Claim word or phrase'}
                 <input name="answer" type="password" inputMode={giveaway === 'digits' ? 'numeric' : 'text'} minLength={4} maxLength={giveaway === 'digits' ? 32 : 64} autoComplete="off" required/>

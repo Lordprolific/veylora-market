@@ -1,36 +1,37 @@
-import { selectTestnetVaultEnv } from '../server/testnet-vault-request.js'
-import { hostedTestnetVaultAsset } from '../server/testnet-vault-asset.js'
+import { createPublicClient, http, parseAbi, parseEventLogs, type Hex } from 'viem'
 import { allowRequest, clientKey } from '../server/rate-limit.js'
-import { relayPassEnabled } from '../server/hype-relay-pass-config.js'
 import { sendJson, serviceClient } from '../server/supabase.js'
-
-type Request = { method?: string; query?: { after?: string | string[]; vault?: string | string[] }; headers?: Record<string, string | string[] | undefined> }
-type Response = { status:(code: number)=>{json:(body: unknown)=>unknown}; setHeader?:(name: string,value: string)=>unknown }
-export default async function handler(req: Request, res: Response) {
-  res.setHeader?.('Cache-Control', 'no-store')
-  res.setHeader?.('X-Content-Type-Options', 'nosniff')
-  const env = selectTestnetVaultEnv(req.query?.vault)
-  if (!env) return sendJson(res, 404, { error: 'This testnet Vault route is not enabled.' })
-  if (req.method !== 'GET') return sendJson(res, 405, { error: 'Use GET.' })
-  if (req.headers?.authorization || req.headers?.cookie) return sendJson(res, 400, { error: 'Do not send account or wallet credentials.' })
-  const after = req.query?.after ?? '0'
-  if (typeof after !== 'string' || !/^\d{1,10}$/.test(after) || Number(after) > 2147483647) {
-    return sendJson(res, 400, { error: 'Invalid inbox cursor.' })
-  }
-  try { hostedTestnetVaultAsset(env) } catch { return sendJson(res, 503, { error: 'Private invoice delivery is unavailable.' }) }
-  const pool = env.HYPE_VAULT_ADDRESS?.toLowerCase()
-  if (!pool || !/^0x[0-9a-f]{40}$/.test(pool) || env.HYPE_RELAY_FUNCTION_ENABLED !== 'true' || !relayPassEnabled(env)) {
-    return sendJson(res, 503, { error: 'Private invoice delivery is unavailable.' })
-  }
-  if (!allowRequest('hype-inbox:' + clientKey(req.headers), 90)) {
-    return sendJson(res, 429, { error: 'Inbox busy. Try again shortly.' })
-  }
+import { preview,pool } from '../server/preview-network.js'
+type Request = { method?:string;query?:{after?:string;vault?:string};headers:Record<string,string|string[]|undefined>;body?:{hash?:Hex;ticket?:string} }
+type Response = { status:(code:number)=>{json:(body:unknown)=>unknown};setHeader:(name:string,value:string)=>unknown }
+const client=createPublicClient({transport:http('https://rpc.elysium.kinetiq.xyz')})
+const abi=parseAbi(['event Transferred(bytes32 indexed nullifier, bytes32[2] newCommitments)'])
+export default async function handler(req:Request,res:Response) {
+  res.setHeader('Cache-Control','private, no-store')
+  const fail=(n:number)=>sendJson(res,n,{error:'Invoice delivery unavailable.'})
+  if(!preview() || (req.query?.vault!==undefined&&req.query.vault!=='usdc'))return fail(404)
+  if(req.headers.authorization||req.headers.cookie)return fail(403)
+  const asset=req.query?.vault==='usdc'?'USDC':'HYPE'
+  const post=req.method==='POST'
+  if(!allowRequest('mainnet-inbox:'+post+clientKey(req.headers),post?12:100))return fail(429)
   try {
-    const result = await serviceClient().from('hype_testnet_invoice_delivery').select('id,tx_hash,ticket')
-      .eq('pool', pool).gt('id', Number(after)).order('id').limit(24)
-    if (result.error) throw result.error
-    return sendJson(res, 200, { pool, entries: result.data })
-  } catch {
-    return sendJson(res, 503, { error: 'Private invoice delivery is unavailable.' })
-  }
+    const db=serviceClient()
+    const table='mainnet_preview_delivery'
+    if(post){
+      const {hash,ticket}=req.body??{}
+      if(req.headers.origin!=='https://'+req.headers.host||typeof hash!=='string'||!/^0x[0-9a-f]{64}$/i.test(hash)||
+        typeof ticket!=='string'||!/^gloam2t\.[A-Za-z0-9_-]{1550,6000}$/.test(ticket))return fail(400)
+      const [chain,tx]=await Promise.all([client.getChainId(),client.getTransactionReceipt({hash})])
+      if(chain!==99901||tx.status!=='success'||!parseEventLogs({abi,logs:tx.logs}).some(l=>l.address.toLowerCase()===pool))return fail(400)
+      const saved=await db.from(table).upsert({asset,tx_hash:hash.toLowerCase(),ticket},{onConflict:'asset,tx_hash,digest',ignoreDuplicates:true})
+      if(saved.error)return fail(503)
+      return sendJson(res,200,{ok:true})
+    }
+    if(req.method!=='GET')return fail(405)
+    const after=req.query?.after??'0'
+    if(typeof after!=='string'||!/^\d{1,10}$/.test(after))return fail(400)
+    const result=await db.from(table).select('id,tx_hash,ticket').eq('asset',asset).gt('id',Number(after)).order('id').limit(24)
+    if(result.error)return fail(503)
+    return sendJson(res,200,{pool,entries:result.data})
+  }catch{return fail(503)}
 }

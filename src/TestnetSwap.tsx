@@ -22,16 +22,16 @@ export default function TestnetSwap({wallet, wallets, onWalletChange}: {wallet?:
       if (action === 'quote') { setQuote(null); setQuote(await quoteTestnetSwap(from, amount)); return }
       if (action === 'recover' || action === 'expire') {
         if (!wallet) throw new Error('Open the original EVM wallet to check its previous swap.')
-        await connectBridgeWallet(wallet.provider, 99801)
+        await connectBridgeWallet(wallet.provider, 99901)
         if (action === 'expire') setQuote(null)
         setMessage(await reconcileTestnetSwap(wallet.provider, recoveryHash, action === 'expire')); return
       }
       if (!wallet || !quote) throw new Error('Connect an EVM wallet and get a fresh quote.')
-      const account = await connectBridgeWallet(wallet.provider, 99801)
+      const account = await connectBridgeWallet(wallet.provider, 99901)
       const result = await submitTestnetSwap(quote, wallet.provider, account)
       setQuote(null)
       if (result.expiredAttemptCleared) { setRecoveryHash(''); setMessage(expiredSwapMessage); return }
-      setMessage(result.confirmed ? 'Testnet swap confirmed. See your wallet for the receipt.' : 'Submitted. Check the same hash in your wallet before retrying: ' + result.hash)
+      setMessage(result.confirmed ? 'Mainnet swap confirmed. See your wallet for the receipt.' : 'Submitted. Check the same hash in your wallet before retrying: ' + result.hash)
     } catch (error) {
       if (error instanceof PreviousSwapNeedsReview) {
         if (recovery.current) recovery.current.open = true
@@ -47,9 +47,9 @@ export default function TestnetSwap({wallet, wallets, onWalletChange}: {wallet?:
   }
   return <section className="bridge-swap" aria-labelledby="swap-heading">
     <div className="bridge-lead">
-      <div className="bridge-mono bridge-accent">ELYSIUM TESTNET</div>
+      <div className="bridge-mono bridge-accent">ELYSIUM MAINNET</div>
       <h1 id="swap-heading">Swap</h1>
-      <p>Swap test HYPE and USDC in your connected wallet.</p>
+      <p>Swap HYPE and USDC in your connected wallet.</p>
     </div>
     <div className="bridge-swap-flow">
       <div className="bridge-segments" role="group" aria-label="Swap direction">
@@ -64,14 +64,14 @@ export default function TestnetSwap({wallet, wallets, onWalletChange}: {wallet?:
           </select>
         </div>}
         <div className="bridge-options">
-          <label htmlFor="test-swap-amount">Amount in test {from}</label>
+          <label htmlFor="test-swap-amount">Amount in {from}</label>
           <input id="test-swap-amount" inputMode="decimal" placeholder="0.0" maxLength={24} value={amount} disabled={busy} required onChange={event=>{setAmount(event.target.value);setQuote(null);setMessage('')}}/>
         </div>
         <dl className="bridge-details" aria-live="polite">
-          <div><dt><ArrowDown size={14} aria-hidden="true"/> Testnet pool quote</dt><dd>{quote ? swapOutput(quote) : '—'} test {to}</dd></div>
-          {quote && <div><dt>Minimum receive</dt><dd>{swapOutput(quote, true)} test {to}</dd></div>}
+          <div><dt><ArrowDown size={14} aria-hidden="true"/> Mainnet pool quote</dt><dd>{quote ? swapOutput(quote) : '—'} {to}</dd></div>
+          {quote && <div><dt>Minimum receive</dt><dd>{swapOutput(quote, true)} {to}</dd></div>}
         </dl>
-        {quote && <p className="bridge-hint">This rate comes from testnet liquidity. It is not the market price.</p>}
+        {quote && <p className="bridge-hint">Public swap · 1% slippage limit. USDC may require separate token and Permit2 approvals.</p>}
         <button type="submit" className={quote && testSwapCanSubmit ? 'bridge-back bridge-swap-refresh' : 'bridge-primary'} disabled={busy}>{busy ? 'Working…' : 'Get quote'}</button>
       </form>
       {quote && (testSwapCanSubmit

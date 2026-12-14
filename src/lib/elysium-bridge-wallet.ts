@@ -9,13 +9,13 @@ export type BridgeDirection = 'deposit' | 'withdraw'
 export type TestChain = typeof SOURCE_CHAIN | typeof TARGET_CHAIN
 const ARBSYS = '0x0000000000000000000000000000000000000064'
 const NODE_INTERFACE = '0x00000000000000000000000000000000000000c8'
-const ROLLUP = '0xEbf08e34941fd93a0Fc1cD89dbBF7447267039Df'
+const ROLLUP = '0x508C173dFe5F737B3493195Bf785d71fA76fD217'
 const TOPICS = '0xfc42829b29c259a7370ab56c8f69fce23b5f351a9ce151da453281993ec0090c'
 export const BRIDGE_RPCS: Record<TestChain, string> = {
-  998: 'https://rpc.hyperliquid-testnet.xyz/evm',
-  99801: 'https://elysium-testnet-rpc.hypedexer.com',
+  999: 'https://rpc.hyperliquid.xyz/evm',
+  99901: 'https://rpc.elysium.kinetiq.xyz',
 }
-const NAMES = { 998: 'HyperEVM Testnet', 99801: 'Elysium Testnet' } as const
+const NAMES = { 999: 'HyperEVM Mainnet', 99901: 'Elysium Mainnet' } as const
 const abi = parseAbi([
   'function depositEth() payable returns (uint256)',
   'function withdrawEth(address destination) payable returns (uint256)',
@@ -36,8 +36,8 @@ const lowerEq = (a: unknown, b: string) => typeof a === 'string' && a.toLowerCas
 export type BridgeRpc = (chain: TestChain, method: string, params?: unknown[]) => Promise<unknown>
 const readMethods = new Set(['eth_chainId','eth_estimateGas','eth_gasPrice','eth_getBalance','eth_call','eth_blockNumber','eth_getLogs','eth_getBlockByHash','eth_getTransactionReceipt'])
 export const bridgeRpc: BridgeRpc = async (chain, method, params = []) => {
-  if (!readMethods.has(method)) throw new Error('Only read-only testnet RPC calls are allowed here.')
-  const paths = chain === SOURCE_CHAIN ? [BRIDGE_RPCS[chain], 'https://998.rpc.thirdweb.com'] : [BRIDGE_RPCS[chain]]
+  if (!readMethods.has(method)) throw new Error('Only read-only mainnet RPC calls are allowed here.')
+  const paths = chain === SOURCE_CHAIN ? [BRIDGE_RPCS[chain], 'https://hyperliquid.drpc.org'] : [BRIDGE_RPCS[chain]]
   for (const url of paths) {
     try {
       const req = await fetch(url, {
@@ -50,10 +50,10 @@ export const bridgeRpc: BridgeRpc = async (chain, method, params = []) => {
       if (body?.id === 1 && !body.error && Object.prototype.hasOwnProperty.call(body, 'result')) return body.result
     } catch { /* An alternate read-only provider is safe; transaction approval never uses this path. */ }
   }
-  throw new Error('The testnet RPC could not verify this action. No transaction was submitted.')
+  throw new Error('The mainnet RPC could not verify this action. No transaction was submitted.')
 }
 function bigintQuantity(data: unknown) {
-  if (typeof data !== 'string' || !quantity.test(data)) throw new Error('Unexpected testnet response.')
+  if (typeof data !== 'string' || !quantity.test(data)) throw new Error('Unexpected mainnet response.')
   return BigInt(data)
 }
 function address(value: unknown): Address {
@@ -64,7 +64,7 @@ function firstAccount(value: unknown) {
   return address(Array.isArray(value) ? value[0] : undefined)
 }
 async function checkChain(rpc: BridgeRpc, expected: TestChain) {
-  if (bigintQuantity(await rpc(expected, 'eth_chainId')) !== BigInt(expected)) throw new Error('This route is for testnet only.')
+  if (bigintQuantity(await rpc(expected, 'eth_chainId')) !== BigInt(expected)) throw new Error('This route is for mainnet only.')
 }
 async function confirmWallet(provider: Provider, chain: TestChain, account: Address) {
   const [network, accounts] = await Promise.all([provider.request({ method: 'eth_chainId' }), provider.request({ method: 'eth_accounts' })])
@@ -79,7 +79,7 @@ export async function connectBridgeWallet(provider: Provider, chain: TestChain) 
       const failure = err as { code?: number; data?: { originalError?: { code?: number } } } | null
       if (failure?.code !== 4902 && failure?.data?.originalError?.code !== 4902) throw err
       await provider.request({ method: 'wallet_addEthereumChain', params: [{ chainId, chainName: NAMES[chain],
-        nativeCurrency: { name: 'Test HYPE', symbol: 'HYPE', decimals: 18 }, rpcUrls: [BRIDGE_RPCS[chain]] }] })
+        nativeCurrency: { name: 'HYPE', symbol: 'HYPE', decimals: 18 }, rpcUrls: [BRIDGE_RPCS[chain]] }] })
       if (bigintQuantity(await provider.request({ method: 'eth_chainId' })) !== BigInt(chain)) {
         await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId }] })
       }
@@ -94,9 +94,9 @@ export type BridgePlan = Readonly<{
 }>
 export function nativeBridgeRequest(direction: BridgeDirection, account: Address, input: string) {
   const value = input.trim()
-  if (!/^\d{1,3}(?:\.\d{1,18})?$/.test(value)) throw new Error('Enter a positive test HYPE amount.')
+  if (!/^\d{1,3}(?:\.\d{1,18})?$/.test(value)) throw new Error('Enter a positive HYPE amount.')
   const amount = parseEther(value)
-  if (amount <= 0n || amount > parseEther('1')) throw new Error('Enter an amount above 0 and no more than 1 test HYPE.')
+  if (amount <= 0n || amount > parseEther('1')) throw new Error('Enter an amount above 0 and no more than 1 HYPE.')
   const from = address(account)
   return direction === 'deposit'
     ? { kind: direction, chain: SOURCE_CHAIN, from, to: INBOX as Address, data: encodeFunctionData({ abi, functionName: 'depositEth' }), value: numberToHex(amount), amount, recipient: from } as const
@@ -109,13 +109,13 @@ async function quote(plan: Omit<BridgePlan, 'maximumFee' | 'gasLimit'>, rpc: Bri
   const tx = request(plan), chain = plan.chain
   const [gas, price, balance] = await Promise.all([
     rpc(chain, 'eth_estimateGas', [tx]), rpc(chain, 'eth_gasPrice'), rpc(chain, 'eth_getBalance', [plan.from, 'latest']),
-  ]).catch(() => { throw new Error('The testnet could not estimate this action. Check your test HYPE balance and try again.') })
+  ]).catch(() => { throw new Error('The mainnet could not estimate this action. Check your HYPE balance and try again.') })
   const estimate = bigintQuantity(gas)
   // Elysium's poster fees can move between estimating the ArbSys call and mining it.
   const gasLimit = chain === TARGET_CHAIN ? (estimate * 7n + 3n) / 4n : (estimate * 6n + 4n) / 5n
   const maximumFee = (gasLimit * bigintQuantity(price) * 5n + 3n) / 4n
-  if (maximumFee > parseEther('0.01') || maximumFee <= 0n) throw new Error('The estimated network fee is outside the testnet limit.')
-  if (bigintQuantity(balance) < bigintQuantity(plan.value) + maximumFee) throw new Error(`Not enough test HYPE for this action and gas on ${NAMES[chain]}.`)
+  if (maximumFee > parseEther('0.01') || maximumFee <= 0n) throw new Error('The estimated network fee is outside the mainnet limit.')
+  if (bigintQuantity(balance) < bigintQuantity(plan.value) + maximumFee) throw new Error(`Not enough HYPE for this action and gas on ${NAMES[chain]}.`)
   return { ...plan, gasLimit, maximumFee }
 }
 async function ethCall(rpc: BridgeRpc, chain: TestChain, to: Address, data: Hex): Promise<Hex> {
@@ -128,7 +128,7 @@ export async function prepareNativeBridge(direction: BridgeDirection, account: A
   await checkChain(rpc, plan.chain)
   if (direction === 'deposit') {
     const paired = await ethCall(rpc, SOURCE_CHAIN, INBOX, encodeFunctionData({ abi, functionName: 'bridge' }))
-    if (!lowerEq(decodeFunctionResult({ abi, functionName: 'bridge', data: paired }), BRIDGE)) throw new Error('The canonical testnet Inbox could not be verified.')
+    if (!lowerEq(decodeFunctionResult({ abi, functionName: 'bridge', data: paired }), BRIDGE)) throw new Error('The canonical mainnet Inbox could not be verified.')
   }
   return quote(plan, rpc)
 }
@@ -181,7 +181,7 @@ export async function prepareNativeClaim(sourceHash: Hash, account: Address, rpc
       return e.eventName === 'L2ToL1Tx' ? [e.args] : []
     } catch { return [] }
   })
-  if (messages.length !== 1 || messages[0].data !== '0x' || messages[0].callvalue <= 0n) throw new Error('Only single native test HYPE withdrawals are supported.')
+  if (messages.length !== 1 || messages[0].data !== '0x' || messages[0].callvalue <= 0n) throw new Error('Only single native HYPE withdrawals are supported.')
   const w = messages[0], from = address(account)
   if (!lowerEq(w.destination, from)) throw new Error('Connect the wallet listed as the withdrawal recipient.')
   const [pair, allowed, spent] = await Promise.all([
@@ -189,7 +189,7 @@ export async function prepareNativeClaim(sourceHash: Hash, account: Address, rpc
     ethCall(rpc, SOURCE_CHAIN, BRIDGE, encodeFunctionData({ abi, functionName: 'allowedOutboxes', args: [OUTBOX] })),
     ethCall(rpc, SOURCE_CHAIN, OUTBOX, encodeFunctionData({ abi, functionName: 'isSpent', args: [w.position] })),
   ])
-  if (!lowerEq(pair, numberToHex(BigInt(BRIDGE), {size: 32})) || allowed !== numberToHex(1, {size: 32})) throw new Error('The canonical testnet Outbox could not be verified.')
+  if (!lowerEq(pair, numberToHex(BigInt(BRIDGE), {size: 32})) || allowed !== numberToHex(1, {size: 32})) throw new Error('The canonical mainnet Outbox could not be verified.')
   if (spent === numberToHex(1, {size: 32})) throw new Error('This withdrawal has already been claimed.')
   if (spent !== numberToHex(0, {size: 32})) throw new Error('The claim status could not be verified.')
   const { sendRoot, size } = await confirmedRoot(rpc, w.position)

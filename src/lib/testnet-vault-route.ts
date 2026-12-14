@@ -4,4 +4,4 @@ export const isUsdcVaultPath = (path: string) => /^\/usdc\/(?:vault|claim|giveaw
 export const isUsdcVaultPage = () => typeof window !== 'undefined' && isUsdcVaultPath(window.location.pathname)
 export const testnetVaultApi = (endpoint: 'hype-relay' | 'hype-relay-pass' | 'hype-inbox' | 'hype-claim-link') =>
   '/api/' + endpoint + (isUsdcVaultPage() ? '?vault=usdc' : '')
-export const usdcVaultNavigationEnabled = import.meta.env?.VITE_USDC_VAULT_NAMESPACE_ENABLED === 'true'
+export const usdcVaultNavigationEnabled = true

@@ -11,7 +11,7 @@ const utf8 = new TextEncoder()
 const url64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const from64 = (value: string) => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))
 const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
-const scope = (kind: ClaimShareKind, purpose: 'id' | 'box') => utf8.encode('Veylora Elysium Testnet 99801 share v1:' + purpose + ':' + kind + ':')
+const scope = (kind: ClaimShareKind, purpose: 'id' | 'box') => utf8.encode('Veylora Elysium Mainnet 99901 share v1:' + purpose + ':' + kind + ':')
 function validated(kind: ClaimShareKind, ticket: string) {
   if (kind === 'giveaway' ? !giveawayMode(ticket) : !sdkPaymentCode(ticket)) throw new Error('Invalid claim link.')
   return kind === 'claim' ? veyloraPaymentCode(ticket) : ticket
