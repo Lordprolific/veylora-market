@@ -50,7 +50,7 @@ export function openVaultWallet(provider: Provider, isCurrent: () => boolean) {
           if (!onMainnet(await request('eth_chainId'))) throw new Error('Select Elysium Mainnet (99901) in your wallet.')
         }
         phase = 'accounts'
-        const address = firstAddress(await request('eth_requestAccounts'))
+        const address = firstAddress(await request('eth_accounts')) ?? firstAddress(await request('eth_requestAccounts'))
         phase = 'idle'
         if (!address) throw new Error('No account is connected.')
         if ((observedAddress && address !== observedAddress) || await readMarketWallet(provider) !== address) {

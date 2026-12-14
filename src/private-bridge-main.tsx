@@ -1,3 +1,4 @@
+import { useWalletConnection } from './lib/use-wallet-connection'
 import LaunchCountdown from './LaunchCountdown'
 import '@fontsource-variable/inter-tight/wght.css'
 import { useEffect, useRef, useState } from 'react'
@@ -5,7 +6,7 @@ import { createRoot } from 'react-dom/client'
 import { ArrowDown, ArrowLeftRight, ArrowUpRight, Check, Repeat2, CircleHelp, RotateCcw } from 'lucide-react'
 import { formatEther } from 'viem'
 import type { Address, Hash } from 'viem'
-import { preferredMarketWallet, watchMarketWallets, type MarketWallet } from './lib/elysium-market-auth'
+import { rememberMarketWallet, preferredMarketWallet, watchMarketWallets, type MarketWallet } from './lib/elysium-market-auth'
 import { connectBridgeWallet, prepareNativeBridge, prepareNativeClaim, submitBridgePlan, type BridgePlan } from './lib/elysium-bridge-wallet'
 import {
   TARGET_EXPLORER, pollNativeBridge, trackNativeWithdrawal, validSourceHash,
@@ -53,6 +54,27 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
   const [wallets, setWallets] = useState<MarketWallet[]>([])
   const [walletId, setWalletId] = useState('')
   const wallet = wallets.find(w => w.id === walletId) ?? preferredMarketWallet(wallets)
+  const {connection,refresh:refreshConnection} = useWalletConnection(wallet?.provider)
+  const [disconnected,setDisconnected] = useState(() => {
+    try { return localStorage.getItem('veylora:wallet-disconnected') === '1' } catch { return false }
+  })
+  useEffect(() => {
+    const update = (event: StorageEvent) => {
+      if (event.key === 'veylora:wallet-disconnected') setDisconnected(event.newValue === '1')
+    }
+    window.addEventListener('storage',update)
+    return () => window.removeEventListener('storage',update)
+  },[])
+  function rememberConnection() {
+    if (wallet) rememberMarketWallet(wallet)
+    setDisconnected(false)
+    refreshConnection()
+  }
+  function pickWallet(id: string) {
+    setWalletId(id)
+
+    setPlan(null)
+  }
   const [amount, setAmount] = useState('')
   const [plan, setPlan] = useState<BridgePlan | null>(null)
   const [busy, setBusy] = useState(false)
@@ -95,6 +117,7 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
     try {
       const chain = kind === 'withdraw' ? 99901 : 999
       const account: Address = await connectBridgeWallet(wallet.provider, chain)
+      rememberConnection()
       if (kind === 'claim') {
         if (!hash) throw new Error('Track an Elysium withdrawal before reviewing its claim.')
         setPlan(await prepareNativeClaim(hash, account))
@@ -197,6 +220,7 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
         <a href="#swap" aria-current={swapOpen ? 'page' : undefined}><Repeat2 size={17} aria-hidden="true"/> Swap</a>
       </nav>}
       <div className="bridge-content">
+      {connection && !disconnected && <div className="bridge-hint" role="status">{wallet?.name} · {connection.address.slice(0,6)}…{connection.address.slice(-4)}</div>}
       <div hidden={swapOpen}>
       <div className="bridge-lead">
         <div className="bridge-mono bridge-accent">01 / CROSS-CHAIN FUNDING</div>
@@ -219,7 +243,7 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
           </dl>
           <form className="bridge-wallet-form" onSubmit={event => { event.preventDefault(); void review(direction) }}>
             {wallets.length > 1 && <div className="bridge-options"><label htmlFor="bridge-wallet">Wallet</label>
-              <select id="bridge-wallet" disabled={busy} value={wallet?.id ?? ''} onChange={e => { setWalletId(e.target.value); setPlan(null) }}>
+              <select id="bridge-wallet" disabled={busy} value={wallet?.id ?? ''} onChange={e => { pickWallet(e.target.value) }}>
                 {wallets.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
               </select></div>}
             <div className="bridge-options"><label htmlFor="bridge-amount">Amount in HYPE</label>
@@ -290,7 +314,7 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
         </section>
       </div>
       </div>
-      {testSwapQuoteEnabled && <div hidden={!swapOpen}><TestnetSwap wallet={wallet} wallets={wallets} onWalletChange={setWalletId}/></div>}
+      {testSwapQuoteEnabled && <div hidden={!swapOpen}><TestnetSwap wallet={wallet} wallets={wallets} onWalletChange={pickWallet} onConnected={rememberConnection}/></div>}
       </div>
       </div>
       <footer className="bridge-footer"><span>VEYLORA MARKET</span><a href="/vault">Open mainnet vault <ArrowUpRight size={14} aria-hidden="true"/></a></footer>

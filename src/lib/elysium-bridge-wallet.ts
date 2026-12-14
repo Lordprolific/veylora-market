@@ -71,7 +71,8 @@ async function confirmWallet(provider: Provider, chain: TestChain, account: Addr
   if (bigintQuantity(network) !== BigInt(chain) || !lowerEq(firstAccount(accounts), account)) throw new Error('Your wallet account or network changed. Review the action again.')
 }
 export async function connectBridgeWallet(provider: Provider, chain: TestChain) {
-  const selected = firstAccount(await provider.request({ method: 'eth_requestAccounts' }))
+  const granted = await provider.request({method:'eth_accounts'})
+  const selected = firstAccount(Array.isArray(granted) && granted.length ? granted : await provider.request({ method: 'eth_requestAccounts' }))
   if (bigintQuantity(await provider.request({ method: 'eth_chainId' })) !== BigInt(chain)) {
     const chainId = numberToHex(chain)
     try { await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId }] }) }

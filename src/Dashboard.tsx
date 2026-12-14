@@ -1,3 +1,4 @@
+import { useWalletConnection } from './lib/use-wallet-connection'
 import LaunchCountdown from './LaunchCountdown'
 import { isUsdcVaultPage, usdcVaultNavigationEnabled, usdcVaultPath } from './lib/testnet-vault-route'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
@@ -9,7 +10,7 @@ import WorkspaceProfileEditor, { WorkspaceAvatar } from './WorkspaceProfile'
 import { readWorkspaceProfile, workspaceProfileStorageKey, type WorkspaceProfile, type WorkspaceTheme } from './lib/workspace-profile'
 import { isVaultPath, vaultEntryEvent, vaultEntryLink, vaultPath } from './lib/hype-payment-links'
 import { readHypeVaultConfig } from './lib/hype-vault-config'
-import { connectElysiumMarket, linkedElysiumWallet, preferredMarketWallet, readMarketWallet, rememberMarketWallet, watchMarketWallets, type MarketWallet } from './lib/elysium-market-auth'
+import { connectElysiumMarket, linkedElysiumWallet, preferredMarketWallet, readAuthorizedAccount, rememberMarketWallet, watchMarketWallets, type MarketWallet } from './lib/elysium-market-auth'
 import { vaultActions, vaultViewFromHash, vaultViewHash, type VaultView } from './lib/vault-navigation'
 import './dashboard.css'
 
@@ -93,8 +94,6 @@ export default function Dashboard() {
   const [offerMarkets, setOfferMarkets] = useState<OfferMarket[]>([])
   const [userId, setUserId] = useState<string | null>(null)
   const [linkedAddress, setLinkedAddress] = useState<string | null>(null)
-  const [activeAddress, setActiveAddress] = useState<string | null>(null)
-  const activeProvider = useRef<MarketWallet['provider'] | null>(null)
   const [walletInUse, setWalletInUse] = useState<{ wallet: MarketWallet; address: string }>()
   const [wallets, setWallets] = useState<MarketWallet[]>([])
   const [walletChoice, setWalletChoice] = useState('')
@@ -112,8 +111,23 @@ export default function Dashboard() {
   const selectedWallet = reviewingInvoice ? currentSessionWallet ?? sessionWallet
     : wallets.find(wallet => wallet.id === walletChoice) ?? sessionWallet ?? preferredMarketWallet(wallets)
   const provider = selectedWallet?.provider
-  const verified = Boolean(provider && activeProvider.current === provider && linkedAddress && linkedAddress === activeAddress)
-  const profileKey = workspaceProfileStorageKey(verified && userId ? linkedAddress : null)
+  const {connection,refresh: refreshConnection} = useWalletConnection(provider)
+  const activeAddress = connection?.address ?? null
+  const connected = Boolean(linkedAddress && activeAddress === linkedAddress)
+  const verified = connected && connection?.onElysium === true
+  // Restore appearance while the server checks the session. This cache cannot
+  // authorize a vault, a signature, an edit, or any other account action.
+  const [appearanceOwner, setAppearanceOwner] = useState<string | null>(() => {
+    try { return localStorage.getItem('veylora:appearance-owner') } catch { return null }
+  })
+  useEffect(() => {
+    if (!connected || !userId || !activeAddress) return
+    const owner = userId + ':' + activeAddress
+    setAppearanceOwner(owner)
+    try { localStorage.setItem('veylora:appearance-owner',owner) } catch { /* Browser storage is optional. */ }
+  },[connected,userId,activeAddress])
+  const restoring = !!userId && !!activeAddress && !linkedAddress && appearanceOwner === userId + ':' + activeAddress
+  const profileKey = workspaceProfileStorageKey(userId && (connected || restoring) ? activeAddress : null)
   const [profileEditorKey, setProfileEditorKey] = useState<string | null>(null)
   const [themePreview, setThemePreview] = useState<{ key: string; theme: WorkspaceTheme } | null>(null)
   const [savedProfile, setSavedProfile] = useState<{ key: string; value: WorkspaceProfile } | null>(null)
@@ -164,7 +178,9 @@ export default function Dashboard() {
       setUserId(nextOwner)
       if (!session?.access_token || !nextOwner) return
       const linkedWallet = linkedElysiumWallet(session.access_token).catch(() => null).then(address => {
-        if (current()) setLinkedAddress(address)
+        if (!current()) return
+        setLinkedAddress(address)
+        if (!address) setAppearanceOwner(null)
       })
       const ownMarkets = client.from('mainnet_preview_markets').select(marketColumns)
         .eq('owner_id', nextOwner).eq('is_demo', false).eq('currency', 'HYPE').order('created_at', { ascending: false }).limit(100)
@@ -222,7 +238,7 @@ export default function Dashboard() {
         let timer: ReturnType<typeof setTimeout> | undefined
         try {
           const address = await Promise.race([
-            readMarketWallet(wallet.provider),
+            readAuthorizedAccount(wallet.provider),
             new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 900) }),
           ])
           return address === linkedAddress ? wallet.id : undefined
@@ -248,31 +264,26 @@ export default function Dashboard() {
       candidates.forEach(({ provider }) => events.forEach(event => provider.removeListener?.(event, check)))
     }
   }, [wallets, linkedAddress, walletChoice, reviewingInvoice])
-  useEffect(() => {
-    activeProvider.current = null
-    setActiveAddress(null)
-    if (!provider) return
-    let live = true
-    let generation = 0
-    const sync = () => {
-      const current = ++generation
-      setActiveAddress(null)
-      void readMarketWallet(provider).catch(() => null).then(address => {
-        if (live && current === generation) { activeProvider.current = provider; setActiveAddress(address) }
-      })
-    }
-    const disconnect = () => { generation++; setActiveAddress(null) }
-    sync()
-    provider.on?.('accountsChanged', sync)
-    provider.on?.('chainChanged', sync)
-    provider.on?.('disconnect', disconnect)
-    return () => {
-      live = false
-      provider.removeListener?.('accountsChanged', sync)
-      provider.removeListener?.('chainChanged', sync)
-      provider.removeListener?.('disconnect', disconnect)
-    }
-  }, [provider])
+  async function disconnectWallet() {
+    if (!db || connecting.current) return
+    connecting.current = true
+    setWalletBusy(true)
+    setWalletMessage('')
+    try {
+      const {error} = await db.auth.signOut({scope:'local'})
+      if (error) throw error
+      setWalletInUse(undefined)
+      setMatchedWallet(undefined)
+      setLinkedAddress(null)
+      setSavedProfile(null)
+      setAppearanceOwner(null)
+      try {
+        localStorage.removeItem('veylora:appearance-owner')
+        localStorage.setItem('veylora:wallet-disconnected','1')
+      } catch { /* Storage may be unavailable. */ }
+    } catch { setWalletMessage('Could not disconnect. Please try again.') }
+    finally { connecting.current = false; setWalletBusy(false) }
+  }
 
   async function connectWallet() {
     if (connecting.current) return
@@ -286,8 +297,8 @@ export default function Dashboard() {
       rememberMarketWallet(selectedWallet)
       setWalletChoice(selectedWallet.id)
       setMatchedWallet({ id: selectedWallet.id, address: result.address })
-      activeProvider.current = selectedWallet.provider
-      setActiveAddress(result.address)
+      refreshConnection()
+      setLinkedAddress(result.address)
       await load(db)
     } catch (failure) {
       const rejected = (failure as { code?: number })?.code === 4001
@@ -367,7 +378,7 @@ export default function Dashboard() {
       </nav>
       <div className="vy-profile-sidebar-group">
         <a className="vy-dash-explore" href="/marketplace">Explore marketplace <ArrowUpRight size={15} aria-hidden="true"/></a>
-        {profileKey && profile && <button type="button" className="vy-profile-trigger" aria-label="Edit profile" aria-haspopup="dialog"
+        {connected && profileKey && profile && <button type="button" className="vy-profile-trigger" aria-label="Edit profile" aria-haspopup="dialog"
           onClick={() => setProfileEditorKey(profileKey)}>
           <WorkspaceAvatar profile={profile} />
           <span><strong>{profile.name || 'Your profile'}</strong><small>Edit profile</small></span>
@@ -392,18 +403,19 @@ export default function Dashboard() {
       <section className="vy-dash-panel vy-dash-wallet" aria-labelledby="dash-wallet-title">
         <div><div className="vy-dash-kicker"><Wallet size={15} aria-hidden="true"/> MAINNET PREVIEW · 99901</div>
           <h2 id="dash-wallet-title">Your wallet</h2>
-          <p>{verified && activeAddress ? `Verified · ${activeAddress.slice(0, 6)}…${activeAddress.slice(-4)}` : 'Connect an EVM wallet to verify your Veylora account. Sign-in does not send HYPE.'}</p>
+          <p>{connected && activeAddress ? `Verified · ${activeAddress.slice(0, 6)}…${activeAddress.slice(-4)}${verified ? '' : ' · Switch to Elysium to pay'}` : restoring ? 'Restoring wallet…' : 'Connect an EVM wallet to verify your Veylora account. Sign-in does not send HYPE.'}</p>
         </div>
         <div className="vy-dash-wallet-actions">
           {bridgeEnabled && <a className="vy-dash-button" href={bridgePath}><ArrowLeftRight size={16} aria-hidden="true"/> Mainnet Bridge</a>}
-          <label><span>Wallet</span><select id="dash-wallet-picker" aria-label="Choose EVM wallet" value={selectedWallet?.id ?? ''} disabled={walletBusy || reviewingInvoice || !selectedWallet} onChange={event => { setActiveAddress(null); setWalletChoice(event.target.value); setWalletMessage('') }}>
+          <label><span>Wallet</span><select id="dash-wallet-picker" aria-label="Choose EVM wallet" value={selectedWallet?.id ?? ''} disabled={walletBusy || reviewingInvoice || !selectedWallet} onChange={event => { setWalletChoice(event.target.value); setWalletMessage('') }}>
             {!selectedWallet && <option value="">{reviewingInvoice ? 'Waiting for signed-in wallet' : 'No wallet detected'}</option>}
             {selectedWallet && !wallets.some(wallet => wallet.id === selectedWallet.id) && <option value={selectedWallet.id}>{selectedWallet.name}</option>}
             {wallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
           </select></label>
-          <button type="button" className="vy-dash-button" onClick={() => void connectWallet()} disabled={walletBusy || verified || reviewingInvoice}>
-            <Wallet size={16} aria-hidden="true"/>{walletBusy ? 'Connecting…' : verified ? 'Wallet verified' : 'Connect wallet'}
+          <button type="button" className="vy-dash-button" onClick={() => void (verified ? disconnectWallet() : connectWallet())} disabled={walletBusy || reviewingInvoice}>
+            <Wallet size={16} aria-hidden="true"/>{walletBusy ? 'Please wait…' : verified ? 'Disconnect' : connected ? 'Switch to Elysium' : 'Connect wallet'}
           </button>
+          {connected && !verified && <button type="button" className="vy-dash-button" disabled={walletBusy || reviewingInvoice} onClick={()=>void disconnectWallet()}>Disconnect</button>}
         </div>
         {!selectedWallet && !walletMessage && <p className="vy-dash-wallet-message">Open this page in your wallet’s browser or enable an EVM wallet extension.</p>}
         {walletMessage && <p className="vy-dash-wallet-message" role="status">{walletMessage}</p>}
@@ -414,9 +426,8 @@ export default function Dashboard() {
         setLinkedAddress(address)
         const justVerified = wallets.find(wallet => wallet.id === id)
         if (justVerified) {
-          activeProvider.current = justVerified.provider
+          refreshConnection()
           setWalletInUse({ wallet: justVerified, address })
-          setActiveAddress(address)
         }
       }} /></div>}
       {section !== 'vault' && <div id={section}>
@@ -482,7 +493,7 @@ export default function Dashboard() {
         </nav>
       </div>
     </dialog>
-    {profileKey && profile && profileEditorKey === profileKey && <WorkspaceProfileEditor
+    {connected && profileKey && profile && profileEditorKey === profileKey && <WorkspaceProfileEditor
       key={profileKey} profile={profile} storageKey={profileKey}
       onSave={value => setSavedProfile({ key: profileKey, value })}
       onThemePreview={theme => setThemePreview({ key: profileKey, theme })}

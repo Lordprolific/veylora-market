@@ -86,7 +86,7 @@ export function preferredMarketWallet(wallets: MarketWallet[]) {
 }
 
 export function rememberMarketWallet(wallet: MarketWallet) {
-  try { window.localStorage.setItem(preferenceKey, wallet.id) } catch {}
+  try { window.localStorage.setItem(preferenceKey, wallet.id); window.localStorage.removeItem('veylora:wallet-disconnected') } catch {}
 }
 
 export function marketWalletProvider() {
@@ -136,6 +136,12 @@ export function watchMarketWallets(onChange: (wallets: MarketWallet[]) => void) 
   }
 }
 
+export async function readAuthorizedAccount(provider: Provider) {
+  const accounts = await provider.request({method:'eth_accounts'})
+  const account = Array.isArray(accounts) ? accounts[0] : null
+  return typeof account === 'string' && /^0x[0-9a-f]{40}$/i.test(account) ? account.toLowerCase() : null
+}
+
 export async function readMarketWallet(provider: Provider): Promise<string | null> {
   const [chainId, accounts] = await Promise.all([provider.request({ method: 'eth_chainId' }), provider.request({ method: 'eth_accounts' })])
   const account = Array.isArray(accounts) ? accounts[0] : null
@@ -162,7 +168,7 @@ export async function linkedElysiumWallet(token: string) {
 
 export async function connectElysiumMarket(client: SupabaseClient, provider = marketWalletProvider()) {
   if (!provider) throw new Error('Open Veylora in an Ethereum-compatible wallet browser or enable a browser wallet.')
-  await provider.request({ method: 'eth_requestAccounts' })
+  if (!await readAuthorizedAccount(provider)) await provider.request({ method: 'eth_requestAccounts' })
   const selected = await provider.request({ method: 'eth_chainId' })
   if (typeof selected !== 'string' || selected.toLowerCase() !== ELYSIUM_CHAIN_ID) {
     try { await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: ELYSIUM_CHAIN_ID }] }) }
@@ -194,13 +200,21 @@ export async function linkActiveElysiumWallet(
   const current = await client.auth.getSession()
   if (current.error) throw current.error
   let session = current.data.session
+  const linked = session ? await linkedElysiumWallet(session.access_token) : null
+  if (session && linked && linked !== address) {
+    if (!session.user.is_anonymous) throw new Error('Disconnect your previous account before switching wallets.')
+    await assertActive()
+    const { error } = await client.auth.signOut({scope:'local'})
+    if (error) throw error
+    session = null
+  }
   if (!session) {
     const anonymous = await client.auth.signInAnonymously()
     if (anonymous.error) throw new Error('Veylora could not start a secure session. Please try again.')
     session = anonymous.data.session
   }
   if (!session?.access_token) throw new Error('A Veylora session is required. Please reconnect.')
-  if (await linkedElysiumWallet(session.access_token) !== address) {
+  if (linked !== address) {
     const challenge = await walletApi(session.access_token, { action: 'challenge', address })
     if (!challenge.challengeId || !challenge.message) throw new Error('Veylora did not receive a wallet sign-in challenge.')
     await assertActive()

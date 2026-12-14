@@ -4,7 +4,7 @@ import { expiredSwapMessage, PreviousSwapNeedsReview, quoteTestnetSwap, reconcil
 import { connectBridgeWallet } from './lib/elysium-bridge-wallet'
 import type { MarketWallet } from './lib/elysium-market-auth'
 
-export default function TestnetSwap({wallet, wallets, onWalletChange}: {wallet?: MarketWallet; wallets: MarketWallet[]; onWalletChange: (id: string) => void}) {
+export default function TestnetSwap({wallet, wallets, onWalletChange, onConnected}: {wallet?: MarketWallet; wallets: MarketWallet[]; onWalletChange: (id: string) => void; onConnected: () => void}) {
   const [from, setFrom] = useState<SwapSide>('HYPE')
   const [amount, setAmount] = useState('')
   const [quote, setQuote] = useState<TestSwapQuote | null>(null)
@@ -23,11 +23,13 @@ export default function TestnetSwap({wallet, wallets, onWalletChange}: {wallet?:
       if (action === 'recover' || action === 'expire') {
         if (!wallet) throw new Error('Open the original EVM wallet to check its previous swap.')
         await connectBridgeWallet(wallet.provider, 99901)
+        onConnected()
         if (action === 'expire') setQuote(null)
         setMessage(await reconcileTestnetSwap(wallet.provider, recoveryHash, action === 'expire')); return
       }
       if (!wallet || !quote) throw new Error('Connect an EVM wallet and get a fresh quote.')
       const account = await connectBridgeWallet(wallet.provider, 99901)
+      onConnected()
       const result = await submitTestnetSwap(quote, wallet.provider, account)
       setQuote(null)
       if (result.expiredAttemptCleared) { setRecoveryHash(''); setMessage(expiredSwapMessage); return }
