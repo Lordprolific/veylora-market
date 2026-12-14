@@ -13,6 +13,7 @@ import {
 } from './lib/elysium-bridge-tracker'
 import type { BridgeResult } from './lib/elysium-bridge-tracker'
 import './private-bridge.css'
+import './mobile-forms.css'
 import TestnetSwap from './TestnetSwap'
 import { testSwapQuoteEnabled } from './lib/elysium-test-swap'
 

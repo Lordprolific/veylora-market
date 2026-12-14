@@ -80,9 +80,12 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
     if (!visible || link) return
     const frame = window.requestAnimationFrame(() => {
       if (reviewDialog.current?.open || !paymentPanel.current?.getClientRects().length) return
-      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      // A tap can land before this deferred navigation runs. Never steal focus
+      // from the keyboard or animate the form underneath a finger.
+      if (document.activeElement?.matches('input, textarea, select, [contenteditable=true]')) return
+      const instant = window.matchMedia('(prefers-reduced-motion: reduce), (max-width: 760px), (any-pointer: coarse)').matches
       actionHeading.current?.focus({ preventScroll: true })
-      paymentPanel.current.scrollIntoView({ block: 'start', behavior: reduced ? 'instant' : 'smooth' })
+      paymentPanel.current.scrollIntoView({ block: 'start', behavior: instant ? 'instant' : 'smooth' })
     })
     return () => window.cancelAnimationFrame(frame)
   }, [visible, link, mode, actionNavigation])

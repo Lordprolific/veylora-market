@@ -1,0 +1,26 @@
+/* Keep text at its editing size before focus so iOS doesn't zoom the page.
+   Don't constrain user zoom or reposition the page on keyboard resize. */
+@media (max-width: 760px), (any-pointer: coarse) {
+  :root:has(.vy-dashboard, .bridge-shell, .otc-page, .otc-ticket, .modal) {
+    scroll-behavior: auto;
+  }
+  :root body :is(.vy-dashboard, .bridge-shell, .otc-page, .otc-ticket, .modal, .vy-profile-dialog, .hype-vault-review)
+    :is(input:not([type=checkbox],[type=radio],[type=file],[type=hidden]), textarea, select) {
+    font-size: max(16px, 1rem);
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    scroll-margin-block: 12px;
+  }
+  .hype-vault-form, .hype-vault-form label, .hype-vault-share, .bridge-options {
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hype-vault .hype-vault-form :is(input:not([type=checkbox]), select),
+  .hype-vault .hype-vault-share input { min-height: 44px; }
+}
+@media (max-width: 690px) {
+  :root:has(.vy-dash-mobile-nav) {
+    scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+}

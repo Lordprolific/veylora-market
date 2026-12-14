@@ -8,6 +8,7 @@ import SiteMotion from './SiteMotion'
 import { captureVaultEntry } from './lib/hype-payment-links'
 import './site-unity.css'
 import './neon-atmosphere.css'
+import './mobile-forms.css'
 
 const ownerRoute = window.location.pathname.replace(/\/$/, '') === '/owner'
 if (!ownerRoute) {
