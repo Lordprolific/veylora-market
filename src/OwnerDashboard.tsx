@@ -161,7 +161,7 @@ export default function OwnerDashboard() {
       {metrics ? <>
         <div className="vey-owner-hero">
           <div className="vey-owner-hero-top"><span><Wallet size={18} aria-hidden="true"/> VAULT OVERVIEW</span><strong>{metrics.network.label}</strong></div>
-          <h2>Shared Gloam pool</h2>
+          <h2>Shared Vault pool</h2>
           <div className="vey-owner-balance">{metrics.vault?.balanceHype ?? 'Unavailable'}{metrics.vault && <span> HYPE</span>}</div>
           <p>{metrics.vault ? `Confirmed at block ${Number(metrics.vault.block).toLocaleString()} · HYPE only` : 'The confirmed mainnet Vault balance is temporarily unavailable.'}</p>
         </div>

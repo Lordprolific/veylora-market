@@ -27,7 +27,11 @@ const actionDescriptions: Record<VaultView, string> = {
   deposit: `Move ${asset} from your wallet into your private balance.`,
   withdraw: 'Withdraw to an Elysium mainnet address. The destination and amount are public.',
 }
-const errorCopy = (err: unknown) => networkMessage(err) ?? (err instanceof Error ? err.message.split('\n')[0].slice(0, 220) : 'Could not complete this vault action.')
+function errorCopy(err: unknown) {
+  const message = networkMessage(err) ?? (err instanceof Error ? err.message.split('\n')[0] : '')
+  if (/gloam/i.test(message)) return 'The Vault service returned an error. Check your activity before trying again.'
+  return message.slice(0, 220) || 'Could not complete this vault action.'
+}
 function readEntry(hash: string): { link: VaultLink | null; error: string } {
   if (!hash) return { link: null, error: '' }
   if (!config) return { link: null, error: 'Payment links are unavailable until this mainnet vault is enabled.' }
@@ -545,7 +549,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
             <button type="button" disabled={busy} onClick={()=>setReviewDismissed(false)}>Review link</button>
             <button type="button" disabled={busy} onClick={removeCurrentEntry}>Clear link</button>
           </div>}
-        {!config ? <div className="hype-vault-state"><b>Mainnet payments not enabled</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the mainnet vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Connect on Elysium Mainnet</b><p>Real assets and gas fees apply. Gloam relays private sends and withdrawals. Your private notes live in this browser on this preview address. Clearing site data can permanently lose access.</p>
+        {!config ? <div className="hype-vault-state"><b>Mainnet payments not enabled</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the mainnet vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Connect on Elysium Mainnet</b><p>Real funds and gas fees apply. A third-party relay processes private transfers and withdrawals. Use this browser and preview address to access your Vault. Clearing site data can permanently lock you out of your funds.</p>
           {!vault && <button type="button" className="hype-vault-button hype-vault-connect" disabled={busy} onClick={()=>void connect()}>{busy ? 'Opening Vault…' : 'Connect wallet to Vault'}</button>}
         </div> : <>
           {mode === 'receive' && !claim && <div className="hype-vault-share">

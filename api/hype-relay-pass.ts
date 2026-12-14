@@ -11,7 +11,7 @@ type Response = { status:(code:number)=>{json:(body:unknown)=>unknown};setHeader
 
 export default async function handler(req:Request,res:Response) {
   res.setHeader?.('Cache-Control','no-store')
-  if (process.env.VERCEL_GIT_COMMIT_REF === 'dot/usdc-dual-vault-candidate') return sendJson(res,404,{error:'Preview uses Gloam relay.'})
+  if (process.env.VERCEL_GIT_COMMIT_REF === 'dot/usdc-dual-vault-candidate') return sendJson(res,404,{error:'Preview uses a third-party relay.'})
   const env = selectTestnetVaultEnv(req.query?.vault)
   if (!env) return sendJson(res, 404, { error: 'This testnet Vault route is not enabled.' })
   const reply = (status:number,error:string) => sendJson(res,status,{ok:false,error})

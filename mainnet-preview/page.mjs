@@ -9,7 +9,7 @@ async function check() {
   const timer = setTimeout(() => controller.abort(), 8000)
   try {
     const state = await inspectElysium({signal:controller.signal})
-    result.textContent = `Chain ${state.chainId} confirmed. The upstream Gloam vault has deployed code at block ${state.block.toLocaleString('en-US')}. This does not verify VeyLora payment flows.`
+    result.textContent = `Chain ${state.chainId} confirmed. The upstream vault has deployed code at block ${state.block.toLocaleString('en-US')}. This does not verify VeyLora payment flows.`
   } catch {
     result.textContent = 'Could not confirm the Elysium mainnet vault from this connection. No funds can move from this page.'
   } finally {

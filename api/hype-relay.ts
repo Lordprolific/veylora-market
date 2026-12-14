@@ -36,12 +36,12 @@ export default async function handler(req:Request,res:Response){
     const result=await upstream.json()
     if(!post){
       const network=result.networks?.find((n:{chainId:number})=>n.chainId===99901)
-      if(!upstream.ok||!network)return fail(503,'Gloam relay unavailable.')
+      if(!upstream.ok||!network)return fail(503,'Payment relay unavailable.')
       return sendJson(res,200,{networks:[{...network,pool,asset:stable?'USDC':'HYPE'}]})
     }
     if(upstream.ok&&result.ok&&word(result.hash))return sendJson(res,200,{ok:true,hash:result.hash})
     if(['invalid_proof','rejected','relay_busy','relay_paused','relay_unavailable'].includes(result.code))
-      return fail(400,'The Gloam relay declined this operation.',result.code)
+      return fail(400,'The payment relay declined this operation.',result.code)
   } catch { /* A lost reply must leave the journal pending. */ }
   return fail(503,'Relay status unknown. Check before retrying.','maybe_sent')
 }
