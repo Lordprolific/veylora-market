@@ -38,7 +38,7 @@ export default defineConfig({
       input: {
         main: resolve(process.cwd(), 'index.html'),
         ...(process.env.VERCEL_ENV === 'preview'
-          ? { mainnetPreview: resolve(process.cwd(), 'mainnet-preview/index.html') } : {}),
+          ? { mainnetPreview: resolve(process.cwd(), 'mainnet-preview/index.html'), mainnetWorkspace: resolve(process.cwd(), 'mainnet-workspace/index.html') } : {}),
         claim: resolve(process.cwd(), 'claim/index.html'),
         giveaway: resolve(process.cwd(), 'giveaway/index.html'),
         howItWorks: resolve(process.cwd(), 'how-it-works/index.html'),

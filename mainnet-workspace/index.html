@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Mainnet Workspace Preview | VeyLora Market</title>
+<link rel="icon" href="/veylora-mark.svg" type="image/svg+xml">
+<script type="module" src="/tokenomics/theme.ts"></script>
+<script type="module" src="/src/mainnet-workspace.ts"></script>
+</head>
+<body>
+<div class="wrap">
+<header class="top"><a class="brand" href="/"><img src="/veylora-mark.svg" alt="">VeyLora Market</a><a href="/dashboard">Testnet dashboard</a></header>
+<main>
+<div class="hero"><div><p class="k">Elysium · Mainnet Preview</p><h1>Mainnet workspace</h1><p>Connect a wallet to check its public HYPE balance on Elysium mainnet. This preview does not sign or send transactions.</p></div><div class="mark" aria-hidden="true"><img src="/veylora-mark.svg" alt=""></div></div>
+<section class="section" aria-labelledby="network">
+<p class="k">01 / Network</p>
+<div><h2 id="network">Elysium mainnet</h2><p id="network-result" class="lead" role="status">Checking chain 99901…</p></div>
+</section>
+<section class="section" aria-labelledby="wallet">
+<p class="k">02 / Wallet</p>
+<div><h2 id="wallet">Public wallet balance</h2>
+<p class="lead">This is not your private Vault balance.</p>
+<label for="wallet-list">Detected wallet</label>
+<select id="wallet-list"><option value="">Select a wallet</option></select>
+<div class="run-actions"><button id="wallet-connect" type="button" disabled>Connect wallet</button><button type="button" id="wallet-refresh" hidden>Refresh balance</button><button type="button" id="wallet-clear" hidden>Disconnect</button></div>
+<p id="wallet-state" role="status"></p>
+<dl id="wallet-balance" hidden><dt>Public balance</dt><dd id="balance-value"></dd></dl>
+</div></section>
+<section class="section" aria-labelledby="features">
+<p class="k">03 / Features</p>
+<div><h2 id="features">Not enabled on mainnet</h2>
+<ul><li>HYPE and USDC Vault deposits and withdrawals</li><li>Private payments, invoices, claim links and giveaways</li><li>Bridge and swaps</li><li>Marketplace requests and payment activity</li></ul>
+</div></section>
+</main>
+<footer class="end">VeyLora Market · Mainnet Preview</footer>
+</div>
+</body>
+</html>
