@@ -43,7 +43,7 @@ export const bridgeRpc: BridgeRpc = async (chain, method, params = []) => {
       const req = await fetch(url, {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-        signal: AbortSignal.timeout(8_000), credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', redirect: 'error',
+        signal: AbortSignal.timeout(18000), credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', redirect: 'error',
       })
       if (!req.ok) continue
       const body = await req.json()
@@ -127,6 +127,10 @@ export async function prepareNativeBridge(direction: BridgeDirection, account: A
   const plan = nativeBridgeRequest(direction, account, input)
   await checkChain(rpc, plan.chain)
   if (direction === 'deposit') {
+    const rollupAbi = parseAbi(['function chainId() view returns (uint256)', 'function inbox() view returns (address)'])
+    const [target, inbox] = await Promise.all((['chainId','inbox'] as const).map(functionName =>
+      ethCall(rpc,SOURCE_CHAIN,ROLLUP,encodeFunctionData({abi:rollupAbi,functionName}))))
+    if (BigInt(target)!==BigInt(TARGET_CHAIN) || BigInt(inbox)!==BigInt(INBOX)) throw new Error('The rollup destination could not be verified.')
     const paired = await ethCall(rpc, SOURCE_CHAIN, INBOX, encodeFunctionData({ abi, functionName: 'bridge' }))
     if (!lowerEq(decodeFunctionResult({ abi, functionName: 'bridge', data: paired }), BRIDGE)) throw new Error('The canonical mainnet Inbox could not be verified.')
   }

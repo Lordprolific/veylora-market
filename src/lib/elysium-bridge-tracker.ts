@@ -93,7 +93,7 @@ export function readNativeDeposit(logs: RpcLog[]): Candidate | null {
 
 type Rpc = <T>(url: string, method: string, params: unknown[]) => Promise<T>
 
-const rpcRequest: Rpc = async <T,>(url: string, method: string, params: unknown[]): Promise<T> => {
+const singleRead: Rpc = async <T,>(url: string, method: string, params: unknown[]): Promise<T> => {
   const timeout = new AbortController()
   const timer = setTimeout(() => timeout.abort(), 12_000)
   try {
@@ -112,6 +112,16 @@ const rpcRequest: Rpc = async <T,>(url: string, method: string, params: unknown[
     return data.result as T
   } finally {
     clearTimeout(timer)
+  }
+}
+
+const rpcRequest: Rpc = async <T,>(url: string, method: string, params: unknown[]): Promise<T> => {
+  try { return await singleRead<T>(url,method,params) }
+  catch (error) {
+    if (url!==PARENT_RPC) throw error
+    const backup='https://hyperliquid.drpc.org'
+    await checkNetwork(singleRead, backup, SOURCE_CHAIN)
+    return singleRead<T>(backup,method,params)
   }
 }
 

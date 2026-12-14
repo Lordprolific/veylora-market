@@ -161,7 +161,7 @@ export default function OwnerDashboard() {
       {metrics ? <>
         <div className="vey-owner-hero">
           <div className="vey-owner-hero-top"><span><Wallet size={18} aria-hidden="true"/> VAULT OVERVIEW</span><strong>{metrics.network.label}</strong></div>
-          <h2>Held in the Vault</h2>
+          <h2>Shared Gloam pool</h2>
           <div className="vey-owner-balance">{metrics.vault?.balanceHype ?? 'Unavailable'}{metrics.vault && <span> HYPE</span>}</div>
           <p>{metrics.vault ? `Confirmed at block ${Number(metrics.vault.block).toLocaleString()} · HYPE only` : 'The confirmed mainnet Vault balance is temporarily unavailable.'}</p>
         </div>
@@ -174,7 +174,7 @@ export default function OwnerDashboard() {
             </div>
           </section>
           <section className="vey-owner-section" id="owner-vault" aria-labelledby="owner-vault-title">
-            <div className="vey-owner-section-head"><span><Wallet size={19} aria-hidden="true"/></span><div><h2 id="owner-vault-title">Vault activity</h2><p>Public deposits and withdrawals</p></div></div>
+            <div className="vey-owner-section-head"><span><Wallet size={19} aria-hidden="true"/></span><div><h2 id="owner-vault-title">Vault activity</h2><p>Network-wide HYPE activity, including users outside VeyLora</p></div></div>
             <div className="vey-owner-rows">
               <Metric icon="deposit" label="Total deposited" value={metrics.vault?.deposits?.hype} unit="HYPE" detail={metrics.vault?.deposits ? eventCount(metrics.vault.deposits.count, 'deposit') : 'Deposit history not available'}/>
               <Metric icon="withdraw" label="Total withdrawn" value={metrics.vault?.withdrawals?.hype} unit="HYPE" detail={metrics.vault?.withdrawals ? eventCount(metrics.vault.withdrawals.count, 'withdrawal') : 'Withdrawal history not available'}/>

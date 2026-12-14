@@ -22,7 +22,7 @@ export function swapInput(q: TestSwapQuote) {
   // SWAP_EXACT_IN_SINGLE, SETTLE_ALL, TAKE_ALL. Output goes to the signing caller.
   return encodeAbiParameters(parseAbiParameters('bytes,bytes[]'),['0x060c0f',[swap,settle,take]])
 }
-const chain = createPublicClient({chain: rpc, transport: http(HYPE_RPC, {timeout: 8_000, retryCount: 0})})
+const chain = createPublicClient({chain: rpc, transport: http(HYPE_RPC, {timeout: 25_000, retryCount: 1, batch: true})})
 export type SwapSide = 'HYPE' | 'USDC'
 export type TestSwapQuote = { from: SwapSide; amount: bigint; out: bigint; min: bigint; expires: number }
 export function swapAmount(value: string, asset: SwapSide) {

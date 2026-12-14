@@ -67,7 +67,6 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
   const [notice, setNotice] = useState('')
   const [error, setError] = useState(entry.error)
   const [busy, setBusy] = useState(false)
-  const [signedIn, setSignedIn] = useState(false)
   const canReviewLink = Boolean(link && snapshot && !snapshot.pending)
   useEffect(() => {
     const replayAction = () => {
@@ -95,17 +94,6 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
       if (!dialog.open) dialog.showModal()
     } else if (dialog.open) dialog.close()
   }, [visible, reviewDismissed, link])
-  useEffect(() => {
-    if (!config?.hosted || !db) return
-    let active = true
-    void db.auth.getSession().then(({ data }) => {
-      if (active) setSignedIn(Boolean(data.session?.user.email && !data.session.user.is_anonymous))
-    }).catch(() => {})
-    const { data } = db.auth.onAuthStateChange((_event, session) => {
-      if (active) setSignedIn(Boolean(session?.user.email && !session.user.is_anonymous))
-    })
-    return () => { active = false; data.subscription.unsubscribe() }
-  }, [db])
   const epoch = useRef(0)
   const running = useRef(false)
   const handshake = useRef<ReturnType<typeof openVaultWallet> | null>(null)
@@ -295,23 +283,6 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
     return () => { window.clearTimeout(timer); controller.abort() }
   }, [visible, invoice, verifiedAddress, vault, handoffScope, reviewDismissed, handoffRetry])
 
-  function sendSignInLink(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!db || !config?.hosted) return
-    const email = String(new FormData(event.currentTarget).get('email') ?? '').trim()
-    if (!email || email.length > 254) return
-    void withStatus(async id => {
-      const { error } = await db.auth.signInWithOtp({
-        email,
-        options: { emailRedirectTo: window.location.origin + '/dashboard', shouldCreateUser: false },
-      })
-      if (error) {
-        if (error.status === 429) throw new Error('Email limit reached. Try again later or connect your wallet.')
-        throw new Error('Could not send a link. Use the email already on your account.')
-      }
-      if (epoch.current === id) setNotice('Check your inbox for a sign-in link. Open it in this browser, then return to the vault.')
-    })
-  }
   async function connect() {
     if (!config) return
     if (!provider) { setError('Open Veylora in an EVM wallet browser to connect. Never enter a recovery phrase here.'); return }
@@ -570,15 +541,8 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
             <button type="button" disabled={busy} onClick={()=>setReviewDismissed(false)}>Review link</button>
             <button type="button" disabled={busy} onClick={removeCurrentEntry}>Clear link</button>
           </div>}
-        {!config ? <div className="hype-vault-state"><b>Mainnet payments not enabled</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the mainnet vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Connect on Elysium Mainnet</b><p>Real assets and gas fees apply. Your private notes live in this browser on this preview address. Clearing site data can permanently lose access.</p>
+        {!config ? <div className="hype-vault-state"><b>Mainnet payments not enabled</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the mainnet vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Connect on Elysium Mainnet</b><p>Real assets and gas fees apply. Gloam relays private sends and withdrawals. Your private notes live in this browser on this preview address. Clearing site data can permanently lose access.</p>
           {!vault && <button type="button" className="hype-vault-button hype-vault-connect" disabled={busy} onClick={()=>void connect()}>{busy ? 'Opening Vault…' : 'Connect wallet to Vault'}</button>}
-          {config.hosted && !signedIn && db && <details>
-            <summary>Already use email to sign in?</summary>
-            <form className="hype-vault-share" onSubmit={sendSignInLink}>
-              <label htmlFor="hype-vault-email">Email on your existing account</label>
-              <div><input id="hype-vault-email" type="email" name="email" autoComplete="email" maxLength={254} required/><button type="submit" disabled={busy}>Send sign-in link</button></div>
-            </form>
-          </details>}
         </div> : <>
           {mode === 'receive' && !claim && <div className="hype-vault-share">
             <label htmlFor="hype-vault-tag">Your receive tag</label>

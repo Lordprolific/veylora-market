@@ -1,6 +1,6 @@
 import { isUsdcVaultPage, testnetVaultApi } from './testnet-vault-route'
 import type { VaultPaymentAsset } from './vault-payment-assets'
-export const HYPE_TEST_CHAIN_ID = 99901
+export const ELYSIUM_MAINNET_CHAIN_ID = 99901
 export const HYPE_RPC = 'https://rpc.elysium.kinetiq.xyz'
 export type HypeVaultConfig = {
   pool: `0x${string}`

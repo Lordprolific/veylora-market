@@ -19,8 +19,7 @@ type OfferMarket = Pick<MarketRow, 'id' | 'title' | 'currency' | 'status'> & { w
 type RecordRow = { id: string; title: string; time: string; description: string; status: string; amount: string; href: string }
 declare const __VEY_MARKET_PREVIEW__: boolean
 const vaultEnabled = readHypeVaultConfig() !== null
-const vaultRehearsal = false
-const configuredVaultActions = (vaultRehearsal || isUsdcVaultPage()) ? vaultActions.map(action => ({
+const configuredVaultActions = isUsdcVaultPage() ? vaultActions.map(action => ({
   ...action,
   label: action.label.replace('HYPE', 'USDC'),
 })) : vaultActions
@@ -167,8 +166,6 @@ export default function Dashboard() {
       const linkedWallet = linkedElysiumWallet(session.access_token).catch(() => null).then(address => {
         if (current()) setLinkedAddress(address)
       })
-      // The isolated payments rehearsal has wallet auth but no marketplace tables.
-      if (vaultRehearsal) { await linkedWallet; return }
       const ownMarkets = client.from('mainnet_preview_markets').select(marketColumns)
         .eq('owner_id', nextOwner).eq('is_demo', false).eq('currency', 'HYPE').order('created_at', { ascending: false }).limit(100)
       const [owned, submitted] = await Promise.all([
@@ -422,8 +419,7 @@ export default function Dashboard() {
           setActiveAddress(address)
         }
       }} /></div>}
-      {section !== 'vault' && vaultRehearsal && <div className="vy-dash-notice" role="status">This preview only tests the Vault. Marketplace records are not connected here.</div>}
-      {section !== 'vault' && !vaultRehearsal && <div id={section}>
+      {section !== 'vault' && <div id={section}>
         {error && <div className="vy-dash-notice" role="status"><CircleAlert size={18} aria-hidden="true"/>{error}</div>}
         {section === 'overview' && <div className="vy-dash-overview">
           <section className="vy-dash-panel" aria-labelledby="dash-action">

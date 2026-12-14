@@ -1,7 +1,7 @@
 import { ELYSIUM_CHAIN_ID, readMarketWallet, type Provider } from './elysium-market-auth'
 import { HYPE_RPC } from './hype-vault-config'
 
-const onTestnet = (chain: unknown) => typeof chain === 'string' && chain.toLowerCase() === ELYSIUM_CHAIN_ID
+const onMainnet = (chain: unknown) => typeof chain === 'string' && chain.toLowerCase() === ELYSIUM_CHAIN_ID
 const firstAddress = (accounts: unknown) => {
   const address = Array.isArray(accounts) ? accounts[0] : undefined
   return typeof address === 'string' && /^0x[0-9a-f]{40}$/i.test(address) ? address.toLowerCase() : null
@@ -25,7 +25,7 @@ export function openVaultWallet(provider: Provider, isCurrent: () => boolean) {
   }
   const switchNetwork = () => request('wallet_switchEthereumChain', [{ chainId: ELYSIUM_CHAIN_ID }])
   return {
-    acceptChain: (chain: unknown) => phase === 'switch' && onTestnet(chain),
+    acceptChain: (chain: unknown) => phase === 'switch' && onMainnet(chain),
     acceptAccounts: (accounts: unknown) => {
       const address = firstAddress(accounts)
       if (phase !== 'accounts' || !address || (observedAddress && address !== observedAddress)) return false
@@ -34,7 +34,7 @@ export function openVaultWallet(provider: Provider, isCurrent: () => boolean) {
     },
     async connect() {
       try {
-        if (!onTestnet(await request('eth_chainId'))) {
+        if (!onMainnet(await request('eth_chainId'))) {
           phase = 'switch'
           try { await switchNetwork() }
           catch (error) {
@@ -45,9 +45,9 @@ export function openVaultWallet(provider: Provider, isCurrent: () => boolean) {
               chainId: ELYSIUM_CHAIN_ID, chainName: 'Elysium Mainnet',
               rpcUrls: [HYPE_RPC], nativeCurrency: { name: 'HYPE', symbol: 'HYPE', decimals: 18 },
             }])
-            if (!onTestnet(await request('eth_chainId'))) await switchNetwork()
+            if (!onMainnet(await request('eth_chainId'))) await switchNetwork()
           }
-          if (!onTestnet(await request('eth_chainId'))) throw new Error('Select Elysium Mainnet (99901) in your wallet.')
+          if (!onMainnet(await request('eth_chainId'))) throw new Error('Select Elysium Mainnet (99901) in your wallet.')
         }
         phase = 'accounts'
         const address = firstAddress(await request('eth_requestAccounts'))

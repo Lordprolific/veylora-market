@@ -12,7 +12,7 @@ import {
   createPublicClient, createWalletClient, custom, decodeEventLog, defineChain, erc20Abi, formatUnits, getAddress,
   http, isAddress, keccak256, parseAbi, type Address, type EIP1193Provider, type Hex,
 } from 'viem'
-import { HYPE_RPC, HYPE_TEST_CHAIN_ID, type HypeVaultConfig } from './hype-vault-config'
+import { HYPE_RPC, ELYSIUM_MAINNET_CHAIN_ID, type HypeVaultConfig } from './hype-vault-config'
 import { validateInvoice, type VaultInvoice } from './hype-payment-links'
 import { sdkPaymentCode, sdkReceiveTag, veyloraPaymentCode, veyloraReceiveTag } from './hype-vault-tags'
 import { createGiveawayTicket, giveawayMode, readGiveawayTicket, validateClaimLock, type ClaimLockMode } from './vault-giveaway'
@@ -28,7 +28,7 @@ export type VaultCommand =
   | { type: 'withdraw'; commitment: string; recipient: string }
 
 const chain = defineChain({
-  id: HYPE_TEST_CHAIN_ID, name: 'Elysium Mainnet', testnet: false,
+  id: ELYSIUM_MAINNET_CHAIN_ID, name: 'Elysium Mainnet', testnet: false,
   nativeCurrency: { name: 'HYPE', symbol: 'HYPE', decimals: 18 },
   rpcUrls: { default: { http: [HYPE_RPC] } },
 })
@@ -89,9 +89,9 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
   }) as typeof fetch}
   const relayReady = async () => {
     const state = (await relayStatus(relayOptions)).find(item => item.chainId === chain.id)
-    if (symbol === 'USDC' && (!state || (state as { asset?: string }).asset !== symbol ||
+    if ((!state || (state as { asset?: string }).asset !== symbol ||
       (state as { pool?: string }).pool?.toLowerCase() !== pool.toLowerCase())) {
-      throw new Error('The USDC relay does not match this preview Vault. No funds moved.')
+      throw new Error('The relay does not match this preview Vault. No funds moved.')
     }
     if (state?.lowBalance) throw new Error('The mainnet relay needs a gas top-up. Try again later.')
     if (state?.gasHigh) throw new Error('Mainnet gas is high right now. Try again shortly.')

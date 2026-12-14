@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { ArrowDownLeft, ArrowUpRight, Bell, X } from 'lucide-react'
 import type { Address } from 'viem'
 import { linkedElysiumWallet } from './lib/elysium-market-auth'
-import { HYPE_TEST_CHAIN_ID, readHypeVaultConfig } from './lib/hype-vault-config'
+import { ELYSIUM_MAINNET_CHAIN_ID, readHypeVaultConfig } from './lib/hype-vault-config'
 import { localVaultId, markVaultActivityRead, vaultJournal } from './lib/hype-vault-storage'
 import { vaultActivityChanged, type PaymentActivity } from './lib/vault-activity'
 
@@ -12,7 +12,7 @@ const config = readHypeVaultConfig()
 export default function PaymentNotifications({ account, user, db, vaultOpen }: {
   account: string | null; user: string | null; db: SupabaseClient | null; vaultOpen: boolean
 }) {
-  const id = config && account && user ? localVaultId(HYPE_TEST_CHAIN_ID, config.pool, account) : null
+  const id = config && account && user ? localVaultId(ELYSIUM_MAINNET_CHAIN_ID, config.pool, account) : null
   const [entries, setEntries] = useState<PaymentActivity[]>([])
   const [open, setOpen] = useState(false)
   const [arrival, setArrival] = useState<string | null>(null)
@@ -146,7 +146,7 @@ export default function PaymentNotifications({ account, user, db, vaultOpen }: {
         return <li key={entry.id}>
           <span className="vy-dash-notification-icon"><Icon size={16} aria-hidden="true"/></span>
           <div><b>{label}</b><small>{new Date(entry.at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</small></div>
-          <span className="vy-dash-notification-amount">{entry.amount} test {entry.asset ?? 'HYPE'}</span>
+          <span className="vy-dash-notification-amount">{entry.amount} {entry.asset ?? 'HYPE'}</span>
         </li>
       })}</ul> : <p className="vy-dash-notification-empty">{id ? 'No new private payment activity in this browser.' : 'Sign in to see your private payment activity.'}</p>}
     </section>}
