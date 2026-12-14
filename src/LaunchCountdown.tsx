@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowUpRight, ChevronDown, Timer } from 'lucide-react'
 import { formatLaunchCountdown, isMainnetLaunchLive, isTokenLaunchLive, launchMilestones } from './lib/launch-countdown'
+import { isVerifiedLaunch } from '../token/release-state.mjs'
 import './launch-countdown.css'
 
 declare const __VEY_LAUNCH_BOOTSTRAP__: { mainnet: unknown; token: unknown }
@@ -45,6 +46,7 @@ export default function LaunchCountdown({ compact = false }: { compact?: boolean
   const mainnetLive = isMainnetLaunchLive(now, releaseStatus)
   const tokenDue = now >= launchMilestones[1].at
   const tokenLive = isTokenLaunchLive(now, tokenStatus)
+  const market = tokenLive && isVerifiedLaunch(tokenStatus) ? tokenStatus.market : null
 
   useEffect(() => {
     if (!next) return
@@ -117,10 +119,15 @@ export default function LaunchCountdown({ compact = false }: { compact?: boolean
   }, [open])
 
   return <div className={compact ? 'vey-launch vey-launch-compact' : 'vey-launch'} ref={root}>
-    <button className="vey-launch-button" type="button" ref={button} aria-expanded={open} aria-controls={id}
-      aria-label={tokenLive ? '$VeyLora is live. Open launch schedule' : mainnetLive ? 'VeyLora mainnet is live. Open launch schedule' : next ? `Launch schedule: next up, ${next.name}` : 'Launch schedule: awaiting confirmation'}
+    <div className={market ? 'vey-launch-actions' : undefined}>
+    {market && <a className="vey-launch-button vey-launch-market" href={market} aria-label="$VeyLora is live. Open on Montra">
+      <span className="vey-launch-live"><span className="vey-launch-live-dot" aria-hidden="true" />$VeyLora is live</span>
+      <ArrowUpRight size={13} aria-hidden="true" />
+    </a>}
+    <button className={market ? 'vey-launch-button vey-launch-schedule-toggle' : 'vey-launch-button'} type="button" ref={button} aria-expanded={open} aria-controls={id}
+      aria-label={market ? 'Open launch schedule' : tokenLive ? '$VeyLora is live. Open launch schedule' : mainnetLive ? 'VeyLora mainnet is live. Open launch schedule' : next ? `Launch schedule: next up, ${next.name}` : 'Launch schedule: awaiting confirmation'}
       onClick={() => setOpen(value => !value)}>
-      {tokenLive || mainnetLive
+      {market ? <ChevronDown size={13} aria-hidden="true" /> : tokenLive || mainnetLive
         ? <span className="vey-launch-live"><span className="vey-launch-live-dot" aria-hidden="true" />{tokenLive ? '$VeyLora is live' : 'VeyLora mainnet is live'}</span>
         : <>
           <Timer size={17} aria-hidden="true" />
@@ -129,6 +136,7 @@ export default function LaunchCountdown({ compact = false }: { compact?: boolean
           <ChevronDown className="vey-launch-caret" size={13} aria-hidden="true" />
         </>}
     </button>
+    </div>
     <section className="vey-launch-panel" id={id} hidden={!open} aria-labelledby={id + '-title'}>
       <p className="vey-launch-date">Monday, 14 December 2026</p>
       <h2 id={id + '-title'}>Launch schedule</h2>
