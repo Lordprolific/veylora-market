@@ -3,6 +3,8 @@ import { ArrowUpRight, ChevronDown, Timer } from 'lucide-react'
 import { formatLaunchCountdown, isMainnetLaunchLive, isTokenLaunchLive, launchMilestones } from './lib/launch-countdown'
 import './launch-countdown.css'
 
+declare const __VEY_LAUNCH_BOOTSTRAP__: { mainnet: unknown; token: unknown }
+
 function FlipDigit({ digit }: { digit: string }) {
   const [face, setFace] = useState({ current: digit, previous: digit })
   if (face.current !== digit) setFace({ current: digit, previous: face.current })
@@ -33,8 +35,8 @@ function FlipClock({ value }: { value: string }) {
 export default function LaunchCountdown({ compact = false }: { compact?: boolean } = {}) {
   const [now, setNow] = useState(Date.now)
   const [open, setOpen] = useState(false)
-  const [releaseStatus, setReleaseStatus] = useState<unknown>(null)
-  const [tokenStatus, setTokenStatus] = useState<unknown>(null)
+  const [releaseStatus, setReleaseStatus] = useState<unknown>(__VEY_LAUNCH_BOOTSTRAP__.mainnet)
+  const [tokenStatus, setTokenStatus] = useState<unknown>(__VEY_LAUNCH_BOOTSTRAP__.token)
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const id = useId()
@@ -69,10 +71,11 @@ export default function LaunchCountdown({ compact = false }: { compact?: boolean
         const read = async (url: string, apply: (value: unknown) => void) => {
           try {
             const response = await fetch(url, { cache: 'no-store', signal: controller.signal })
-            const status: unknown = response.ok ? await response.json() : null
+            if (!response.ok) return
+            const status: unknown = await response.json()
             if (!controller.signal.aborted) apply(status)
           } catch {
-            if (!controller.signal.aborted) apply(null)
+            // An unavailable status endpoint does not invalidate the published build.
           }
         }
         const checks = [read('/veylora-mainnet-status.json', setReleaseStatus)]

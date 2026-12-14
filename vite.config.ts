@@ -14,7 +14,9 @@ if (process.env.VERCEL_ENV && !production && !candidate) throw new Error('Invali
 
 const require = createRequire(import.meta.url)
 const tokenRecord: unknown = JSON.parse(readFileSync('token/verified-launch.json', 'utf8'))
-const publicTokenRecord = JSON.stringify(isVerifiedLaunch(tokenRecord) ? tokenRecord : null)
+const verifiedTokenRecord = isVerifiedLaunch(tokenRecord) ? tokenRecord : null
+const publicTokenRecord = JSON.stringify(verifiedTokenRecord)
+const buildMainnetStatus: unknown = JSON.parse(readFileSync('public/veylora-mainnet-status.json', 'utf8'))
 
 export default defineConfig({
   worker: { format: 'es' as const },
@@ -48,7 +50,10 @@ export default defineConfig({
       },
     },
   ],
-  define: { __VEY_MARKET_PREVIEW__: JSON.stringify(production || candidate) },
+  define: {
+    __VEY_MARKET_PREVIEW__: JSON.stringify(production || candidate),
+    __VEY_LAUNCH_BOOTSTRAP__: JSON.stringify({ mainnet: buildMainnetStatus, token: verifiedTokenRecord }),
+  },
   build: {
     rollupOptions: {
       input: {
