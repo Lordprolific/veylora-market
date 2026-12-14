@@ -17,10 +17,11 @@ test('only Gloam PQ mainnet transfers are forwarded, without invoice or account 
   for(const bad of [{chainId:99801},{action:'deposit'},{pool:hex(20)},{proof:hex(256)},{proof:hex(262145)},{commitments:[]},{proof:'0x535455425051'+'ab'.repeat(300)}])
     assert.equal(relayRequest({...raw,...bad},false),undefined)
 })
-test('withdrawals bind the asset, destination and preview cap',()=>{
-  for(const [stable,asset,max] of [[false,hex(20,'0'),10n**17n],[true,'0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65',1000000n]]){
+test('withdrawals bind the asset, destination and Vault cap',()=>{
+  for(const [stable,asset,max] of [[false,hex(20,'0'),10n**17n],[true,'0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65',500_000_000n]]){
     const exit={...raw,action:'unshield',to:hex(20),asset,amount:String(max)}
     assert.equal(relayRequest(exit,stable).asset,asset)
+    if(stable) assert.equal(relayRequest({...exit,amount:'5000000'},true).amount,'5000000')
     assert.equal(relayRequest(exit,!stable),undefined)
     for(const bad of [{amount:String(max+1n)},{amount:'0'},{to:hex(20,'0')}])assert.equal(relayRequest({...exit,...bad},stable),undefined)
   }

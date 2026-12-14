@@ -1,3 +1,4 @@
+import { vaultPaymentAssets } from '../src/lib/vault-payment-assets.js'
 import { pool, usdc, preview } from '../server/preview-network.js'
 import { allowRequest, clientKey } from '../server/rate-limit.js'
 import { sendJson } from '../server/supabase.js'
@@ -17,7 +18,7 @@ export function relayRequest(raw:unknown, stable:boolean) {
   if(action==='transfer' && Array.isArray(commitments)&&commitments.length===2&&commitments.every(word)) return {...base,commitments}
   if(action==='unshield' && typeof asset==='string' && asset.toLowerCase()===(stable?usdc:zeroAddress) &&
     typeof to==='string' && isAddress(to) && to!==zeroAddress && typeof amount==='string' && /^[1-9]\d{0,17}$/.test(amount) &&
-    BigInt(amount)<=(stable?1000000n:100000000000000000n)) return {...base,asset,to,amount}
+    BigInt(amount)<=vaultPaymentAssets[stable ? 'USDC' : 'HYPE'].maxAmount) return {...base,asset,to,amount}
 }
 
 export default async function handler(req:Request,res:Response){

@@ -1,8 +1,8 @@
 // Asset identifiers are not inferred from input strings, decimals, or a wallet.
 // This registry is Elysium Mainnet only; adding an entry does not enable it.
 export const vaultPaymentAssets = {
-  HYPE: { address: '0x0000000000000000000000000000000000000000', decimals: 18, maxInvoice: 100000000000000000n },
-  USDC: { address: '0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65', decimals: 6, maxInvoice: 1000000n },
+  HYPE: { address: '0x0000000000000000000000000000000000000000', decimals: 18, maxAmount: 100000000000000000n },
+  USDC: { address: '0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65', decimals: 6, maxAmount: 500_000_000n },
 } as const
 
 export type VaultPaymentAsset = keyof typeof vaultPaymentAssets
@@ -12,13 +12,15 @@ export function isVaultPaymentAsset(value: unknown): value is VaultPaymentAsset 
 }
 
 export function parseVaultPaymentAmount(value: string, asset: VaultPaymentAsset): { units: bigint; canonical: string } {
-  const { decimals, maxInvoice } = vaultPaymentAssets[asset]
+  const { decimals, maxAmount } = vaultPaymentAssets[asset]
   if (!/^\d{1,8}(?:\.\d+)?$/.test(value)) throw new Error('Enter a valid mainnet payment amount.')
   const [integer, fraction = ''] = value.split('.')
   if (fraction.length > decimals) throw new Error('Amount has too many decimal places for ' + asset + '.')
   const units = BigInt(integer) * 10n ** BigInt(decimals) + BigInt(fraction.padEnd(decimals, '0'))
-  if (units < 1n || units > maxInvoice) {
-    throw new Error('Enter an amount above zero, up to ' + (asset === 'HYPE' ? '0.1 HYPE.' : '1 USDC.'))
+  if (units < 1n || units > maxAmount) {
+    const scale = 10n ** BigInt(decimals)
+    const limit = String(maxAmount / scale) + (maxAmount % scale ? '.' + String(maxAmount % scale).padStart(decimals, '0').replace(/0+$/, '') : '')
+    throw new Error('Enter an amount above zero, up to ' + limit + ' ' + asset + '.')
   }
   const trimmed = fraction.replace(/0+$/, '')
   return { units, canonical: String(BigInt(integer)) + (trimmed ? '.' + trimmed : '') }

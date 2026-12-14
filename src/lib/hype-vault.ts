@@ -379,8 +379,10 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       await relayReady() // Don't take deposits while the mainnet vault has no working exit path.
       const amount = positiveAmount(command.amount)
       const cap = await readDepositLimit(api, pool, asset)
-      if (!cap.on || !cap.perDeposit || amount > cap.perDeposit || amount > cap.room || amount > meta.maxInvoice) {
-        throw new Error('That deposit exceeds the configured Vault limit for ' + symbol + '.')
+      if (!cap.on || !cap.perDeposit || cap.room <= 0n) throw new Error('Deposits are currently unavailable for ' + symbol + '.')
+      const available = cap.perDeposit < cap.room ? cap.perDeposit : cap.room
+      if (amount > available) {
+        throw new Error('The Vault currently accepts up to ' + fmt(available) + ' ' + symbol + ' per deposit.')
       }
       const value = symbol === 'HYPE' ? amount : 0n
       if (await api.getBalance({ address: account }) <= value) throw new Error('Your wallet needs HYPE for network gas.')

@@ -134,7 +134,11 @@ test('only an invoice survives the tab reload and dismissal clears it', async ()
 test('USDC invoices preserve six decimals and never downgrade to HYPE', async () => {
   const { parseVaultPaymentAmount } = await import('../src/lib/vault-payment-assets.ts')
   assert.deepEqual(parseVaultPaymentAmount('00.123450', 'USDC'), { units: 123450n, canonical: '0.12345' })
-  for (const amount of ['0.0000001', '0', '1.000001', '-0.05', '1e-3']) {
+  for (const [value, units] of [['1.000001', 1000001n], ['5', 5000000n], ['500', 500000000n]]) {
+    assert.equal(parseVaultPaymentAmount(value, 'USDC').units, units)
+  }
+  assert.throws(() => parseVaultPaymentAmount('0.100000000000000001', 'HYPE'), /0\.1 HYPE/)
+  for (const amount of ['0.0000001', '0', '500.000001', '-0.05', '1e-3']) {
     assert.throws(() => parseVaultPaymentAmount(amount, 'USDC'), amount)
   }
   const receiver = await generateReceiveKey({postQuantum:true})
