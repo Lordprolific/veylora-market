@@ -1,0 +1,37 @@
+@import '../src/site-unity.css';
+@import '../src/neon-atmosphere.css';
+@font-face { font-family:'Inter Tight Variable'; font-style:normal; font-weight:100 900; font-display:swap; src:url('../node_modules/@fontsource-variable/inter-tight/files/inter-tight-latin-wght-normal.woff2') format('woff2') }
+:root { --route-border:var(--vey-line); --route-shadow:0 18px 56px #1111; --route-subtle:var(--vey-muted) }
+:root[data-theme=dark] { --route-border:#abbef33d; --route-shadow:0 18px 64px #03051266; --route-subtle:#c4cadb }
+.routes-page { min-height:100vh; line-height:1.45 }
+.routes-page>header,.routes-page main,.loading { padding:24px max(5vw,calc((100vw - 1080px)/2)) }
+.routes-page>header,.routes-page>header a,.routes-page>header nav { display:flex; align-items:center; gap:12px }
+.routes-page>header { justify-content:space-between; border-bottom:1px solid var(--route-border); padding-block:10px; flex-wrap:wrap }
+[data-theme=dark] .routes-page>header { background:#060711 }
+.routes-page>header a { color:inherit; text-decoration:none; min-height:44px }
+.routes-page>header>a { font-size:20px; font-weight:600; letter-spacing:-.04em }
+[data-theme=dark] .routes-page>header img { filter:invert(1) }
+.routes-page>header nav { font-size:15px; gap:22px }
+.routes-page>header a:hover { text-decoration:underline; text-underline-offset:4px }
+.routes-page main { display:grid; grid-template-columns:1fr minmax(340px,450px); gap:6vw; padding-top:9vh }
+.routes-page article small { font:12px var(--mono); letter-spacing:.12em; color:var(--route-subtle) }
+.routes-page article h1 { font-size:clamp(44px,6vw,86px); line-height:1; letter-spacing:-.065em; font-weight:320; margin:14px 0 }
+.routes-page article p { font-size:22px; letter-spacing:-.03em; max-width:34ch }
+.routes-page article .note { font-size:16px; color:var(--route-subtle); letter-spacing:0; max-width:46ch }
+.routes-page article details { padding:14px 0; border-block:1px solid var(--route-border) }
+.routes-page article summary { cursor:pointer }
+.routes-page article ul { columns:2; list-style:none; padding:0; font-size:15px }
+.routes-page article li { padding:3px 0 }
+.routes-page main>section { min-width:0 }
+.routes-page section>aside { border:1px solid var(--route-border); border-radius:14px; padding:16px; margin-bottom:16px }
+.routes-page section>aside a,.routes-page [role=alert] a { color:inherit }
+@media(max-width:820px) {
+ .routes-page main { display:flex; flex-direction:column; max-width:500px; margin:auto; padding:24px 16px; gap:16px }
+ .routes-page>header { padding:8px 16px }
+ .routes-page>header nav { gap:12px; font-size:14px }
+ .routes-page article { display:contents }
+ .routes-page article h1 { margin:-6px 0 0; font-size:clamp(46px,13vw,64px) }
+ .routes-page article p { font-size:18px; margin:0 }
+ .routes-page article .note { font-size:14px; order:1 }
+ .routes-page article details { padding:10px 0 }
+}

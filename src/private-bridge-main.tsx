@@ -13,6 +13,9 @@ import {
   TARGET_EXPLORER, pollNativeBridge, trackNativeWithdrawal, validSourceHash,
 } from './lib/elysium-bridge-tracker'
 import type { BridgeResult } from './lib/elysium-bridge-tracker'
+import './bridge-theme'
+import './site-unity.css'
+import './neon-atmosphere.css'
 import './private-bridge.css'
 import './mobile-forms.css'
 import TestnetSwap from './TestnetSwap'
@@ -211,7 +214,7 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
     : stateCopy[result.state]
     : result ? stateCopy[result.state] : 'Checking ' + sourceName + '…'
 
-  return <div className="bridge-shell">
+  return <div className="bridge-shell vey-home">
     <header className="bridge-header">
       <a className="bridge-brand" href="/"><img src="/veylora-mark.svg" alt="" width="25" height="25"/> Veylora Market</a>
       <span className="bridge-chip">ELYSIUM MAINNET · REAL FUNDS</span>

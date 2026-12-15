@@ -1,3 +1,5 @@
+import {bridgeAppearance} from '../src/bridge-theme.ts'
+import './theme.css'
 import {Component,useState,useEffect} from 'react'
 import {createRoot} from 'react-dom/client'
 import {LiFiWidget,widgetEvents} from '@lifi/widget'
@@ -10,12 +12,15 @@ const client = new QueryClient()
 const bridge = {
   ...config,
   providers:[EthereumProvider(),SolanaProvider()],
-  appearance:'dark',
+  appearance:bridgeAppearance,
   theme:{
-    colorSchemes:{dark:{palette:{primary:{main:'#f5f5f5',contrastText:'#101010'},background:{default:'#111113',paper:'#1c1c20'}}}},
+    colorSchemes:{
+      dark:{palette:{primary:{main:'#ffffff',contrastText:'#060711'},background:{default:'#0a0d1c',paper:'#161c32'},text:{primary:'#ffffff',secondary:'#c4cadb'}}},
+      light:{palette:{primary:{main:'#000000',contrastText:'#ffffff'},background:{default:'#ffffff',paper:'#f6f6f6'},text:{primary:'#000000',secondary:'#535353'}}},
+    },
     shape:{borderRadius:14},
-    container:{width:'100%',maxWidth:450,border:'1px solid #ffffff24',borderRadius:22},
-    typography:{fontFamily:'inherit'},
+    container:{width:'100%',minWidth:0,maxWidth:450,border:'1px solid var(--route-border)',borderRadius:20,boxShadow:'var(--route-shadow)'},
+    typography:{fontFamily:'Inter Tight Variable,Arial,sans-serif'},
   },
 }
 class Boundary extends Component {
@@ -39,10 +44,10 @@ function PublicRoutes(){
     <article>
       <small>ELYSIUM MAINNET</small>
       <h1>Public Bridge</h1>
-      <p>Bring funds from {origins.length} networks into your Elysium wallet. Select a source token and receive HYPE or USDCe.</p>
+      <p>Receive HYPE or USDCe on Elysium from {origins.length} networks.</p>
       <details><summary>Source networks</summary><ul>{origins.map(([id,name])=><li key={id}>{name}</li>)}</ul></details>
-      <p className="note">LI.FI provides routes and wallet execution. Check the Elysium recipient, fees and minimum received before signing. Availability varies by token and amount.</p>
-      <p className="note">The transfer and wallet credit are public. A separate Vault deposit requires HYPE for gas. USDCe is the asset labelled USDC in the Vault.</p>
+      <p className="note">Review the recipient, fees and minimum received before signing with LI.FI. Routes depend on the token and amount.</p>
+      <p className="note">Transfers are public. The Vault lists USDCe as USDC. Depositing there is a separate step and requires HYPE for gas.</p>
     </article>
     <section aria-label="Public bridge transfer">
       {vault && <aside role="status">LI.FI reports completion. Check your destination wallet balance before making a separate deposit. <a href={vault}>Review Vault deposit ↗</a></aside>}
