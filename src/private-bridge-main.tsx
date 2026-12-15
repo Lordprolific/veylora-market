@@ -6,7 +6,10 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowDown, ArrowLeftRight, ArrowUpRight, Check, Repeat2, CircleHelp, RotateCcw } from 'lucide-react'
 import { formatEther } from 'viem'
-import type { Address, Hash } from 'viem'
+import { vaultFundingLimit } from './lib/bridge-vault'
+import { readHypeVaultConfig } from './lib/hype-vault-config'
+import { parseVaultPaymentAmount } from './lib/vault-payment-assets'
+import type { Address, Hash, EIP1193Provider } from 'viem'
 import { rememberMarketWallet, preferredMarketWallet, watchMarketWallets, type MarketWallet } from './lib/elysium-market-auth'
 import { BRIDGE_AMOUNT_INPUT_LENGTH, connectBridgeWallet, prepareNativeBridge, prepareNativeClaim, submitBridgePlan, type BridgePlan } from './lib/elysium-bridge-wallet'
 import {
@@ -46,7 +49,7 @@ const stateCopy: Record<BridgeResult['state'], string> = {
   'wallet-confirmed': 'Elysium Mainnet wallet delivery confirmed. This has not funded a private vault balance.',
 }
 
-function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; choose: (value: Direction) => void; swapOpen: boolean }) {
+function BridgeTracker({ direction, choose, swapOpen, funding }: { funding: boolean; direction: Direction; choose: (value: Direction) => void; swapOpen: boolean }) {
   const reverse = direction === 'withdraw'
   const sourceName = reverse ? 'Elysium Mainnet' : 'HyperEVM Mainnet'
   const key = reverse ? SESSION_KEY + '.withdraw' : SESSION_KEY
@@ -85,6 +88,10 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [problem, setProblem] = useState('')
+  const [shieldAmount, setShieldAmount] = useState('')
+  const [shieldMessage, setShieldMessage] = useState('')
+  const [funded, setFunded] = useState<Hash | null>(null)
+  const [accepted, setAccepted] = useState(false)
   const [claimHash, setClaimHash] = useState(() => savedHash(key+'.claim'))
   const busyRef = useRef(false)
   const walletReviewRef = useRef<HTMLDivElement>(null)
@@ -100,7 +107,41 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
       wallet?.provider.removeListener?.('chainChanged', invalidate)
     }
   }, [wallet?.provider])
+  async function fundVault() {
+    if (!hash || !funding || reverse || !accepted || result?.state !== 'wallet-confirmed' || busyRef.current) return
+    busyRef.current = true
+    setBusy(true)
+    try {
+      if (!wallet) throw Error('Open this page in the wallet you used for the bridge.')
+      const requested = parseVaultPaymentAmount(shieldAmount.trim(), 'HYPE')
+      if (requested.units > vaultFundingLimit(result.deposit.amount)) throw Error('Choose an amount within the displayed limit.')
+      setShieldMessage('Checking your Elysium account…')
+      const account = await connectBridgeWallet(wallet.provider, 99901)
+      if (account.toLowerCase() !== result.deposit.recipient.toLowerCase()) throw Error('Select the account shown on the bridge receipt.')
+      rememberConnection()
+      setShieldMessage('Checking receipts and preparing your Vault deposit. Keep this page open.')
+      if (!('Buffer' in globalThis)) {
+        const { Buffer } = await import('buffer')
+        Object.defineProperty(globalThis, 'Buffer', { value: Buffer, configurable: true })
+      }
+      const { createHypeVault } = await import('./lib/hype-vault')
+      const vault = createHypeVault(readHypeVaultConfig(), account, wallet.provider as EIP1193Provider)
+      await vault.run({ type: 'deposit', amount: requested.canonical, bridgeSource: hash })
+      setFunded(hash)
+      setShieldMessage(requested.canonical + ' HYPE confirmed in your Vault.')
+    } catch (error) {
+      setShieldMessage(walletError(error) + ' Check your Vault and wallet activity before retrying.')
+    } finally {
+      setAccepted(false)
+      setBusy(false)
+      busyRef.current = false
+    }
+  }
   function track(next: Hash) {
+    setAccepted(false)
+    setShieldMessage('')
+    setShieldAmount('')
+    setFunded(null)
     setPlan(null)
     try { sessionStorage.setItem(key, next) } catch { /* The current view can still track this transfer. */ }
     setResult(null)
@@ -118,6 +159,7 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
   }
   async function review(kind: Direction | 'claim') {
     if (busyRef.current) return
+    if (funding && hash) { setProblem('Check your existing transfer first.'); return }
     if (!wallet) { setProblem('Open this page in an EVM wallet browser or enable a wallet extension.'); return }
     busyRef.current = true
     setBusy(true); setPlan(null); setProblem(''); setMessage('')
@@ -183,6 +225,7 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
   }, [hash, revision, reverse])
 
   function check() {
+    if (busyRef.current) return
     const source = input.trim()
     if (!validSourceHash(source)) {
       setInputError(true)
@@ -227,24 +270,33 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
         <a href="#swap" aria-current={swapOpen ? 'page' : undefined}><Repeat2 size={17} aria-hidden="true"/> Swap</a>
       </nav>}
       <div className="bridge-content">
-      {connection && !disconnected && <div className="bridge-hint" role="status">{wallet?.name} · {connection.address.slice(0,6)}…{connection.address.slice(-4)}</div>}
+      {connection && !disconnected && <div className="bridge-hint bridge-account" role="status">{wallet?.name} · {connection.address.slice(0,6)}…{connection.address.slice(-4)}</div>}
       <div hidden={swapOpen}>
       <div className="bridge-lead">
+        {funding ? <>
+          <div className="bridge-mono bridge-accent">HYPEREVM / ELYSIUM</div>
+          <h1>Bridge to Vault</h1>
+          <p>Bring HYPE to your Elysium wallet, then shield it in your private Vault.</p>
+          <div className="bridge-footnote">Two approvals. Both the bridge and deposit show your address and amount publicly. Privacy starts inside the Vault. Leave HYPE for gas on both networks.</div>
+          <a className="bridge-proof-demo" href="#bridge">Public Bridge <ArrowUpRight size={16}/></a>
+        </> : <>
         <div className="bridge-mono bridge-accent">01 / CROSS-CHAIN FUNDING</div>
         <h1>Public Bridge</h1>
         <p>Receive HYPE or USDCe on Elysium from other networks, or use the native HYPE bridge below.</p>
         <a className="bridge-networks" href="/multichain/"><span>Bridge from other networks<small>Solana, BNB Chain, Ethereum, Base and more</small></span><ArrowUpRight size={22} aria-hidden="true"/></a>
         <div className="bridge-footnote"><CircleHelp size={17} aria-hidden="true"/> Bridge transfers are public. Depositing in the private vault is a separate step.</div>
-        <a className="bridge-proof-demo" href="/bridge-proof" target="_blank" rel="noopener noreferrer">Private Bridge · Proof demo <ArrowUpRight size={16} aria-hidden="true"/></a>
+        <a className="bridge-networks vault-route" href="#vault"><span>Bridge to Vault<small>HyperEVM → Elysium wallet → Private Vault</small></span><ArrowUpRight size={22}/></a>
+        <a className="bridge-proof-demo" href="/bridge-proof" target="_blank" rel="noopener noreferrer">How private proofs work · Offline demo <ArrowUpRight size={16} aria-hidden="true"/></a>
+        </>}
       </div>
       <div className="bridge-grid">
         <section className="bridge-ticket" aria-labelledby="bridge-ticket-title">
           <div className="bridge-mono bridge-accent">01 / NATIVE BRIDGE</div>
           <h2 id="bridge-ticket-title">Send HYPE</h2>
-          <div className="bridge-segments" role="group" aria-label="Transfer direction">
+          {!funding && <div className="bridge-segments" role="group" aria-label="Transfer direction">
             <button type="button" aria-pressed={!reverse} disabled={busy} onClick={() => choose('deposit')}>To Elysium</button>
             <button type="button" aria-pressed={reverse} disabled={busy} onClick={() => choose('withdraw')}>To HyperEVM</button>
-          </div>
+          </div>}
           <dl className="bridge-details">
             <div><dt>From</dt><dd><strong>{sourceName}</strong><small>Chain {reverse ? 99901 : 999} · native HYPE</small></dd></div>
             <div className="bridge-step-arrow" aria-hidden="true"><ArrowDown size={15}/></div>
@@ -259,7 +311,8 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
               <input id="bridge-amount" inputMode="decimal" maxLength={BRIDGE_AMOUNT_INPUT_LENGTH} placeholder="0.01" value={amount}
                 onChange={event => { setAmount(event.target.value); setPlan(null) }} disabled={busy} required />
             </div>
-            <button type="submit" className="bridge-primary" disabled={busy}>{reverse ? 'Review withdrawal' : 'Review deposit'} <ArrowUpRight size={18} aria-hidden="true"/></button>
+            {funding && <p className="bridge-hint">{hash ? 'Tracking a transfer. Use the reset button in Track before starting another.' : 'Already bridged? Enter your receipt in Track. Shield up to 0.1 HYPE once per receipt here, subject to capacity. Any remainder stays in your public wallet.'}</p>}
+            <button type="submit" className="bridge-primary" disabled={busy || (funding && !!hash)}>{reverse ? 'Review withdrawal' : 'Review deposit'} <ArrowUpRight size={18} aria-hidden="true"/></button>
           </form>
           {plan && <div className="bridge-approval" ref={walletReviewRef} tabIndex={-1} aria-label="Wallet approval summary">
             <p><b>{plan.kind === 'claim' ? 'Claim' : plan.kind === 'withdraw' ? 'Withdraw' : 'Deposit'} {formatEther(plan.amount)} HYPE</b></p>
@@ -286,7 +339,7 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
           <form onSubmit={event => { event.preventDefault(); check() }}>
             <div className="bridge-options">
               <label htmlFor="bridge-source-hash">{sourceName} transaction hash</label>
-              <input id="bridge-source-hash" value={input} onChange={event => { setInput(event.target.value); setInputError(false); setPlan(null) }}
+              <input id="bridge-source-hash" disabled={busy} value={input} onChange={event => { setInput(event.target.value); setInputError(false); setPlan(null) }}
                 autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false}
                 placeholder="0x…" aria-invalid={inputError} aria-describedby={inputError ? 'bridge-format-error' : undefined}/>
               {inputError && <span id="bridge-format-error" role="alert">Paste the full 0x transaction hash from {sourceName}.</span>}
@@ -298,7 +351,21 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
               {done && <Check size={16} aria-hidden="true"/>}
               {status}
             </p>
-            {result?.state === 'wallet-confirmed' && <a className="bridge-proof-demo" href="/vault#vault-deposit">Review separate HYPE Vault deposit <ArrowUpRight size={16} aria-hidden="true"/></a>}
+            {funding && hash && result?.state === 'wallet-confirmed' && <div className="vault-funding">
+              <div className="bridge-mono">03 / PRIVATE VAULT</div>
+              <h2>Shield HYPE</h2>
+              {funded !== hash && <form onSubmit={e => { e.preventDefault(); void fundVault() }}>
+                <p className="bridge-hint">Delivered to <code>{result.deposit.recipient}</code>. Use this same account. Keep this browser’s site data to retain access.</p>
+                <label className="bridge-options">Amount in HYPE · up to {formatEther(vaultFundingLimit(result.deposit.amount))}
+                  <input required disabled={busy} inputMode="decimal" maxLength={27} value={shieldAmount} placeholder="0.00" onChange={e=>{setShieldAmount(e.target.value);setAccepted(false);setShieldMessage('')}}/>
+                </label>
+                <label className="funding-check"><input type="checkbox" required disabled={busy} checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>I understand my address and deposit amount are public. I have reserved HYPE for gas.</label>
+                <button className="bridge-primary" type="submit" disabled={busy || !accepted || !shieldAmount}>Review Vault deposit</button>
+              </form>}
+              <p role="status">{shieldMessage}</p>
+              <a className="bridge-proof-demo" href="/vault#vault-pay">{funded === hash ? 'Pay privately from Vault' : 'Open your Vault'} ↗</a>
+            </div>}
+            {!funding && result?.state === 'wallet-confirmed' && <a className="bridge-proof-demo" href="/vault#vault-deposit">Review separate HYPE Vault deposit <ArrowUpRight size={16} aria-hidden="true"/></a>}
             {canWait && <p className="bridge-hint">{automaticCheckQueued
               ? 'Automatic checks are still running. You can also check this hash again now.'
               : 'Automatic checks paused. Use Check again to look up the same hash. This won’t send another transaction.'}</p>}
@@ -334,9 +401,10 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
 
 function App() {
   const isSwap = () => testSwapQuoteEnabled && window.location.hash === '#swap'
+  const [funding, setFunding] = useState(window.location.hash === '#vault')
   const [swapOpen, setSwapOpen] = useState(isSwap)
   useEffect(() => {
-    const sync = () => setSwapOpen(isSwap())
+    const sync = () => { setSwapOpen(isSwap()); setFunding(window.location.hash === '#vault') }
     window.addEventListener('hashchange', sync)
     return () => window.removeEventListener('hashchange', sync)
   }, [])
@@ -347,7 +415,7 @@ function App() {
     setDirection(next)
     try { sessionStorage.setItem(SESSION_KEY + '.direction', next) } catch { /* In-memory direction is enough. */ }
   }
-  return <BridgeTracker key={direction} direction={direction} choose={choose} swapOpen={swapOpen}/>
+  return <BridgeTracker key={funding ? 'vault' : direction} funding={funding} direction={funding ? 'deposit' : direction} choose={choose} swapOpen={swapOpen}/>
 }
 
 createRoot(document.getElementById('root')!).render(<App/>)

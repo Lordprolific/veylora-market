@@ -15,4 +15,7 @@ mkdirSync(dirname(target),{recursive:true})
 const {outputFiles}=await build({stdin:{contents:"import {Buffer} from 'buffer';globalThis.Buffer=Buffer;globalThis.process={env:{},browser:true};import('./bridge-proof/lab.ts')",resolveDir:process.cwd()},bundle:true,format:'iife',minify:true,write:false,alias:{buffer:'buffer/',assert:'assert/',events:'events/'}})
 const license=read('node_modules/@gloamtrade/sdk/LICENSE','utf8')
 const js='/*'+license+'*/'+'const artifacts='+JSON.stringify(artifacts)+';'+outputFiles[0].text.replaceAll(/<\/script/gi,'<\\/script')
-writeFileSync(target,read('bridge-proof/index.html','utf8').replace('<!--logo-->',read('public/veylora-mark.svg','utf8')).replace('/*bundle*/',()=>js))
+const font=read('node_modules/@fontsource-variable/inter-tight/files/inter-tight-latin-wght-normal.woff2').toString('base64')
+const atmosphere=read('src/neon-atmosphere.css','utf8').match(/:root\[data-theme=dark\] \.vey-home \{[^}]*(background:[^}]+)\}/)?.[1]
+if (!atmosphere || atmosphere.includes('url(')) throw Error('Missing offline gradient')
+writeFileSync(target,read('bridge-proof/index.html','utf8').replace('/*font*/',font).replace('/*atmosphere*/',atmosphere).replace('<!--logo-->',read('public/veylora-mark.svg','utf8')).replace('/*bundle*/',()=>js))

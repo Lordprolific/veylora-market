@@ -10,10 +10,12 @@ export type VaultJournal = {
   activity?: PaymentActivity[]
   deliveryCursor?: number
   incoming?: { hash: Hex; ticket: string }[]
+  fundedBridges?: Hex[]
   paidInvoices?: string[]
   unconfirmedClaims?: { input: Hex; target: Hex }[]
   operation: {
     kind: 'deposit' | 'pay' | 'receive' | 'withdraw'
+    bridgeSource?: Hex
     paymentKind?: PaymentActivity['kind']
     target?: Hex
     input?: Hex

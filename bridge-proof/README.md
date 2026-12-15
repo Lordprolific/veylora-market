@@ -34,3 +34,9 @@ The source accepting a message does not validate the destination proof. These te
 ## Hosted demo
 
 The public bridge links to a separate sandboxed document at /bridge-proof/. The build embeds the SDK-pinned proof artifacts from circuits/ (gzip copies of the files above) after checking their SHA-256 hashes. Production forbids network calls and same-origin storage access in the demo. Generate proofs locally only. The main bridge transaction flow remains public and unchanged.
+
+## Live funding path
+
+The separate [Bridge to Vault](https://veyloramarket.xyz/private-bridge/#vault) route uses the native public HYPE bridge and then the production Vault shield flow. The wallet must approve each step. Both addresses and amounts are visible on-chain. This route never consumes a lab commitment or creates a retryable ticket.
+
+The app checks that the same account sent and received the HYPE. It limits the second step to the smaller of the verified delivery and 0.1 HYPE, subject to pool capacity and available gas. The encrypted journal records the public source hash when a matching Vault deposit confirms. Duplicate prevention applies in this browser only. Remaining HYPE stays in the Elysium wallet. On an interrupted deposit, check Vault activity and the Elysium transaction receipt before retrying.

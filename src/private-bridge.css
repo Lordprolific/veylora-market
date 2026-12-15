@@ -91,3 +91,11 @@ a { color:inherit }
 [data-theme=dark] .bridge-header { background:#060711 }
 .bridge-networks small { opacity:.77 }
 .bridge-primary:hover,.bridge-networks:hover { opacity:.9 }
+
+.bridge-networks.vault-route { background:var(--vey-panel); color:var(--vey-ink); border:1px solid var(--vey-line) }
+.vault-route small { color:inherit }
+.vault-funding { border-block:1px solid var(--vey-line); margin:20px 0; padding:20px 0; overflow-wrap:anywhere }
+.vault-funding .bridge-options { margin-top:16px }
+.funding-check { display:flex; align-items:flex-start; gap:10px; font-size:.92rem; line-height:1.4; margin:16px 0; cursor:pointer }
+.funding-check input { flex:none; width:22px; height:22px; margin:0; accent-color:var(--vey-ink) }
+.bridge-account { margin-bottom:18px }

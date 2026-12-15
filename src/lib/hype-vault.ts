@@ -1,3 +1,4 @@
+import { verifyFunding } from './bridge-vault'
 import { inspectLinks, applyClaimChecks, trackable } from './claim-status'
 import { inspectClaim } from './claim-recovery'
 import { publicRpc } from './public-rpc.ts'
@@ -25,7 +26,7 @@ import { parseVaultPaymentAmount, vaultPaymentAssets } from './vault-payment-ass
 import { localVaultId, vaultJournal, type VaultJournal } from './hype-vault-storage'
 
 export type VaultCommand =
-  | { type: 'deposit'; amount: string }
+  | { type: 'deposit'; amount: string; bridgeSource?: Hex }
   | { type: 'pay'; amount: string; recipient: string; invoice?: VaultInvoice }
   | { type: 'giveaway'; amount: string; lock?: { mode: ClaimLockMode; code: string } }
   | { type: 'receive'; ticket: string; code?: string }
@@ -144,6 +145,10 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     api.readContract({ address: pool, abi: POOL_STATE_ABI, functionName: fn, args: [value], blockNumber })
   const receipt = (hash: Hex) => api.waitForTransactionReceipt({ hash, confirmations: 2, timeout: 36_000 })
   function rememberPayment(j: VaultJournal, operation: NonNullable<VaultJournal['operation']>, hash?: Hex) {
+    if (hash && operation.kind === 'deposit' && operation.bridgeSource) {
+      j.fundedBridges ??= []
+      j.fundedBridges.push(operation.bridgeSource)
+    }
     if (hash && (operation.kind === 'pay' || operation.kind === 'receive')) {
       const localNote = operation.kind === 'receive' ? j.notes.find(note => note.commitment === operation.target) : undefined
       const amount = operation.amount ?? localNote?.amountWei
@@ -453,6 +458,10 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     const { save, keep, relayWithJournal, finalize } = mutations(j)
     if (command.type === 'deposit') {
       if (!wallet) throw new Error('Connect your original Elysium Mainnet wallet to deposit.')
+      if (command.bridgeSource !== undefined) {
+        if (symbol !== 'HYPE') throw Error('This bridge only supports HYPE.')
+        await verifyFunding(command.bridgeSource, account, positiveAmount(command.amount), j.fundedBridges ?? [])
+      }
       await relayReady() // Don't take deposits while the mainnet vault has no working exit path.
       const amount = positiveAmount(command.amount)
       const cap = await readDepositLimit(api, pool, asset)
@@ -479,10 +488,18 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
           if (approved.status !== 'success' || await allowance() < amount) throw new Error('USDC allowance was not confirmed. No deposit was sent.')
         }
       }
+      if (command.bridgeSource) {
+        const [gas, price, balance] = await Promise.all([
+          api.estimateContractGas({ account, address: pool, abi: shieldBound, functionName: 'shieldBound', args, value }),
+          api.getGasPrice(), api.getBalance({address: account}),
+        ])
+        if (value + gas * price * 12n / 10n > balance)
+          throw Error('Reduce your deposit to leave HYPE for Elysium gas.')
+      }
       await api.simulateContract({ account, address: pool, abi: shieldBound, functionName: 'shieldBound', args, value })
       await ensureWallet()
       keep({ secret: intent.note.secret, nullifier: intent.note.nullifier, commitment: intent.note.commitment, amountWei: amount.toString(), asset })
-      j.operation = { kind: 'deposit', target: intent.note.commitment, amount: amount.toString() }
+      j.operation = { kind: 'deposit', bridgeSource: command.bridgeSource, target: intent.note.commitment, amount: amount.toString() }
       await save()
       let hash: Hex
       try {
