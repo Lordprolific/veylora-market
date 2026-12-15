@@ -1,3 +1,4 @@
+import { maxRequestSize, parseRequest, recipientCode, type RecipientRequest } from './lib/recipient-request'
 import { networkMessage } from './lib/public-rpc'
 import { useWalletConnection } from './lib/use-wallet-connection'
 import LaunchCountdown from './LaunchCountdown'
@@ -107,6 +108,65 @@ function BridgeTracker({ direction, choose, swapOpen, funding }: { funding: bool
       wallet?.provider.removeListener?.('chainChanged', invalidate)
     }
   }, [wallet?.provider])
+  const [toRecipient,setToRecipient] = useState(false)
+  const [incoming,setIncoming] = useState('')
+  const [code,setCode] = useState('')
+  const [requestValue,setRequestValue] = useState('')
+  const [requestError,setRequestError] = useState('')
+  const [created,setCreated] = useState<RecipientRequest | null>(null)
+  const [download,setDownload] = useState('')
+  useEffect(() => {
+    if (!created) return
+    const url = URL.createObjectURL(new Blob([JSON.stringify(created)],{type:'application/json'}))
+    setDownload(url)
+    return () => URL.revokeObjectURL(url)
+  },[created])
+  async function loadVault(account:Address,provider:EIP1193Provider) {
+      if (!('Buffer' in globalThis)) {
+        const { Buffer } = await import('buffer')
+        Object.defineProperty(globalThis, 'Buffer', { value: Buffer, configurable: true })
+      }
+      const { createHypeVault } = await import('./lib/hype-vault')
+      return createHypeVault(readHypeVaultConfig(), account, provider as EIP1193Provider)
+  }
+  async function makeRequest() {
+    if (busyRef.current) return
+    busyRef.current = true
+    setBusy(true)
+    setRequestError('Preparing a one-use proof. Keep this page open.')
+    try {
+      if (!wallet) throw Error('Connect your Elysium wallet in a wallet browser.')
+      const account = await connectBridgeWallet(wallet.provider,99901)
+      rememberConnection()
+      const vault = await loadVault(account,wallet.provider as EIP1193Provider)
+      const request = await vault.requestDeposit(requestValue)
+      setCreated(request)
+      setRequestError('')
+    } catch (e) { setRequestError(walletError(e)) }
+    finally { setBusy(false); busyRef.current = false }
+  }
+  function resetTarget(other:boolean) {
+    setToRecipient(other)
+    setIncoming('')
+    setCode('')
+    setShieldAmount('')
+    setAccepted(false)
+    setShieldMessage('')
+  }
+  async function readFile(file?:File) {
+    if (busyRef.current) return
+    resetTarget(true)
+    if (!file) return
+    busyRef.current = true
+    setBusy(true)
+    try {
+      if (file.size > maxRequestSize) throw Error()
+      const request = parseRequest(await file.text(),readHypeVaultConfig().pool)
+      setIncoming(JSON.stringify(request))
+      setShieldAmount(request.amount)
+    } catch { setShieldMessage('Invalid or expired request. Ask the recipient for a fresh file.') }
+    finally { setBusy(false); busyRef.current = false }
+  }
   async function fundVault() {
     if (!hash || !funding || reverse || !accepted || result?.state !== 'wallet-confirmed' || busyRef.current) return
     busyRef.current = true
@@ -120,15 +180,12 @@ function BridgeTracker({ direction, choose, swapOpen, funding }: { funding: bool
       if (account.toLowerCase() !== result.deposit.recipient.toLowerCase()) throw Error('Select the account shown on the bridge receipt.')
       rememberConnection()
       setShieldMessage('Checking receipts and preparing your Vault deposit. Keep this page open.')
-      if (!('Buffer' in globalThis)) {
-        const { Buffer } = await import('buffer')
-        Object.defineProperty(globalThis, 'Buffer', { value: Buffer, configurable: true })
-      }
-      const { createHypeVault } = await import('./lib/hype-vault')
-      const vault = createHypeVault(readHypeVaultConfig(), account, wallet.provider as EIP1193Provider)
-      await vault.run({ type: 'deposit', amount: requested.canonical, bridgeSource: hash })
+      const vault = await loadVault(account, wallet.provider as EIP1193Provider)
+      if (toRecipient && !incoming) throw Error('Choose a recipient request first.')
+      const destination = toRecipient ? {raw:incoming, code} : undefined
+      await vault.run({ type: 'deposit', amount: requested.canonical, bridgeSource: hash, destination })
       setFunded(hash)
-      setShieldMessage(requested.canonical + ' HYPE confirmed in your Vault.')
+      setShieldMessage(requested.canonical + (toRecipient ? ' HYPE confirmed for the requested Vault.' : ' HYPE confirmed in your Vault.'))
     } catch (error) {
       setShieldMessage(walletError(error) + ' Check your Vault and wallet activity before retrying.')
     } finally {
@@ -138,6 +195,7 @@ function BridgeTracker({ direction, choose, swapOpen, funding }: { funding: bool
     }
   }
   function track(next: Hash) {
+    resetTarget(false)
     setAccepted(false)
     setShieldMessage('')
     setShieldAmount('')
@@ -276,8 +334,26 @@ function BridgeTracker({ direction, choose, swapOpen, funding }: { funding: bool
         {funding ? <>
           <div className="bridge-mono bridge-accent">HYPEREVM / ELYSIUM</div>
           <h1>Bridge to Vault</h1>
-          <p>Bring HYPE to your Elysium wallet, then shield it in your private Vault.</p>
-          <div className="bridge-footnote">Two approvals. Both the bridge and deposit show your address and amount publicly. Privacy starts inside the Vault. Leave HYPE for gas on both networks.</div>
+          <p>Bridge HYPE to your Elysium wallet, then fund your Vault or a private recipient request.</p>
+          <div className="bridge-footnote">Two approvals. Both the bridge and deposit show your address and amount publicly. The recipient’s wallet address stays out of the deposit. Leave HYPE for gas on both networks.</div>
+          <details className="request-panel">
+            <summary>Receive HYPE privately</summary>
+            <p>Use your Vault wallet in this browser. Keep its site data. Losing it can permanently lose access to the HYPE. Share only with one trusted sender.</p>
+            {!created ? <form onSubmit={e=>{e.preventDefault();void makeRequest()}}>
+              <label className="bridge-options">Request amount in HYPE
+                <input required disabled={busy} value={requestValue} inputMode="decimal" maxLength={27} placeholder="0.01" onChange={e=>setRequestValue(e.target.value)}/>
+              </label>
+              <button className="bridge-primary" disabled={busy}>Create recipient request</button>
+            </form> : <>
+              <strong>{created.amount} HYPE · one use</strong>
+              <p>Send the file to the payer. Confirm this code through a separate trusted channel. Never share your wallet keys.</p>
+              <code>{recipientCode(created)}</code>
+              {download && <a className="bridge-networks" href={download} download="VeyLora-request.json">Save request file <ArrowDown size={19}/></a>}
+              <p>Open within 24 hours. Expiry is enforced by this app only. Keep your site data even after expiry. Refresh your <a href="/vault">Vault</a> after the sender confirms.</p>
+              <button className="bridge-back" onClick={()=>{setCreated(null);setDownload('');setRequestValue('')}}>New request</button>
+            </>}
+            <div role="status">{requestError}</div>
+          </details>
           <a className="bridge-proof-demo" href="#bridge">Public Bridge <ArrowUpRight size={16}/></a>
         </> : <>
         <div className="bridge-mono bridge-accent">01 / CROSS-CHAIN FUNDING</div>
@@ -355,15 +431,28 @@ function BridgeTracker({ direction, choose, swapOpen, funding }: { funding: bool
               <div className="bridge-mono">03 / PRIVATE VAULT</div>
               <h2>Shield HYPE</h2>
               {funded !== hash && <form onSubmit={e => { e.preventDefault(); void fundVault() }}>
-                <p className="bridge-hint">Delivered to <code>{result.deposit.recipient}</code>. Use this same account. Keep this browser’s site data to retain access.</p>
+                <p className="bridge-hint">Delivered to <code>{result.deposit.recipient}</code>. Use this same account and keep this browser’s site data.</p>
+                <div className="bridge-segments" role="group" aria-label="Vault destination">
+                  <button type="button" disabled={busy} aria-pressed={!toRecipient} onClick={()=>resetTarget(false)}>My Vault</button>
+                  <button type="button" disabled={busy} aria-pressed={toRecipient} onClick={()=>resetTarget(true)}>Recipient Vault</button>
+                </div>
+                {toRecipient && <>
+                  <label className="bridge-options">Recipient request file
+                    <input type="file" accept=".json,application/json" required disabled={busy} onChange={e=>void readFile(e.target.files?.[0])}/>
+                  </label>
+                  <label className="bridge-options">Code from recipient via a separate trusted channel
+                    <input required autoComplete="off" spellCheck={false} disabled={busy} value={code} maxLength={24} minLength={24} onChange={e=>{setCode(e.target.value);setAccepted(false)}}/>
+                  </label>
+                  <p className="bridge-hint">Only fund a request you verified with the recipient. You cannot recover their funds. Your payment amount and address remain public.</p>
+                </>}
                 <label className="bridge-options">Amount in HYPE · up to {formatEther(vaultFundingLimit(result.deposit.amount))}
-                  <input required disabled={busy} inputMode="decimal" maxLength={27} value={shieldAmount} placeholder="0.00" onChange={e=>{setShieldAmount(e.target.value);setAccepted(false);setShieldMessage('')}}/>
+                  <input required disabled={busy} readOnly={toRecipient} inputMode="decimal" maxLength={27} value={shieldAmount} placeholder="0.00" onChange={e=>{setShieldAmount(e.target.value);setAccepted(false);setShieldMessage('')}}/>
                 </label>
                 <label className="funding-check"><input type="checkbox" required disabled={busy} checked={accepted} onChange={e=>setAccepted(e.target.checked)}/>I understand my address and deposit amount are public. I have reserved HYPE for gas.</label>
-                <button className="bridge-primary" type="submit" disabled={busy || !accepted || !shieldAmount}>Review Vault deposit</button>
+                <button className="bridge-primary" type="submit" disabled={busy || !accepted || !shieldAmount || (toRecipient && (!incoming || code.length !== 24))}>{toRecipient ? "Review recipient deposit" : "Review Vault deposit"}</button>
               </form>}
               <p role="status">{shieldMessage}</p>
-              <a className="bridge-proof-demo" href="/vault#vault-pay">{funded === hash ? 'Pay privately from Vault' : 'Open your Vault'} ↗</a>
+              <a className="bridge-proof-demo" href="/vault#vault-pay">{funded === hash && !toRecipient ? 'Pay privately from Vault' : 'Open your Vault'} ↗</a>
             </div>}
             {!funding && result?.state === 'wallet-confirmed' && <a className="bridge-proof-demo" href="/vault#vault-deposit">Review separate HYPE Vault deposit <ArrowUpRight size={16} aria-hidden="true"/></a>}
             {canWait && <p className="bridge-hint">{automaticCheckQueued

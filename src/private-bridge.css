@@ -99,3 +99,10 @@ a { color:inherit }
 .funding-check { display:flex; align-items:flex-start; gap:10px; font-size:.92rem; line-height:1.4; margin:16px 0; cursor:pointer }
 .funding-check input { flex:none; width:22px; height:22px; margin:0; accent-color:var(--vey-ink) }
 .bridge-account { margin-bottom:18px }
+.request-panel { max-width:550px; margin:22px 0 10px; padding:18px; border-radius:16px; border:1px solid var(--vey-line); background:var(--vey-panel); overflow-wrap:anywhere }
+.request-panel summary { cursor:pointer; font-size:1.14rem; font-weight:600 }
+.bridge-lead .request-panel p { font-size:1rem; line-height:1.5 }
+.request-panel code { user-select:all; font-size:1rem }
+.vault-funding .bridge-segments { margin-top:14px }
+.vault-funding input[type=file] { min-width:0; max-width:100% }
+.vault-funding .bridge-options { grid-template-columns:minmax(0,1fr) }

@@ -33,10 +33,17 @@ The source accepting a message does not validate the destination proof. These te
 
 ## Hosted demo
 
-The public bridge links to a separate sandboxed document at /bridge-proof/. The build embeds the SDK-pinned proof artifacts from circuits/ (gzip copies of the files above) after checking their SHA-256 hashes. Production forbids network calls and same-origin storage access in the demo. Generate proofs locally only. The main bridge transaction flow remains public and unchanged.
+The public bridge links to a separate sandboxed document at /bridge-proof/. The build embeds the SDK-pinned proof artifacts from circuits/ (gzip copies of the files above) after checking their SHA-256 hashes. Production forbids network calls and same-origin storage access in the demo. Generate proofs locally only. The demo is separate from the mainnet flow below.
 
-## Live funding path
+## Bridge to Vault on mainnet
 
-The separate [Bridge to Vault](https://veyloramarket.xyz/private-bridge/#vault) route uses the native public HYPE bridge and then the production Vault shield flow. The wallet must approve each step. Both addresses and amounts are visible on-chain. This route never consumes a lab commitment or creates a retryable ticket.
+[Bridge to Vault](https://veyloramarket.xyz/private-bridge/#vault) supports native HYPE from HyperEVM to Elysium. The public transfer and Vault deposit require separate wallet approvals. If the deposit fails, check both receipts and the Elysium wallet balance before retrying. Do not bridge twice.
 
-The app checks that the same account sent and received the HYPE. It limits the second step to the smaller of the verified delivery and 0.1 HYPE, subject to pool capacity and available gas. The encrypted journal records the public source hash when a matching Vault deposit confirms. Duplicate prevention applies in this browser only. Remaining HYPE stays in the Elysium wallet. On an interrupted deposit, check Vault activity and the Elysium transaction receipt before retrying.
+1. In **Receive HYPE privately**, the recipient connects their Elysium wallet, enters the exact amount and creates a request. Keep the same wallet, browser and site data. The request file cannot restore access to funds.
+2. Share the file privately with one sender. Confirm the 24-character code over a separate trusted channel. It checks file integrity. Anyone with the file can derive the code, so verify the other person independently.
+3. The sender bridges HYPE to their own Elysium wallet, reserving extra HYPE for gas. After both receipts verify, choose **Recipient Vault**, load the file, enter the code and check the amount before approval. **My Vault** deposits to the sender instead.
+4. The recipient refreshes the HYPE Vault in the original browser. Only confirmed, unspent notes count toward the balance.
+
+The sender address, transfer amounts, timing and deposit commitment are public. The deposit omits the recipient wallet address. Anyone with the file can link it to the deposit. The app accepts requests for 24 hours. This does not revoke the proof on-chain. Never send a replacement without checking whether the original was funded.
+
+The offline lab discards the spending secret. Never use lab proofs for real funds.

@@ -1,3 +1,4 @@
+import { createRequest, recipientArgs } from './recipient-request'
 import { verifyFunding } from './bridge-vault'
 import { inspectLinks, applyClaimChecks, trackable } from './claim-status'
 import { inspectClaim } from './claim-recovery'
@@ -26,7 +27,7 @@ import { parseVaultPaymentAmount, vaultPaymentAssets } from './vault-payment-ass
 import { localVaultId, vaultJournal, type VaultJournal } from './hype-vault-storage'
 
 export type VaultCommand =
-  | { type: 'deposit'; amount: string; bridgeSource?: Hex }
+  | { type: 'deposit'; amount: string; bridgeSource?: Hex; destination?: {raw:string; code:string} }
   | { type: 'pay'; amount: string; recipient: string; invoice?: VaultInvoice }
   | { type: 'giveaway'; amount: string; lock?: { mode: ClaimLockMode; code: string } }
   | { type: 'receive'; ticket: string; code?: string }
@@ -446,6 +447,29 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     return null
   })
 
+  const requestDeposit = (value:string) => exclusive(async () => {
+    if (!wallet || symbol !== 'HYPE') throw Error('Connect your HYPE Vault wallet.')
+    const { units, canonical } = parseVaultPaymentAmount(value.trim(), 'HYPE')
+    await ensureWallet()
+    await check()
+    await relayReady()
+    const j = await getJournal()
+    if (j.operation) throw Error('Finish your pending Vault operation first.')
+    const {note,exec} = await buildShieldBoundIntent({ chainId:chain.id, poolAddress:pool, asset,
+      amountWei:units, client:api, prover:await getProver('shield') })
+    const record = { secret:note.secret, nullifier:note.nullifier, commitment:note.commitment, amountWei:units.toString(), asset }
+    const request = createRequest(pool,canonical,note.commitment,exec.args[3] as Hex)
+    await ensureWallet()
+    j.notes.push(record)
+    await storage.save(j)
+    const saved = (await storage.load())?.notes.find(n => n.commitment === note.commitment)
+    if (!saved || saved.secret !== record.secret || saved.nullifier !== record.nullifier ||
+        saved.amountWei !== record.amountWei || saved.asset !== asset || !await verifyPaymentNoteBinding(saved))
+      throw Error('Could not recover your Vault note. No request was shared.')
+    await ensureWallet()
+    return request
+  })
+
   const run = (command: VaultCommand) => exclusive(async () => {
     await check()
     const j = await getJournal()
@@ -458,6 +482,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     const { save, keep, relayWithJournal, finalize } = mutations(j)
     if (command.type === 'deposit') {
       if (!wallet) throw new Error('Connect your original Elysium Mainnet wallet to deposit.')
+      if (command.destination && !command.bridgeSource) throw Error('Verify your bridge transfer first.')
       if (command.bridgeSource !== undefined) {
         if (symbol !== 'HYPE') throw Error('This bridge only supports HYPE.')
         await verifyFunding(command.bridgeSource, account, positiveAmount(command.amount), j.fundedBridges ?? [])
@@ -475,8 +500,10 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       if (symbol === 'USDC' && await api.readContract({ address: asset, abi: erc20Abi, functionName: 'balanceOf', args: [account] }) < amount) {
         throw new Error('Your wallet does not have enough USDC.')
       }
-      const intent = await buildShieldBoundIntent({ chainId: chain.id, poolAddress: pool, asset, amountWei: amount, client: api, prover: await getProver('shield') })
-      const args = intent.exec.args as readonly [Address, bigint, Hex, Hex]
+      const intent = command.destination ? null : await buildShieldBoundIntent({ chainId: chain.id, poolAddress: pool, asset, amountWei: amount, client: api, prover: await getProver('shield') })
+      const args = intent ? intent.exec.args as readonly [Address, bigint, Hex, Hex]
+        : recipientArgs(command.destination!.raw,command.destination!.code,pool,amount)
+      if (!intent && await state('commitmentSeen', args[2])) throw Error('This request is already funded. Do not pay twice.')
       await ensureWallet()
       if (symbol === 'USDC') {
         const allowance = () => api.readContract({ address: asset, abi: erc20Abi, functionName: 'allowance', args: [account, pool] })
@@ -498,8 +525,8 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       }
       await api.simulateContract({ account, address: pool, abi: shieldBound, functionName: 'shieldBound', args, value })
       await ensureWallet()
-      keep({ secret: intent.note.secret, nullifier: intent.note.nullifier, commitment: intent.note.commitment, amountWei: amount.toString(), asset })
-      j.operation = { kind: 'deposit', bridgeSource: command.bridgeSource, target: intent.note.commitment, amount: amount.toString() }
+      if (intent) keep({ secret: intent.note.secret, nullifier: intent.note.nullifier, commitment: intent.note.commitment, amountWei: amount.toString(), asset })
+      j.operation = { kind: 'deposit', bridgeSource: command.bridgeSource, target: args[2], amount: amount.toString() }
       await save()
       let hash: Hex
       try {
@@ -589,7 +616,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     await storage.save(j)
     await reconcile(j)
   })
-  return { refresh, run, syncClaims, checkClaim, reconcileHash, syncIncoming, sessionOnly: !wallet }
+  return { requestDeposit, refresh, run, syncClaims, checkClaim, reconcileHash, syncIncoming, sessionOnly: !wallet }
 }
 
 export type HypeVault = ReturnType<typeof createHypeVault>
