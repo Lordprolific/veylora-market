@@ -35,4 +35,8 @@ button.onclick=async()=>{
   } finally { input.disabled=button.disabled=false }
 }
 reset()
-button.disabled=false
+if(location.protocol === 'file:' || window.origin === 'null') {
+  button.disabled=false
+} else {
+  statusLine.textContent='The isolated proof environment is unavailable. Please reopen the demo from the bridge.'
+}
