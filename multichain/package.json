@@ -1,0 +1,1 @@
+{"name":"veylora-multichain","private":true,"type":"module","dependencies":{"@lifi/widget":"4.11.0","@lifi/widget-provider-ethereum":"4.2.0","@lifi/widget-provider-solana":"4.1.11","@tanstack/react-query":"5.108.7","@wagmi/core":"3.6.10","bs58":"6.0.0","react":"19.3.1","react-dom":"19.3.1","wagmi":"3.7.12"}}

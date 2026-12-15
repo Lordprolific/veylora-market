@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build && node bridge-proof/build.mjs",
+    "build": "tsc -b && vite build && node bridge-proof/build.mjs && npm ci --prefix multichain --ignore-scripts --no-audit --no-fund && node multichain/build.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -b"
   },

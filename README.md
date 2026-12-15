@@ -17,7 +17,7 @@ VeyLora brings private HYPE and USDC payments, an OTC request board and DAO proc
 | --- | --- |
 | Private payments | Deposit, send, receive, request payment by invoice and withdraw in HYPE or USDC. Deposits and withdrawals are public. |
 | Claim links | Send to a specific recipient or create a single-use giveaway with an optional answer. Confirmed claims leave the creator’s open list and appear in the notification bell. |
-| [Bridge](https://veyloramarket.xyz/private-bridge/) and [Swap](https://veyloramarket.xyz/private-bridge/#swap) | Move funds between HyperEVM and Elysium, or review a HYPE/USDC swap quote. These are public wallet operations. |
+| [Bridge](https://veyloramarket.xyz/private-bridge/) and [Swap](https://veyloramarket.xyz/private-bridge/#swap) | Use the native HyperEVM bridge, [route from 17 networks](https://veyloramarket.xyz/multichain/) into Elysium through LI.FI, or review a HYPE/USDC swap quote. These are public wallet operations. |
 | OTC and procurement | Browse or publish HYPE requests for OTC deals, DAO purchases and Web3 services. Published requests are public. Keep confidential terms off the board. A request or award does not settle a trade. |
 | Workspace | Customise your name, avatar and theme. Return to the same wallet and browser to resume your profile. |
 

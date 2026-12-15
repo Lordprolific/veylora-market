@@ -81,3 +81,7 @@ a { color:inherit }
   .bridge-sidebar { grid-template-columns:1fr 1fr; padding:0 0 8px; border-inline-end:0; border-block-end:1px solid #fff2 }
   .bridge-sidebar a { justify-content:center }
 }
+
+.bridge-networks { display:flex; justify-content:space-between; align-items:center; gap:16px; max-width:550px; background:#f7f7f6; color:#101017; padding:16px 20px; border-radius:12px; margin:20px 0; text-decoration:none; font-size:1.14rem; font-weight:600 }
+.bridge-networks small { display:block; color:#4a4b55; font-size:.9rem; font-weight:430; margin-top:4px }
+.bridge-networks svg { flex-shrink:0 }

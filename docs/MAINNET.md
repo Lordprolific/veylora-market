@@ -22,6 +22,14 @@ These are [app validation limits](../src/lib/vault-payment-assets.ts) as of 14 D
 
 Private transfers reduce public exposure of the sender–recipient relationship. A relay can observe request metadata and may associate activity with a signed-in account. Keep payment details out of public marketplace descriptions.
 
+## Public multichain bridge
+
+[Choose a source network](https://veyloramarket.xyz/multichain/) and a token. The LI.FI widget quotes available routes to native HYPE or USDCe on Elysium. USDCe here matches the asset address used in the USDC Vault. Solana senders need a compatible Solana wallet and an Elysium receiving address. Check the actual destination, minimum received, allowance, gas and route before signing. Availability depends on liquidity and provider support.
+
+Use the widget history for these transfers. The native HyperEVM receipt tracker handles a different path. If status is unclear, check the existing transfer before submitting another one. A completed public transfer is a wallet credit. A Vault deposit takes a separate review and transaction. The recipient privacy demo cannot receive funds.
+
+The [network allowlist](../multichain/routes.mjs) reflects successful unsigned quote checks, not funded settlement tests. The production build installs the widget with its own lockfile to isolate React versions. For local testing run `npm run build` and `npm run preview`.
+
 ## Share and track a claim
 
 A recipient-bound claim is for the intended recipient. An open giveaway can be claimed once by **anyone with the full link**. For a protected giveaway, send the answer separately. The part after `#` carries the key for the encrypted ticket. Never paste a real claim URL into an issue, support chat or link checker.

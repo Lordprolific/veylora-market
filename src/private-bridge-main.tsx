@@ -229,13 +229,14 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
       <div className="bridge-lead">
         <div className="bridge-mono bridge-accent">01 / CROSS-CHAIN FUNDING</div>
         <h1>Public Bridge</h1>
-        <p>Move native HYPE between HyperEVM and Elysium. Approve in your wallet and verify both chains without leaving VeyLora.</p>
+        <p>Receive HYPE or USDCe on Elysium from other networks, or use the native HYPE bridge below.</p>
+        <a className="bridge-networks" href="/multichain/"><span>Bridge from other networks<small>Solana, BNB Chain, Ethereum, Base and more</small></span><ArrowUpRight size={22} aria-hidden="true"/></a>
         <div className="bridge-footnote"><CircleHelp size={17} aria-hidden="true"/> Bridge transfers are public. Depositing in the private vault is a separate step.</div>
         <a className="bridge-proof-demo" href="/bridge-proof" target="_blank" rel="noopener noreferrer">Private Bridge · Proof demo <ArrowUpRight size={16} aria-hidden="true"/></a>
       </div>
       <div className="bridge-grid">
         <section className="bridge-ticket" aria-labelledby="bridge-ticket-title">
-          <div className="bridge-mono bridge-accent">01 / FUND</div>
+          <div className="bridge-mono bridge-accent">01 / NATIVE BRIDGE</div>
           <h2 id="bridge-ticket-title">Send HYPE</h2>
           <div className="bridge-segments" role="group" aria-label="Transfer direction">
             <button type="button" aria-pressed={!reverse} disabled={busy} onClick={() => choose('deposit')}>To Elysium</button>
@@ -294,6 +295,7 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
               {done && <Check size={16} aria-hidden="true"/>}
               {status}
             </p>
+            {result?.state === 'wallet-confirmed' && <a className="bridge-proof-demo" href="/vault#vault-deposit">Review separate HYPE Vault deposit <ArrowUpRight size={16} aria-hidden="true"/></a>}
             {canWait && <p className="bridge-hint">{automaticCheckQueued
               ? 'Automatic checks are still running. You can also check this hash again now.'
               : 'Automatic checks paused. Use Check again to look up the same hash. This won’t send another transaction.'}</p>}
