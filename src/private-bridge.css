@@ -18,6 +18,7 @@ a { color:inherit }
 .bridge-lead p { margin:16px 0 14px; max-width:48ch; color:#ddddec; font-size:clamp(1.05rem,2.3vw,1.32rem); line-height:1.5 }
 .bridge-footnote { color:#c5bfd9; display:flex; align-items:center; gap:8px; font-size:.83rem; line-height:1.4 }
 .bridge-footnote svg { flex:none }
+.bridge-proof-demo { display:inline-flex; align-items:center; gap:6px; min-height:44px; margin-top:8px; color:#fff; font-size:.94rem; text-decoration:underline; text-underline-offset:4px }
 .bridge-grid { display:grid; grid-template-columns:1.05fr .95fr; gap:clamp(17px,3.5vw,36px); align-items:start }
 .bridge-ticket,.bridge-visibility { min-width:0; padding:clamp(17px,3.4vw,34px); border:1px solid #8b83a75c; border-radius:9px; background:#171824 }
 .bridge-visibility { background:#12131d }

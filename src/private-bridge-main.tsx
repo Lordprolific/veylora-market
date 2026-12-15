@@ -228,9 +228,10 @@ function BridgeTracker({ direction, choose, swapOpen }: { direction: Direction; 
       <div hidden={swapOpen}>
       <div className="bridge-lead">
         <div className="bridge-mono bridge-accent">01 / CROSS-CHAIN FUNDING</div>
-        <h1>Mainnet Bridge</h1>
+        <h1>Public Bridge</h1>
         <p>Move native HYPE between HyperEVM and Elysium. Approve in your wallet and verify both chains without leaving VeyLora.</p>
         <div className="bridge-footnote"><CircleHelp size={17} aria-hidden="true"/> Bridge transfers are public. Depositing in the private vault is a separate step.</div>
+        <a className="bridge-proof-demo" href="/bridge-proof/" target="_blank" rel="noopener noreferrer">Private Bridge · Proof demo <ArrowUpRight size={16} aria-hidden="true"/></a>
       </div>
       <div className="bridge-grid">
         <section className="bridge-ticket" aria-labelledby="bridge-ticket-title">
