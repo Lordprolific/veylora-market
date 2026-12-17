@@ -74,3 +74,9 @@
 
 .hype-vault-controls { scroll-margin-block-start: 1rem; }
 .hype-vault-state .hype-vault-connect { margin-block: 12px; }
+
+.hype-vault .vault-username{border:1px solid var(--hv-rule);border-radius:16px;padding:16px;margin:16px 0;overflow-wrap:anywhere}
+.hype-vault .vault-username summary{font-weight:600;cursor:pointer}
+.hype-vault .vault-username :is(input,select){font-size:16px;min-width:0;width:100%;max-width:100%}
+.hype-vault .vault-username button{min-height:44px;white-space:normal}
+.hype-vault .vault-username code{display:block;font-size:14px;letter-spacing:.03em;margin:8px 0}

@@ -1,3 +1,5 @@
+import { VaultUsername } from './VaultUsername'
+import { fingerprint, type Destination } from './lib/vault-names'
 import './claim-card.css'
 import { networkMessage } from './lib/public-rpc'
 import { giveawayMode, type ClaimLockMode } from './lib/vault-giveaway'
@@ -41,6 +43,8 @@ function readEntry(hash: string): { link: VaultLink | null; error: string } {
 }
 
 export default function DashboardVault({ wallet, db, visible, verifiedAddress, handoffScope, onViewChange, onWalletVerified, onInvoiceReview }: { wallet?: MarketWallet; db: SupabaseClient | null; visible: boolean; verifiedAddress: string | null; handoffScope: string | null; onViewChange: (view: VaultView) => void; onWalletVerified: (id: string, address: string) => void; onInvoiceReview: (active: boolean) => void }) {
+  const [named,setNamed]=useState<{client:HypeVault; dest:Destination; amount:string}|null>(null)
+  const [byName,setByName]=useState(false)
   const provider = wallet?.provider
   const [entry] = useState(() => {
     const hash = vaultViewFromHash(window.location.hash) ? '' : vaultEntryLink()
@@ -504,6 +508,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
     })
   }
   const checkClaimButton = <button type="button" className="hype-vault-button" disabled={busy} onClick={checkPreviousClaim}>Check previous claim</button>
+  useEffect(()=>{setNamed(null);setByName(false)},[mode,vault,invoice,visible])
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
@@ -517,8 +522,25 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
       { type: 'pay', amount: invoice?.amount ?? value('amount'), recipient: invoice?.recipient ?? value('recipient'), invoice }
     void withStatus(async id => {
       try {
+        if (command.type==='pay' && !invoice && command.recipient.trim().startsWith('@')) {
+          if (!vault.names || !config) throw Error('Username payments unavailable.')
+          const dest=await vault.names.resolve(command.recipient)
+          if (id!==epoch.current) return
+          const delivery=makeInvoice(config.pool,dest.tag,command.amount,Date.now(),asset)
+          if (!named || named.client!==vault || named.amount!==delivery.amount || named.dest.name!==dest.name ||
+            named.dest.holder!==dest.holder || named.dest.version!==dest.version || named.dest.tag!==dest.tag) {
+            setNamed({client:vault,dest,amount:delivery.amount})
+            setNotice('Verify the recipient fingerprint directly before confirming.')
+            return
+          }
+          if (value('verifiedName')!=='on') throw Error('Verify the username fingerprint first.')
+          command.recipient=dest.tag
+          command.invoice=delivery
+          command.destination=dest
+        }
         const message = await vault.run(command)
-        if (epoch.current === id) { setNotice(message); removeCurrentEntry(); form.reset(); setLockMode('open') }
+        if (epoch.current===id && command.type==='pay') { setNamed(null);setByName(false) }
+        if (epoch.current === id) { setNotice(command.type==='pay' && command.destination?'Payment confirmed. The recipient can open their Vault to receive it.':message); removeCurrentEntry(); form.reset(); setLockMode('open') }
       } finally {
         const next = await vault.refresh().catch(() => null)
         if (next && epoch.current === id) setSnapshot(next)
@@ -613,9 +635,11 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
           {!vault && <button type="button" className="hype-vault-button hype-vault-connect" disabled={busy} onClick={()=>void connect()}>{busy ? 'Opening Vault…' : 'Connect wallet to Vault'}</button>}
         </div> : <>
           {mode === 'receive' && !claim && <div className="hype-vault-share">
+            {vault?.names && <p>My {asset} fingerprint <code>{fingerprint(snapshot.receiveTag)}</code></p>}
             <label htmlFor="hype-vault-tag">Your receive tag</label>
             <div><input id="hype-vault-tag" readOnly value={snapshot.receiveTag}/><button type="button" onClick={()=>copy(snapshot.receiveTag,'Receive tag copied.')}>Copy</button></div>
           </div>}
+          {mode==='receive' && !claim && !snapshot.pending && vault?.names && <VaultUsername key={snapshot.receiveTag} client={vault.names} tag={snapshot.receiveTag} asset={asset} busy={busy} run={withStatus}/>}
           {mode === 'invoice' && !snapshot.pending && <div className="hype-vault-share">
             <form className="hype-vault-form" onSubmit={createInvoice}>
               <label>Request amount in {asset}<input name="requestAmount" inputMode="decimal" maxLength={27} required placeholder="0.001" onChange={()=>setCreatedInvoice('')}/></label>
@@ -629,9 +653,13 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
             <p>A previous operation is awaiting verification. If it landed, enter its transaction hash. Do not retry or clear browser data while it is unresolved.</p>
             <label>Mainnet transaction hash<input name="hash" required maxLength={66} autoComplete="off"/></label>
             <button type="submit" className="hype-vault-button" disabled={busy}>Verify transaction</button>
-          </form> : mode !== 'invoice' && !link && (!vault?.sessionOnly || mode === 'receive') && <form className="hype-vault-form" key={mode + (invoice?.id ?? (claim ? ':claim' : ''))} onSubmit={submit}>
-            {mode === 'pay' && <label>Recipient’s receive tag<input name="recipient" maxLength={1700} autoComplete="off" required placeholder={VEYLORA_RECEIVE_PREFIX + '…'} readOnly={!!invoice} defaultValue={invoice?.recipient}/></label>}
-            {(mode === 'pay' || mode === 'deposit' || mode === 'giveaway') && <label>Amount in {asset}<input name="amount" inputMode="decimal" maxLength={27} autoComplete="off" placeholder="0.00" readOnly={mode === 'pay' && !!invoice} defaultValue={mode === 'pay' ? invoice?.amount : undefined} required/></label>}
+          </form> : mode !== 'invoice' && !link && (!vault?.sessionOnly || mode === 'receive') && <form className="hype-vault-form" key={mode + (invoice?.id ?? (claim ? ':claim' : ''))} onSubmit={submit} onInput={e=>{
+              const field=e.target as HTMLInputElement
+              if (field.name==='recipient' || field.name==='amount') setNamed(null)
+              if (field.name==='recipient') setByName(field.value.trim().startsWith('@'))
+            }}>
+            {mode === 'pay' && <label>{vault?.names && !invoice?'Recipient username or receive tag':'Recipient’s receive tag'}<input disabled={busy} autoCapitalize="none" spellCheck={false} name="recipient" maxLength={1700} autoComplete="off" required placeholder={vault?.names && !invoice?'@username or receive tag':VEYLORA_RECEIVE_PREFIX + '…'} readOnly={!!invoice} defaultValue={invoice?.recipient}/></label>}
+            {(mode === 'pay' || mode === 'deposit' || mode === 'giveaway') && <label>Amount in {asset}<input disabled={busy} name="amount" inputMode="decimal" maxLength={27} autoComplete="off" placeholder="0.00" readOnly={mode === 'pay' && !!invoice} defaultValue={mode === 'pay' ? invoice?.amount : undefined} required/></label>}
             {mode === 'giveaway' && <>
               <label>Who can claim<select name="protection" value={lockMode} onChange={event=>setLockMode(event.target.value as typeof lockMode)}>
                 <option value="open">Anyone with the link</option>
@@ -658,8 +686,14 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
               I understand the amount and wallet address will be public.
             </label>}
             {(mode === 'deposit' || (mode === 'receive' && claim)) && <p>Keep this browser’s site data to retain access to your Vault balance.</p>}
+            {mode==='pay' && !invoice && named && named.client===vault && <section key={named.dest.name+named.dest.version+named.dest.tag} className="vault-username">
+              <strong>Send {named.amount} {asset} to @{named.dest.name}</strong>
+              <p>Compare this fingerprint with your recipient over a trusted channel. Usernames can change hands.</p>
+              <code>{fingerprint(named.dest.tag)}</code>
+              <label className="hype-vault-check"><span className="vault-check-control"><input type="checkbox" name="verifiedName" required/><Check aria-hidden="true" size={16} strokeWidth={3.5}/></span>I verified this recipient.</label>
+            </section>}
             <button type="submit" className="hype-vault-button" disabled={busy || (mode === 'withdraw' && !snapshot.notes.length)}>
-              {mode === 'receive' ? 'Verify and claim' : mode === 'giveaway' ? 'Create giveaway link' : mode === 'deposit' ? 'Review deposit in wallet' : mode === 'withdraw' ? 'Confirm public withdrawal' : `Send ${asset} privately`}
+              {mode === 'receive' ? 'Verify and claim' : mode === 'giveaway' ? 'Create giveaway link' : mode === 'deposit' ? 'Review deposit in wallet' : mode === 'withdraw' ? 'Confirm public withdrawal' : byName && !named && !invoice ? 'Review username' : `Send ${asset} privately`}
             </button>
           </form>}
           {(mode === 'pay' || mode === 'giveaway') && !!shownOutbox.length && <details open className="hype-vault-share">
@@ -700,7 +734,11 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
             <p>{invoice
               ? 'Check the amount and the recipient’s receive tag before you pay.'
               : giveaway ? 'One person can claim this gift. Keep this browser’s site data to retain access to your balance.' : 'Claim this payment in the Vault that created your receive tag.'}</p>
-            <form className="hype-vault-form" onSubmit={submit}>
+            <form className="hype-vault-form" onSubmit={submit} onInput={e=>{
+              const field=e.target as HTMLInputElement
+              if (field.name==='recipient' || field.name==='amount') setNamed(null)
+              if (field.name==='recipient') setByName(field.value.trim().startsWith('@'))
+            }}>
               {notice && !invoice && <p role="status">{notice}</p>}
               {invoice ? <>
                 <label>Amount in {asset}<input name="amount" readOnly value={invoice.amount}/></label>

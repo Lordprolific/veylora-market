@@ -1,3 +1,4 @@
+import { nameClient, assertDestination, type Destination } from './vault-names'
 import { createRequest, recipientArgs } from './recipient-request'
 import { verifyFunding } from './bridge-vault'
 import { inspectLinks, applyClaimChecks, trackable } from './claim-status'
@@ -28,7 +29,7 @@ import { localVaultId, vaultJournal, type VaultJournal } from './hype-vault-stor
 
 export type VaultCommand =
   | { type: 'deposit'; amount: string; bridgeSource?: Hex; destination?: {raw:string; code:string} }
-  | { type: 'pay'; amount: string; recipient: string; invoice?: VaultInvoice }
+  | { type: 'pay'; amount: string; recipient: string; invoice?: VaultInvoice; destination?: Destination }
   | { type: 'giveaway'; amount: string; lock?: { mode: ClaimLockMode; code: string } }
   | { type: 'receive'; ticket: string; code?: string }
   | { type: 'withdraw'; commitment: string; recipient: string }
@@ -111,6 +112,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       throw new Error('Select this wallet account on Elysium Mainnet, then reconnect.')
     }
   }
+  const names = nameClient(account, provider, symbol, ensureWallet)
   async function authorizePrivate() {
     if (wallet) await ensureWallet()
     else if (!config.hosted || !await getRelayToken?.()) throw new Error('Your verified Vault session has ended.')
@@ -565,6 +567,12 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
         : await sealToReceiveTag(notePackage, tag!)
       await authorizePrivate()
       if (invoice) validateInvoice(invoice, pool, Date.now(), [symbol])
+      if (command.type==='pay' && command.destination) {
+        const dest = command.destination
+        if (!names || !invoice || dest.tag!==command.recipient || dest.asset!==symbol) throw Error('Check the username and Vault.')
+        assertDestination(dest,await names.resolve(dest.name))
+        await ensureWallet()
+      }
       keep(intent.changeNote)
       j.operation = { kind: 'pay', input: input.nullifier, target: intent.paymentNote.commitment, ticket,
         tracking: invoice ? undefined : { nullifier: intent.paymentNote.nullifier, amount: amount.toString() }, invoiceId: invoice?.id,
@@ -616,7 +624,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     await storage.save(j)
     await reconcile(j)
   })
-  return { requestDeposit, refresh, run, syncClaims, checkClaim, reconcileHash, syncIncoming, sessionOnly: !wallet }
+  return { names, requestDeposit, refresh, run, syncClaims, checkClaim, reconcileHash, syncIncoming, sessionOnly: !wallet }
 }
 
 export type HypeVault = ReturnType<typeof createHypeVault>
