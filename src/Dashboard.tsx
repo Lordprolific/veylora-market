@@ -27,8 +27,8 @@ const configuredVaultActions = isUsdcVaultPage() ? vaultActions.map(action => ({
 const bridgeEnabled = __VEY_MARKET_PREVIEW__ || import.meta.env.VITE_HYPE_BRIDGE_ENABLED === 'true'
 const bridgePath = '/private-bridge/'
 const sections = [
-  { id: 'overview', name: 'Overview', icon: LayoutGrid, title: 'Your workspace', description: 'Manage Elysium Mainnet HYPE requests and the next step for each deal.' },
-  { id: 'vault', name: 'Vault', icon: Wallet, title: 'Vault', description: vaultEnabled ? 'Manage private payments separately from your marketplace requests.' : 'Open the Mainnet Vault. Sending and receiving are not enabled yet.' },
+  { id: 'overview', name: 'Overview', icon: LayoutGrid, title: 'Your workspace', description: 'Manage your payments and marketplace requests.' },
+  { id: 'vault', name: 'Vault', icon: Wallet, title: 'Vault', description: vaultEnabled ? 'Send, receive and manage private payments.' : 'Open the Mainnet Vault. Sending and receiving are not enabled yet.' },
   { id: 'deals', name: 'Deal Rooms', icon: FileText, title: 'Deal Rooms', description: 'Find the requests you opened, the offers you made, and their settlement status.' },
   { id: 'activity', name: 'Activity', icon: Activity, title: 'Activity', description: 'A record of HYPE requests and offers from your marketplace account.' },
 ] as const
@@ -406,8 +406,7 @@ export default function Dashboard() {
           <p>{connected && activeAddress ? `Verified · ${activeAddress.slice(0, 6)}…${activeAddress.slice(-4)}${verified ? '' : ' · Switch to Elysium to pay'}` : restoring ? 'Restoring wallet…' : 'Connect an EVM wallet to verify your Veylora account. Sign-in does not send HYPE.'}</p>
         </div>
         <div className="vy-dash-wallet-actions">
-          {bridgeEnabled && <a className="vy-dash-button" href={bridgePath}><ArrowLeftRight size={16} aria-hidden="true"/> Mainnet Bridge</a>}
-          <label><span>Wallet</span><select id="dash-wallet-picker" aria-label="Choose EVM wallet" value={selectedWallet?.id ?? ''} disabled={walletBusy || reviewingInvoice || !selectedWallet} onChange={event => { setWalletChoice(event.target.value); setWalletMessage('') }}>
+          <label><span>Choose wallet</span><select id="dash-wallet-picker" aria-label="Choose EVM wallet" value={selectedWallet?.id ?? ''} disabled={walletBusy || reviewingInvoice || !selectedWallet} onChange={event => { setWalletChoice(event.target.value); setWalletMessage('') }}>
             {!selectedWallet && <option value="">{reviewingInvoice ? 'Waiting for signed-in wallet' : 'No wallet detected'}</option>}
             {selectedWallet && !wallets.some(wallet => wallet.id === selectedWallet.id) && <option value={selectedWallet.id}>{selectedWallet.name}</option>}
             {wallets.map(wallet => <option key={wallet.id} value={wallet.id}>{wallet.name}</option>)}
@@ -416,10 +415,15 @@ export default function Dashboard() {
             <Wallet size={16} aria-hidden="true"/>{walletBusy ? 'Please wait…' : verified ? 'Disconnect' : connected ? 'Switch to Elysium' : 'Connect wallet'}
           </button>
           {connected && !verified && <button type="button" className="vy-dash-button" disabled={walletBusy || reviewingInvoice} onClick={()=>void disconnectWallet()}>Disconnect</button>}
+          {bridgeEnabled && <a className="vy-dash-button" href={bridgePath}><ArrowLeftRight size={16} aria-hidden="true"/> Mainnet Bridge</a>}
         </div>
         {!selectedWallet && !walletMessage && <p className="vy-dash-wallet-message">Open this page in your wallet’s browser or enable an EVM wallet extension.</p>}
         {walletMessage && <p className="vy-dash-wallet-message" role="status">{walletMessage}</p>}
       </section>
+      {section === 'overview' && <nav className="vy-shortcuts" aria-label="Quick actions">
+        {configuredVaultActions.filter(item => ['deposit','payroll','receive'].includes(item.key)).map(({key, label, icon: Icon}) =>
+          <a key={key} href={vaultHref(key)} onClick={followWorkspaceLink}><Icon size={19}/>{label}</a>)}
+      </nav>}
       {vaultVisited && <div id="vault" className="vy-dash-vault" hidden={section !== 'vault'}><DashboardVault wallet={selectedWallet} db={db} visible={section === 'vault'} verifiedAddress={verified ? activeAddress : null} handoffScope={userId && linkedAddress ? userId + ':' + linkedAddress : null} onViewChange={setVaultView} onInvoiceReview={setReviewingInvoice} onWalletVerified={(id, address) => {
         setWalletChoice(id)
         setMatchedWallet({ id, address })

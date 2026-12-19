@@ -595,10 +595,8 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
   const shownOutbox = snapshot?.outbox.filter(entry => !entry.payroll).filter(entry => mode === 'giveaway' ? giveawayMode(entry.ticket) : !giveawayMode(entry.ticket)) ?? []
   return <section className="hype-vault" aria-labelledby="hype-vault-title">
     <div className="hype-vault-intro">
-      <div className="hype-vault-ident"><ShieldCheck size={18} aria-hidden="true"/> Veylora Vault</div>
+      <h2 id="hype-vault-title"><ShieldCheck size={17} aria-hidden="true"/> Private payments</h2>
       <span className="hype-vault-status">Elysium Mainnet · Real funds</span>
-      <h2 id="hype-vault-title">Private payments</h2>
-      <p>Pay someone directly from a private {asset} balance. No deal room required.</p>
     </div>
     <div className="hype-vault-split">
       <div className="hype-vault-balance">

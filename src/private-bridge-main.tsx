@@ -356,18 +356,21 @@ function BridgeTracker({ direction, choose, swapOpen, funding }: { funding: bool
           </details>
           <a className="bridge-proof-demo" href="#bridge">Public Bridge <ArrowUpRight size={16}/></a>
         </> : <>
-        <div className="bridge-mono bridge-accent">01 / CROSS-CHAIN FUNDING</div>
+        <div className="bridge-mono bridge-accent">CROSS-CHAIN FUNDING</div>
         <h1>Public Bridge</h1>
-        <p>Receive HYPE or USDCe on Elysium from other networks, or use the native HYPE bridge below.</p>
-        <a className="bridge-networks" href="/multichain/"><span>Bridge from other networks<small>Solana, BNB Chain, Ethereum, Base and more</small></span><ArrowUpRight size={22} aria-hidden="true"/></a>
+        <p>Bring HYPE or USDCe to Elysium.</p>
+        <div className="bridge-choices">
+          <a className="bridge-networks" href="/multichain/"><span>Other networks<small>Solana, Ethereum, BNB Chain and more</small></span><ArrowUpRight size={18} aria-hidden="true"/></a>
+          <a className="bridge-networks vault-route" href="#vault"><span>Bridge to Vault<small>HyperEVM to Elysium, then your Vault</small></span><ArrowUpRight size={18}/></a>
+        </div>
         <div className="bridge-footnote"><CircleHelp size={17} aria-hidden="true"/> Bridge transfers are public. Depositing in the private vault is a separate step.</div>
-        <a className="bridge-networks vault-route" href="#vault"><span>Bridge to Vault<small>HyperEVM → Elysium wallet → Private Vault</small></span><ArrowUpRight size={22}/></a>
+
         <a className="bridge-proof-demo" href="/bridge-proof" target="_blank" rel="noopener noreferrer">How private proofs work · Offline demo <ArrowUpRight size={16} aria-hidden="true"/></a>
         </>}
       </div>
       <div className="bridge-grid">
         <section className="bridge-ticket" aria-labelledby="bridge-ticket-title">
-          <div className="bridge-mono bridge-accent">01 / NATIVE BRIDGE</div>
+          <div className="bridge-mono bridge-accent">NATIVE BRIDGE</div>
           <h2 id="bridge-ticket-title">Send HYPE</h2>
           {!funding && <div className="bridge-segments" role="group" aria-label="Transfer direction">
             <button type="button" aria-pressed={!reverse} disabled={busy} onClick={() => choose('deposit')}>To Elysium</button>

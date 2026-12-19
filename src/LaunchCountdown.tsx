@@ -121,7 +121,7 @@ export default function LaunchCountdown({ compact = false }: { compact?: boolean
   return <div className={compact ? 'vey-launch vey-launch-compact' : 'vey-launch'} ref={root}>
     <div className={market ? 'vey-launch-actions' : undefined}>
     {market && <a className="vey-launch-button vey-launch-market" href={market} aria-label="$VeyLora is live. Open on Montra">
-      <span className="vey-launch-live"><span className="vey-launch-live-dot" aria-hidden="true" />$VeyLora is live</span>
+      <span className="vey-launch-live"><span className="vey-launch-live-dot" aria-hidden="true" />$VeyLora <b>LIVE</b></span>
       <ArrowUpRight size={13} aria-hidden="true" />
     </a>}
     <button className={market ? 'vey-launch-button vey-launch-schedule-toggle' : 'vey-launch-button'} type="button" ref={button} aria-expanded={open} aria-controls={id}

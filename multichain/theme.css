@@ -35,3 +35,13 @@
  .routes-page article .note { font-size:14px; order:1 }
  .routes-page article details { padding:10px 0 }
 }
+
+.routes-page article h1{font-weight:550;letter-spacing:-.05em;font-size:clamp(36px,5vw,62px);line-height:1.06}
+.routes-page article details{background:var(--vey-panel);border:1px solid var(--route-border);padding:0 15px;border-radius:13px}
+.routes-page article summary{padding-block:13px;font-size:15px;font-weight:550}
+.routes-page article li{border-top:1px solid var(--route-border);padding:7px 0;break-inside:avoid}
+@media(max-width:820px){
+ .routes-page main{gap:12px;padding-top:18px}
+ .routes-page article p{font-size:16px}
+ .routes-page article .note{font-size:14px}
+}

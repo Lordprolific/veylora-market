@@ -330,3 +330,55 @@
   .vy-dash-top-actions .vey-launch-market svg { display:none; }
   .vy-dash-top-actions>.vy-dash-badge { font-size:10.5px; }
 }
+
+/* Wallet home */
+.vy-dashboard .vy-dash-heading{margin:24px 0 18px}
+.vy-dashboard .vy-dash-heading h1{font-size:clamp(34px,4vw,52px);font-weight:550;letter-spacing:-.05em}
+.vy-dashboard .vy-dash-heading p{font-size:15px;margin-top:8px}
+.vy-dashboard .vy-dash-panel{border-radius:18px}
+.vy-dashboard .vy-dash-wallet,.hype-vault .hype-vault-balance {
+  position:relative;isolation:isolate;overflow:hidden;
+  background:radial-gradient(ellipse at 100% 0,#363943,transparent 62%),#111216;
+  color:white;padding:clamp(18px,3vw,30px);border:1px solid #ffffff22;border-radius:20px;
+}
+.vy-dashboard .vy-dash-wallet::before,.hype-vault .hype-vault-balance::before{
+  content:"";position:absolute;right:-42px;top:-52px;width:214px;height:214px;z-index:-1;
+  transform:rotate(-14deg);background:linear-gradient(145deg,#fff1,#fff2,#fff0);
+  mask:url(/veylora-mark.svg) center/contain no-repeat;
+}
+.vy-dashboard .vy-dash-wallet>div:first-child{max-width:45ch}
+.vy-dashboard .vy-dash-wallet h2{font-size:28px;color:white;font-weight:550}
+.vy-dashboard .vy-dash-wallet :is(p,.vy-dash-kicker),.hype-vault .hype-vault-balance :is(p,span){color:#d6d8df;font-size:14px}
+.vy-dashboard .vy-dash-wallet .vy-dash-kicker{font-size:11px;letter-spacing:.09em}
+.vy-dashboard .vy-dash-wallet-actions{flex:1 1 360px;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.vy-dashboard .vy-dash-wallet-actions label{grid-column:1/-1;min-width:0;color:#d6d8df}
+.vy-dashboard .vy-dash-wallet-actions :is(.vy-dash-button,select){width:100%;background:#202127;color:white;border:1px solid #ffffff38;border-radius:11px;min-height:46px;padding:8px 10px;font-size:14px;justify-content:center}
+.vy-dashboard .vy-dash-wallet-actions button:first-of-type,.hype-vault .hype-vault-balance button{color:#15161a;background:#fff;border:0;font-weight:600}
+.vy-dashboard .vy-dash-wallet-actions :is(button,a):last-child:nth-child(even){grid-column:1/-1}
+.vy-dashboard .vy-dash-wallet :focus-visible,.hype-vault .hype-vault-balance :focus-visible{outline:2px solid white;outline-offset:2px}
+.vy-dashboard .vy-dash-wallet p.vy-dash-wallet-message{font-size:13px;margin:0}
+.vy-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:20px}
+.vy-shortcuts a{display:flex;align-items:center;justify-content:center;gap:9px;border-radius:14px;background:var(--vey-panel);color:var(--vey-ink);font-size:14px;font-weight:550;text-decoration:none;padding:15px 3px}
+.vy-shortcuts a:hover{background:var(--vey-hover)}
+.vy-dashboard .vy-dash-vault-assets{gap:4px;background:var(--vey-panel);padding:4px;border-radius:14px;width:min(100%,380px)}
+.vy-dashboard .vy-dash-vault-assets a{flex:1;justify-content:center;border:0;border-radius:11px;color:var(--vey-ink)}
+.vy-dashboard .vy-dash-vault-assets a[aria-current]{background:var(--vey-ink);color:var(--vey-paper)}
+.hype-vault .hype-vault-intro{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border:0;background:none}
+.hype-vault .hype-vault-intro h2{display:flex;align-items:center;gap:7px;margin:0;font-size:17px;font-weight:550;letter-spacing:-.02em}
+.hype-vault .hype-vault-status{margin:0;font-size:11px}
+.hype-vault .hype-vault-balance{align-self:start}
+.hype-vault .hype-vault-balance strong{margin:14px 0 18px;font-size:clamp(34px,4vw,48px);font-variant-numeric:tabular-nums}
+.hype-vault .hype-vault-controls{padding:clamp(17px,2.5vw,28px)}
+.hype-vault .hype-vault-connect{width:100%;min-height:48px}
+@media(max-width:680px){
+  .vy-shortcuts a{flex-direction:column;font-size:13px}
+  .vy-dashboard .vy-dash-wallet-actions :is(.vy-dash-button,select){font-size:13px;padding-inline:5px;white-space:normal;text-align:center}
+  .vy-dashboard .vy-dash-wallet-actions select{font-size:16px}
+  .vy-dashboard .vy-dash-wallet-actions .vy-dash-button svg{flex:none}
+  .vy-dashboard .vy-dash-top-actions .vey-launch-actions{gap:0}
+  .vy-dashboard .vy-dash-wallet{margin-bottom:12px}
+}
+.hype-vault-panel-title h3:focus-visible{outline:2px solid var(--hv-muted);outline-offset:4px;border-radius:5px}
+@media(max-width:360px){
+  .vy-dashboard .vy-dash-wallet-actions .vy-dash-button svg{display:none}
+}

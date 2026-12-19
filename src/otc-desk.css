@@ -178,3 +178,21 @@
   .otc-main:has(.otc-room-open) .otc-intro,.otc-main:has(.otc-room-open) .otc-viewbar{display:none}
   .otc-main:has(.otc-room-open){padding-top:14px}
 }
+
+/* Quote composer */
+dialog.otc-ticket{padding:0;border-radius:20px;overscroll-behavior:contain;box-shadow:0 24px 90px #0004}
+.otc-ticket .otc-ticket-head{margin:0;align-items:center;background:linear-gradient(115deg,#101115,#363942);color:white;padding:20px}
+.otc-ticket-head .otc-kicker{color:#cccfd6;letter-spacing:.13em}
+.otc-ticket-head h2{font-weight:550;letter-spacing:-.045em}
+.otc-ticket-head .otc-icon{border-radius:50%;color:white;background:#ffffff12;border-color:#ffffff30;width:44px;height:44px}
+.otc-ticket-head .otc-icon:hover:not(:disabled){background:#ffffff30}
+.otc-ticket form{padding:20px;gap:16px;grid-template-columns:minmax(0,1fr)}
+.otc-ticket .otc-ticket-fields,.otc-ticket label{grid-template-columns:minmax(0,1fr);min-width:0}
+.otc-ticket label{font-size:14px;font-weight:550;gap:7px}
+.otc-ticket form :is(input,select,textarea){border-radius:10px;min-width:0;min-height:46px;font-weight:400;padding:10px}
+.otc-ticket .otc-visibility{border-radius:12px}
+.otc-ticket form>.otc-create{min-height:48px;border-radius:12px;font-size:15px}
+@media(max-width:540px){
+  dialog.otc-ticket{margin:auto 0 0;width:100%;max-width:100%;max-height:94dvh;border-radius:22px 22px 0 0}
+  .otc-ticket form{padding:16px 16px max(20px,env(safe-area-inset-bottom))}
+}

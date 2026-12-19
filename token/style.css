@@ -52,3 +52,25 @@ h2{font-size:clamp(35px,5vw,62px);font-weight:490;line-height:.99;letter-spacing
 :root[data-theme=dark] .seal{background:url('/vey-aurora.svg') center / 145% auto no-repeat}
 :root[data-theme=dark] .brand img{filter:invert(1)}
 :root[data-theme=dark] .seal img{filter:invert(1) drop-shadow(0 0 28px rgb(var(--vey-neon-blue) / .35))}
+
+.shell .hero{margin:20px 0;min-height:0;border-radius:22px;padding:clamp(22px,4vw,52px);background:radial-gradient(ellipse at 95% 15%,#454953,transparent 62%),#101115;color:white}
+.hero h1{font-size:clamp(44px,9vw,124px);font-weight:550;margin:18px 0}
+.hero .intro{color:#d6d8df;font-size:clamp(16px,1.7vw,20px)}
+.hero .hero-link{border:none;border-radius:11px;background:white;color:#111;padding:12px 18px;margin-top:20px}
+.hero .seal{border-color:#ffffff38}
+.hero .seal img{filter:invert(1)}
+.shell .index{justify-content:space-between;gap:8px;font-size:clamp(12px,3vw,14px)}
+.shell .section{padding-block:28px;min-width:0}
+.shell .section>div{min-width:0}
+.shell .section h2{font-size:clamp(27px,3.6vw,46px);font-weight:550;letter-spacing:-.04em}
+.contract,.utility{border-radius:18px}
+.contract #official-address{display:block;white-space:normal;overflow-wrap:anywhere;padding:14px;border-radius:10px;background:var(--vey-paper);font-size:14px;line-height:1.6;user-select:all}
+.contract .actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.contract .actions>*{justify-content:center;text-align:center;padding:10px 5px;border-radius:10px;font-size:14px}
+@media(max-width:680px){
+  .hero .seal{width:58%;top:-14%;right:-17%;opacity:.28}
+  .hero h1{font-size:clamp(43px,13vw,74px)}
+  .hero .eyebrow{font-size:10px;letter-spacing:.09em}
+  .contract .actions>*{font-size:13px}
+  .shell .bar{padding:14px 0}
+}

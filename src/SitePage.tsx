@@ -70,21 +70,21 @@ const pages: Record<string, Page> = {
   },
   '/faq': {
     eyebrow: 'HELP CENTRE',
-    title: 'Frequently asked\nquestions.',
-    lead: 'Straight answers about what the Veylora beta does today, and what it does not claim to do.',
+    title: 'How can we help?',
+    lead: 'Explore privacy, payments and the marketplace on Elysium.',
     sections: [
       { heading: 'Are offers fully private?', paragraphs: ['Offers are restricted from other bidders under the current application access rules. The operator may still access stored records, so this is not operator-blind or cryptographic bid confidentiality.'] },
       { heading: 'Which network does the marketplace use?', paragraphs: ['New requests use HYPE on Elysium Mainnet (99901). Vault deposits, withdrawals, swaps and bridge transactions use real assets.'] },
       { heading: 'Does submitting a transaction ID send payment?', paragraphs: ['No. It only submits evidence for a check against the configured mainnet node. The page does not broadcast transactions or control a wallet.'] },
       { heading: 'Are all market entries live?', paragraphs: ['The marketplace lists published requests on Elysium Mainnet. Vault payments use real assets.'] },
-      { heading: 'Can I use Veylora for a valuable trade?', paragraphs: ['Not at this stage. The product is a beta and still needs security review, stronger operational controls, comprehensive testing and legal preparation before valuable commercial use.'] },
+      { heading: 'Can I use Veylora for a valuable trade?', paragraphs: ['Not at this stage. Security review, testing and legal preparation are still needed before high-value commercial use.'] },
       { heading: 'How do I report a problem?', paragraphs: ['Use the Contact & Support page to open a GitHub issue or submit feedback from the main marketplace. Do not include passwords, seed phrases, private keys or confidential payment details.'] },
     ],
   },
   '/contact': {
     eyebrow: 'CONTACT & SUPPORT',
-    title: 'Let’s make the beta better.',
-    lead: 'For bug reports, product feedback and project questions, use the public project channels. Please keep credentials and sensitive business or payment information out of reports.',
+    title: 'Talk to VeyLora',
+    lead: 'Report a problem or suggest a change. Our GitHub issues are public. Never share private keys, claim links or payment details.',
     sections: [
       { heading: 'Report a bug', paragraphs: ['Include the page you were on, what you expected, what happened instead, and the approximate time. Remove personal details and secrets from screenshots or logs.'] },
       { heading: 'Product feedback', paragraphs: ['Tell us what you were trying to accomplish and what would make the workflow clearer. Feedback can also be sent from the marketplace interface.'] },
@@ -105,8 +105,9 @@ export default function SitePage() {
   const path = window.location.pathname.replace(/\/$/, '') || '/how-it-works'
   const page = pages[path] ?? pages['/how-it-works']
   const legal = ['/privacy', '/terms', '/risk-disclosures'].includes(path)
+  const help = path === '/faq' || path === '/contact'
   const titleLines = page.title.split('\n')
-  return <div className="info-shell">
+  return <div className={help ? 'info-shell vy-help' : 'info-shell'}>
     <header className="info-header">
       <a className="brand" href="/"><span className="mark"><img src="/veylora-mark.svg" alt="Veylora Market logo" /></span><span><b>VEYLORA</b><small>PRIVATE MARKET</small></span></a>
       <a className="info-back" href="/"><ArrowLeft size={14}/> Back to market</a>
@@ -117,15 +118,21 @@ export default function SitePage() {
         <div className="eyebrow"><i/> {page.eyebrow}</div>
         <h1>{titleLines.map((line, i) => <span key={line}>{line}{i < titleLines.length - 1 && <br/>}</span>)}</h1>
         <p>{page.lead}</p>
+        {help && <a className="vy-help-link" href={path === '/faq' ? '/contact' : '/faq'}>{path === '/faq' ? 'Contact support' : 'Browse FAQs'} <ArrowUpRight size={16}/></a>}
         {legal && <div className="info-draft"><FileText size={15}/> Draft beta notice · Last reviewed 15 October 2026 · Obtain legal review before commercial launch.</div>}
       </div>
       <div className="info-layout">
         <aside className="info-sidebar"><span>ON THIS SITE</span>{nav.map(item => <a key={item.href} className={item.href === path ? 'current' : ''} href={item.href}>{item.label}<ArrowUpRight size={12}/></a>)}<a className="info-support" href="https://github.com/Lordprolific/veylora-market/issues" target="_blank" rel="noreferrer"><CircleHelp size={15}/> Open support issue</a></aside>
-        <div className="info-content">{page.sections.map((section, i) => <section className="info-section" data-scroll-reveal="0" key={section.heading}><div className="info-section-index">{String(i + 1).padStart(2, '0')}</div><div><h2>{section.heading}</h2>{section.paragraphs?.map((paragraph, j) => <p key={j}>{paragraph}</p>)}{section.bullets && <ul>{section.bullets.map(bullet => <li key={bullet}><CheckCircle2 size={14}/><span>{bullet}</span></li>)}</ul>}</div></section>)}
-          <div className="info-endnote"><LockKeyhole size={17}/><p>Veylora aims to make the status of a transaction clear without overstating what has been verified. This beta is not for valuable trades.</p></div>
+        <div className="info-content">{page.sections.map((section, i) => help ?
+          <details key={section.heading} open={path === '/contact' && i === 0}>
+            <summary>{section.heading}</summary>
+            {section.paragraphs?.map(text => <p key={text}>{text}</p>)}
+            {path === '/contact' && i < 2 && <a className="vy-help-link" href="https://github.com/Lordprolific/veylora-market/issues/new" target="_blank" rel="noopener noreferrer">Open a public issue <ArrowUpRight size={16}/></a>}
+          </details> : <section className="info-section" data-scroll-reveal="0" key={section.heading}><div className="info-section-index">{String(i + 1).padStart(2, '0')}</div><div><h2>{section.heading}</h2>{section.paragraphs?.map((paragraph, j) => <p key={j}>{paragraph}</p>)}{section.bullets && <ul>{section.bullets.map(bullet => <li key={bullet}><CheckCircle2 size={14}/><span>{bullet}</span></li>)}</ul>}</div></section>)}
+          <div className="info-endnote"><LockKeyhole size={17}/><p>{help ? 'Mainnet uses real funds. Avoid high-value trades. Never share a recovery phrase or private key with support.' : 'Veylora aims to make the status of a transaction clear without overstating what has been verified. This beta is not for valuable trades.'}</p></div>
         </div>
       </div>
-      <section className="info-cta" data-scroll-reveal="0"><div><span className="eyebrow muted"><Sparkles size={12}/> CONTINUE EXPLORING</span><h2>Know what the system<br/>can actually prove.</h2><p>Review the settlement model or return to the market.</p></div><div className="info-cta-actions"><a className="primary" href="/dashboard">Open Elysium dashboard <ArrowUpRight size={14}/></a><a className="quiet" href="/">Return to market</a></div></section>
+      {!help && <section className="info-cta" data-scroll-reveal="0"><div><span className="eyebrow muted"><Sparkles size={12}/> CONTINUE EXPLORING</span><h2>Know what the system<br/>can actually prove.</h2><p>Review the settlement model or return to the market.</p></div><div className="info-cta-actions"><a className="primary" href="/dashboard">Open Elysium dashboard <ArrowUpRight size={14}/></a><a className="quiet" href="/">Return to market</a></div></section>}
     </main>
     <SiteFooter />
   </div>

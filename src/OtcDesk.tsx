@@ -145,7 +145,7 @@ export function QuoteTicket({ initialCategory, deadline, busy, verified, readOnl
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { const dialog = ref.current; dialog?.showModal(); return () => { dialog?.close() } }, [])
   return <dialog ref={ref} className="otc-ticket" aria-labelledby="otc-ticket-title" onCancel={e => { e.preventDefault(); if (!busy) onClose() }}>
-    <div className="otc-ticket-head"><div><div className="otc-kicker">ELYSIUM MAINNET / NEW REQUEST</div><h2 id="otc-ticket-title">Request a quote</h2></div><button className="otc-icon" type="button" aria-label="Close" onClick={onClose} disabled={busy}><X size={18}/></button></div>
+    <div className="otc-ticket-head"><div><div className="otc-kicker">ELYSIUM MAINNET</div><h2 id="otc-ticket-title">Request a quote</h2></div><button className="otc-icon" type="button" aria-label="Close" onClick={onClose} disabled={busy}><X size={18}/></button></div>
     <form onSubmit={onSubmit}>
       <label>Deal category<select name="category" value={category} onChange={e => setCategory(e.target.value as DealCategory)}>{sections.slice(1).map(([id,label]) => <option key={id} value={id}>{label}</option>)}</select></label>
       <div key={category} className="otc-ticket-fields">{category === 'otc' ? <>
@@ -159,8 +159,8 @@ export function QuoteTicket({ initialCategory, deadline, busy, verified, readOnl
         <label>Evaluation criteria<textarea name="criteria" minLength={5} maxLength={540} rows={2} required/></label>
       </>}</div>
       <label>Deadline (your time)<input name="deadline" type="datetime-local" defaultValue={deadline} required/></label>
-      <label>Public notes <small>Optional</small><textarea name="notes" rows={2} maxLength={1200} placeholder="Only include terms you want published."/></label>
-      <div className="otc-visibility"><LockKeyhole size={16}/><div><strong>Public request, no payment</strong><p>All fields above are visible on the marketplace. Do not include private information. A wallet signature verifies your account; it does not send HYPE.</p></div></div>
+      <label>Public notes (optional)<textarea name="notes" rows={2} maxLength={1200} placeholder="Only include terms you want published."/></label>
+      <div className="otc-visibility"><LockKeyhole size={16}/><div><strong>Public request, no payment</strong><p>Everyone can see these details. Keep private information out. Signing verifies your wallet without sending HYPE.</p></div></div>
       {message && <p className="otc-warning" role="status">{message}</p>}
       <button type="submit" className="otc-create" disabled={busy || readOnly}>{readOnly ? 'Publishing disabled' : busy ? 'Publishing…' : verified ? 'Publish mainnet request' : 'Verify wallet & publish'} <ChevronRight size={16}/></button>
     </form>

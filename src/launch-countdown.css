@@ -116,36 +116,6 @@
 }
 @media print { .vey-launch-editorial-slot { display:none; } }
 
-/* Status stays readable without motion; the colour travels around the dotted edge. */
-.vey-launch-live {
-  display:inline-flex; align-items:center; gap:.45em; position:relative; isolation:isolate;
-  min-height:2em; padding:.2em .58em; border-radius:3px; font-size:.92em; font-weight:570;
-}
-.vey-launch-live::before {
-  content:""; position:absolute; z-index:-1; inset:0; border-radius:inherit;
-  border:1px dotted #049b79;
-  animation:vey-launch-live-edge 3s ease-in-out infinite;
-}
-.vey-launch-live-dot {
-  width:.46em; height:.46em; flex:none; border-radius:50%; background:#10b98b;
-  box-shadow:0 0 .65em #10b98b80;
-  animation:vey-launch-live-dot 3s ease-in-out infinite;
-}
-@keyframes vey-launch-live-edge {
-  0%,100% { border-color:#049b79 #1476d2 #7953c7 #049b79; }
-  33% { border-color:#1476d2 #7953c7 #049b79 #1476d2; }
-  66% { border-color:#7953c7 #049b79 #1476d2 #7953c7; }
-}
-@keyframes vey-launch-live-dot {
-  0%,100% { background:#10b98b; box-shadow:0 0 .65em #10b98b80; }
-  33% { background:#318cff; box-shadow:0 0 .65em #318cff80; }
-  66% { background:#9b74f6; box-shadow:0 0 .65em #9b74f680; }
-}
-@media(prefers-reduced-motion:reduce) {
-  .vey-launch-live::before,.vey-launch-live-dot { animation:none; }
-  .vey-launch-live::before { border-color:#049b79 #1476d2 #7953c7 #049b79; }
-}
-
 .vey-launch-panel li .vey-launch-token-link {
   align-items:center; gap:4px; flex:none; border:0; padding:5px 0; white-space:nowrap;
 }
@@ -153,3 +123,28 @@
 .vey-launch-actions { display:flex; align-items:center; gap:4px; }
 .vey-launch-market { text-decoration:none; }
 .vey-launch-schedule-toggle { min-width:44px; padding-inline:6px; }
+
+/* One ticker, with independent market and schedule targets. */
+.vey-launch .vey-launch-actions {
+  gap:0; border-radius:14px; background:linear-gradient(110deg,#111216,#292b30);
+  color:#fafafa; box-shadow:inset 0 0 0 1px #ffffff30;
+}
+.vey-launch .vey-launch-actions .vey-launch-button {
+  background:transparent; border:0; color:inherit; border-radius:14px 0 0 14px; gap:5px;
+}
+.vey-launch .vey-launch-actions .vey-launch-schedule-toggle {
+  border-left:1px solid #ffffff30; border-radius:0 14px 14px 0;
+}
+.vey-launch .vey-launch-actions .vey-launch-button:is(:hover,[aria-expanded=true]) { background:#ffffff15 }
+.vey-launch .vey-launch-actions :focus-visible { outline-offset:-4px }
+.vey-launch-live { display:inline-flex; align-items:center; gap:6px; font:600 13px/1 var(--vey-sans,sans-serif); letter-spacing:-.015em }
+.vey-launch-live b { font:600 10px/1 ui-monospace,monospace; letter-spacing:.08em; color:#d5d8e1 }
+.vey-launch-live-dot { width:6px; height:6px; background:currentColor; border-radius:50%; box-shadow:0 0 7px currentColor; animation:vy-signal 2.5s ease-in-out infinite }
+@keyframes vy-signal { 50% {opacity:.6; box-shadow:none} }
+@media(prefers-reduced-motion:reduce){.vey-launch-live-dot{animation:none}}
+@media(max-width:480px){
+  .vey-launch .vey-launch-market { padding-inline:9px }
+  .vey-launch-live{font-size:12px;gap:5px}
+  .vey-launch-live b{font-size:9px}
+  .vy-dash-top-actions .vey-launch-market svg{display:none}
+}
