@@ -6,7 +6,7 @@ const cards = {
   giveaway: ['Private giveaway', 'One person can claim this gift in their VeyLora Vault.'],
   claim: ['Private payment', 'Open this link in the Vault that created your receive tag.'],
   invoice: ['Payment request', 'Review the recipient and amount before paying a private invoice.'],
-  vault: ['VeyLora Vault', 'Send and receive private payments on Elysium Mainnet.'],
+  vault: ['VeyLora Vault', 'Send and receive private payments on Elysium.'],
   market: ['VeyLora Market', 'Bid privately. Trade globally.'],
 }
 
@@ -22,7 +22,7 @@ export function socialCards() {
         const [heading, copy] = cards[kind]
         const title = label || (kind === 'market' ? heading : heading + ' | VeyLora')
         const description = ['claim','giveaway','invoice'].includes(kind)
-          ? (route.startsWith('/usdc/') ? 'USDC' : 'HYPE') + ' on Elysium Mainnet. ' + copy : copy
+          ? (route.startsWith('/usdc/') ? 'USDC' : 'HYPE') + ' on Elysium. ' + copy : copy
         const image = 'https://' + host + '/social/' + kind + '-v2.jpg?mono=3'
         const values = {
           'og:type':'website','og:site_name':'VeyLora Market','og:url':'https://' + host + route,

@@ -80,7 +80,7 @@ export function Payroll(props:VaultTools & {share:(hash:string,ticket:string)=>v
       {rows(current.rows)}
       <p>Remaining · {total(current.rows.filter(r=>!r.hash),asset)} {asset}</p>
       <p>Each payout settles separately. Anyone with a claim link can take that payment. Send each link privately.</p>
-      <label className="hype-vault-check"><input type="checkbox" disabled={busy} checked={approved===current.id} onChange={e=>setApproved(e.target.checked?current.id:'')}/>I checked every destination and amount. This spends real funds.</label>
+      <label className="hype-vault-check"><input type="checkbox" disabled={busy} checked={approved===current.id} onChange={e=>setApproved(e.target.checked?current.id:'')}/>I checked every destination and amount and authorise these payments.</label>
       {running?<button type="button" onClick={()=>{pause.current=true}}>Pause after current payment</button>:<>
         <button type="button" className="hype-vault-button" disabled={busy||approved!==current.id} onClick={pay}>Pay remaining recipients</button>
         <button type="button" disabled={busy} onClick={()=>{if(confirm('Cancel unpaid rows? Confirmed payments cannot be reversed.'))edit({cancel:current.id})}}>Cancel unpaid rows</button></>}

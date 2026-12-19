@@ -7,7 +7,7 @@ const explorer = 'https://elysium.kinetiq.xyz'
 
 if (isVerifiedLaunch(release)) {
   const { token, transaction, initialSupplyRaw, totalSupplyRaw, decimals, block, market } = release
-  node('launch-state').replaceChildren(document.createElement('span'), ' Verified on Elysium mainnet')
+  node('launch-state').replaceChildren(document.createElement('span'), ' Verified on Elysium')
   node('launch-state').classList.add('live')
   node('official-address').textContent = token
   anchor('open-contract').href = explorer + '/address/' + token

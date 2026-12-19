@@ -79,7 +79,6 @@ export default function SiteFooter({ onFeedback, featured = false }: { onFeedbac
         </div>
         <div className="vey-footer-meta">
           <span>© {new Date().getFullYear()} Veylora Market</span>
-          <span>Elysium Mainnet · HYPE</span>
           <ThemeControl />
         </div>
       </div>

@@ -140,7 +140,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
    const verified = await connectElysiumMarket(db, selectedProvider.current)
    authGeneration.current++
    setUserId(verified.session.user.id); setWalletAddress(verified.address); setLinkedAddress(verified.address)
-   notify('Elysium Mainnet wallet verified. You can now publish HYPE requests.')
+   notify('Wallet verified. You can now publish HYPE requests.')
    return verified
   } catch (error) {
    notify(error instanceof Error ? error.message : 'Could not verify your Elysium wallet.')
@@ -229,7 +229,7 @@ function MarketApp({ isMarketplacePage }: { isMarketplacePage: boolean }) {
     isRefreshing={refreshing} loadError={loadError} readOnly={readOnlyPreview} walletVerified={walletVerified} walletBusy={walletBusy} hasSession={Boolean(userId)}
     onRefresh={() => void refreshMarkets()} onConnect={() => void connectWallet()} onSelect={selectRequest} onCreate={openCreate}/>
   : <><div className="mercury-gradient" aria-hidden="true"><span/><span/><span/><span/></div>
-    <header className="vey-launch-header"><a className="brand" href="/"><span className="mark"><img src="/veylora-mark.svg" alt=""/></span><span><b>VEYLORA</b><small>ELYSIUM MAINNET</small></span></a><nav className="editorial-nav"><a href="/how-it-works">How it works</a><a href="#requests">Open requests</a><a href="/dashboard">Dashboard</a></nav><LaunchCountdown /></header>
+    <header className="vey-launch-header"><a className="brand" href="/"><span className="mark"><img src="/veylora-mark.svg" alt=""/></span><span><b>VEYLORA</b></span></a><nav className="editorial-nav"><a href="/how-it-works">How it works</a><a href="#requests">Open requests</a><a href="/dashboard">Dashboard</a></nav><LaunchCountdown /></header>
     <main><Homepage markets={markets} categoryLabel={category => category === 'otc' ? 'OTC & token deals' : categoryLabel(category)}/></main></>}
  <SiteFooter featured={!isMarketplacePage} onFeedback={readOnlyPreview ? undefined : () => setModal('feedback')}/>
  {modal === 'create' && <QuoteTicket initialCategory={createCategory} deadline={localDateTime(Date.now()+86400000)} busy={publishing || walletBusy} verified={walletVerified} readOnly={readOnlyPreview}

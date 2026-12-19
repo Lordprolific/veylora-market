@@ -8,12 +8,12 @@ const pages: Record<string, Page> = {
   '/how-it-works': {
     eyebrow: 'THE VEYLORA METHOD',
     title: 'Clear terms.\nPrivate offers.\nA verifiable outcome.',
-    lead: 'Veylora is an early-stage marketplace for requests for quotation (RFQs), sealed offers and explicit settlement status. The active marketplace supports Elysium Mainnet HYPE requests. Offers and settlement below describe the planned workflow, not live features.',
+    lead: 'Veylora is an early-stage marketplace for requests for quotation (RFQs), sealed offers and explicit settlement status. The active marketplace supports HYPE requests. Offers and settlement below describe the planned workflow, not live features.',
     sections: [
       { heading: '01 / Publish a request', paragraphs: ['A buyer describes what they need, the quantity, the relevant requirements and a closing time. Clear specifications make offers easier to compare.'] },
       { heading: '02 / Commit an offer', paragraphs: ['A supplier enters an offer amount and any relevant terms before the request closes. Current access rules restrict other bidders from reading offers, but the platform operator may still be able to access stored records. Demo offers remain in the browser and are not durable.'] },
       { heading: '03 / Close and award', paragraphs: ['The planned award workflow selects the lowest eligible offer after the deadline, breaking ties by earliest commitment. An award is a market decision, not proof of payment. New HYPE awards are not enabled yet.'] },
-      { heading: '04 / Verify settlement', paragraphs: ['HYPE request settlement is not enabled in this release. Private HYPE and USDC payments are available in the Mainnet Vault.'] },
+      { heading: '04 / Verify settlement', paragraphs: ['HYPE request settlement is not enabled in this release. Private HYPE and USDC payments are available in the Vault.'] },
       { heading: '05 / Record completion', paragraphs: ['Completion is a separate status that follows a confirmed mainnet payment check. Until the backend, access controls, concurrency protections and operational review are complete, do not use the beta for valuable trades.'] },
     ],
   },
@@ -23,7 +23,7 @@ const pages: Record<string, Page> = {
     lead: 'Veylora Market is an early-stage product exploring how private offers and clearer settlement records can make business-to-business requests for quotation easier to understand.',
     sections: [
       { heading: 'Our point of view', paragraphs: ['Commercial decisions can involve sensitive pricing, supplier relationships and delivery details. A useful marketplace should make the rules legible without pretending that privacy or payment verification is absolute.'] },
-      { heading: 'What we are building', bullets: ['Structured requests with clear quantities and deadlines.', 'Offer access rules that limit visibility between bidders.', 'Separate states for award, payment submission, network confirmation and completion.', 'An Elysium Mainnet marketplace for HYPE requests.'] },
+      { heading: 'What we are building', bullets: ['Structured requests with clear quantities and deadlines.', 'Offer access rules that limit visibility between bidders.', 'Separate states for award, payment submission, network confirmation and completion.', 'A marketplace on Elysium for HYPE requests.'] },
       { heading: 'What we are not claiming', paragraphs: ['Veylora is not currently an operator-blind auction, a zero-knowledge bidding system, a payment processor or a production-ready settlement network. Shielded cryptocurrency does not automatically hide application records or metadata. Some market examples are simulated.'] },
       { heading: 'Built in the open', paragraphs: ['The project is in beta and evolves through implementation, testing and feedback. You can inspect the code or report a problem through the public repository.'], bullets: ['Source code and project notes are available on GitHub.', 'Please do not submit seed phrases, private keys or sensitive payment credentials in feedback.'] },
     ],
@@ -74,9 +74,9 @@ const pages: Record<string, Page> = {
     lead: 'Explore privacy, payments and the marketplace on Elysium.',
     sections: [
       { heading: 'Are offers fully private?', paragraphs: ['Offers are restricted from other bidders under the current application access rules. The operator may still access stored records, so this is not operator-blind or cryptographic bid confidentiality.'] },
-      { heading: 'Which network does the marketplace use?', paragraphs: ['New requests use HYPE on Elysium Mainnet (99901). Vault deposits, withdrawals, swaps and bridge transactions use real assets.'] },
+      { heading: 'Which network does the marketplace use?', paragraphs: ['Use Elysium for HYPE requests. The chain ID is 99901.'] },
       { heading: 'Does submitting a transaction ID send payment?', paragraphs: ['No. It only submits evidence for a check against the configured mainnet node. The page does not broadcast transactions or control a wallet.'] },
-      { heading: 'Are all market entries live?', paragraphs: ['The marketplace lists published requests on Elysium Mainnet. Vault payments use real assets.'] },
+      { heading: 'Are all market entries live?', paragraphs: ['The board shows published requests. Check the status and deadline to see which are still open.'] },
       { heading: 'Can I use Veylora for a valuable trade?', paragraphs: ['Not at this stage. Security review, testing and legal preparation are still needed before high-value commercial use.'] },
       { heading: 'How do I report a problem?', paragraphs: ['Use the Contact & Support page to open a GitHub issue or submit feedback from the main marketplace. Do not include passwords, seed phrases, private keys or confidential payment details.'] },
     ],
@@ -129,7 +129,7 @@ export default function SitePage() {
             {section.paragraphs?.map(text => <p key={text}>{text}</p>)}
             {path === '/contact' && i < 2 && <a className="vy-help-link" href="https://github.com/Lordprolific/veylora-market/issues/new" target="_blank" rel="noopener noreferrer">Open a public issue <ArrowUpRight size={16}/></a>}
           </details> : <section className="info-section" data-scroll-reveal="0" key={section.heading}><div className="info-section-index">{String(i + 1).padStart(2, '0')}</div><div><h2>{section.heading}</h2>{section.paragraphs?.map((paragraph, j) => <p key={j}>{paragraph}</p>)}{section.bullets && <ul>{section.bullets.map(bullet => <li key={bullet}><CheckCircle2 size={14}/><span>{bullet}</span></li>)}</ul>}</div></section>)}
-          <div className="info-endnote"><LockKeyhole size={17}/><p>{help ? 'Mainnet uses real funds. Avoid high-value trades. Never share a recovery phrase or private key with support.' : 'Veylora aims to make the status of a transaction clear without overstating what has been verified. This beta is not for valuable trades.'}</p></div>
+          <div className="info-endnote"><LockKeyhole size={17}/><p>{help ? 'Avoid high-value trades. Never share a recovery phrase or private key with support.' : 'Veylora aims to make the status of a transaction clear without overstating what has been verified. This beta is not for valuable trades.'}</p></div>
         </div>
       </div>
       {!help && <section className="info-cta" data-scroll-reveal="0"><div><span className="eyebrow muted"><Sparkles size={12}/> CONTINUE EXPLORING</span><h2>Know what the system<br/>can actually prove.</h2><p>Review the settlement model or return to the market.</p></div><div className="info-cta-actions"><a className="primary" href="/dashboard">Open Elysium dashboard <ArrowUpRight size={14}/></a><a className="quiet" href="/">Return to market</a></div></section>}

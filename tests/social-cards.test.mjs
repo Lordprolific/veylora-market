@@ -23,8 +23,8 @@ test('payment share cards are static, asset-specific and point at the right depl
         const host = env === 'preview' ? 'example.vercel.app' : 'veyloramarket.xyz'
         assert.equal(html.match(/property="og:image"/g).length,1)
         assert.ok(html.includes('https://'+host+'/social/'+kind+'-v2.jpg?mono=3'))
-        assert.ok(html.includes((usdc ? 'USDC' : 'HYPE')+' on Elysium Mainnet'))
-        assert.doesNotMatch(html, /testnet|preview-v1|#vault\//i)
+        assert.ok(html.includes((usdc ? 'USDC' : 'HYPE')+' on Elysium.'))
+        assert.doesNotMatch(html, /testnet|elysium mainnet|preview-v1|#vault\//i)
       }
     }
   } finally { rmSync(dir,{recursive:true,force:true}) }

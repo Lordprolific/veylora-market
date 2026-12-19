@@ -42,7 +42,6 @@ function PublicRoutes(){
   },[])
   return <main>
     <article>
-      <small>ELYSIUM MAINNET</small>
       <h1>Public Bridge</h1>
       <p>Receive HYPE or USDCe on Elysium from {origins.length} networks.</p>
       <details><summary>Source networks</summary><ul>{origins.map(([id,name])=><li key={id}>{name}</li>)}</ul></details>

@@ -196,7 +196,6 @@
 }
 
 .vy-dash-top-actions { display:flex; align-items:center; gap:10px; position:relative; }
-.vy-dash-top-actions > .vy-dash-badge { background:var(--vey-panel); white-space:nowrap; }
 .vy-dash-notification { position:relative; }
 .vy-dash-bell { display:grid; place-items:center; position:relative; width:36px; height:36px; padding:0; border:1px solid var(--vey-line); border-radius:10px; background:var(--vey-panel); color:var(--vey-ink); cursor:pointer; }
 .vy-dash-bell:hover,.vy-dash-bell[aria-expanded=true] { border-color:var(--vey-muted); }
@@ -219,7 +218,6 @@
 .vy-dash-notification-live { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 @media(max-width:440px) {
   .vy-dash-top-actions { gap:6px; }
-  .vy-dash-top-actions > .vy-dash-badge { font-size:.59rem; padding-inline:6px; }
 }
 .vy-dash-notification-panel b,.vy-dash-notification-panel small,.vy-dash-notification-amount,
 .vy-dash-notification-heading h2,.vy-dash-notification-toast { line-height:1.4; }
@@ -305,15 +303,15 @@
 
 /* One dashboard toolbar with a shared baseline and full-size touch targets. */
 @media (max-width: 900px) {
-  .vy-dashboard .vy-dash-top { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+  .vy-dashboard .vy-dash-top { display:flex; flex-wrap:wrap; gap:8px; }
+  .vy-dashboard .vy-dash-top .vy-crumb-root{display:none}
   .vy-dashboard .vy-dash-top .vy-dash-top-actions {
     --toolbar-gap:clamp(4px,1.6vw,8px);
-    display:grid; grid-template-columns:minmax(0,1fr) 44px minmax(0,1.72fr);
-    gap:var(--toolbar-gap); width:100%; margin:0; align-items:center;
+    display:grid; grid-template-columns:44px minmax(0,1fr);
+    gap:var(--toolbar-gap); width:min(70%,220px);margin:0 0 0 auto;align-items:center;
   }
   .vy-dash-top-actions .vy-dash-notification { position:static; }
   .vy-dash-top-actions .vy-dash-notification>.vy-dash-bell,
-  .vy-dash-top-actions>.vy-dash-badge,
   .vy-dash-top-actions .vey-launch-button {
     box-sizing:border-box; height:44px; width:100%; justify-content:center;
     border-radius:10px; background:var(--vey-panel); color:var(--vey-ink);
@@ -324,11 +322,9 @@
   .vy-dash-top-actions .vey-launch-live { padding:0; font-size:inherit; min-height:0; }
   .vy-dash-top-actions .vey-launch-live::before { display:none; }
   .vy-dash-top-actions .vey-launch-panel,.vy-dash-top-actions .vy-dash-notification-panel { border-radius:12px; }
-  .vy-dash-top-actions .vy-network-asset { display:none; }
 }
 @media (max-width: 360px) {
   .vy-dash-top-actions .vey-launch-market svg { display:none; }
-  .vy-dash-top-actions>.vy-dash-badge { font-size:10.5px; }
 }
 
 /* Wallet home */
@@ -357,9 +353,6 @@
 .vy-dashboard .vy-dash-wallet-actions :is(button,a):last-child:nth-child(even){grid-column:1/-1}
 .vy-dashboard .vy-dash-wallet :focus-visible,.hype-vault .hype-vault-balance :focus-visible{outline:2px solid white;outline-offset:2px}
 .vy-dashboard .vy-dash-wallet p.vy-dash-wallet-message{font-size:13px;margin:0}
-.vy-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:20px}
-.vy-shortcuts a{display:flex;align-items:center;justify-content:center;gap:9px;border-radius:14px;background:var(--vey-panel);color:var(--vey-ink);font-size:14px;font-weight:550;text-decoration:none;padding:15px 3px}
-.vy-shortcuts a:hover{background:var(--vey-hover)}
 .vy-dashboard .vy-dash-vault-assets{gap:4px;background:var(--vey-panel);padding:4px;border-radius:14px;width:min(100%,380px)}
 .vy-dashboard .vy-dash-vault-assets a{flex:1;justify-content:center;border:0;border-radius:11px;color:var(--vey-ink)}
 .vy-dashboard .vy-dash-vault-assets a[aria-current]{background:var(--vey-ink);color:var(--vey-paper)}
@@ -371,7 +364,6 @@
 .hype-vault .hype-vault-controls{padding:clamp(17px,2.5vw,28px)}
 .hype-vault .hype-vault-connect{width:100%;min-height:48px}
 @media(max-width:680px){
-  .vy-shortcuts a{flex-direction:column;font-size:13px}
   .vy-dashboard .vy-dash-wallet-actions :is(.vy-dash-button,select){font-size:13px;padding-inline:5px;white-space:normal;text-align:center}
   .vy-dashboard .vy-dash-wallet-actions select{font-size:16px}
   .vy-dashboard .vy-dash-wallet-actions .vy-dash-button svg{flex:none}
@@ -382,3 +374,4 @@
 @media(max-width:360px){
   .vy-dashboard .vy-dash-wallet-actions .vy-dash-button svg{display:none}
 }
+.vy-crumb-root{display:inline-flex;align-items:center;gap:8px}

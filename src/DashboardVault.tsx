@@ -30,7 +30,7 @@ const actionDescriptions: Record<VaultView, string> = {
   invoice: `Create a payment request with a fixed ${asset} amount.`,
   giveaway: `Create a single-use private ${asset} claim link.`,
   deposit: `Move ${asset} from your wallet into your private balance.`,
-  withdraw: 'Withdraw to an Elysium mainnet address. The destination and amount are public.',
+  withdraw: 'Withdraw to an Elysium address. The destination and amount are public.',
 }
 function errorCopy(err: unknown) {
   const message = networkMessage(err) ?? (err instanceof Error ? err.message.split('\n')[0] : '')
@@ -547,7 +547,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
     void withStatus(async id => {
       await vault.reconcileHash(hash)
       const next = await vault.refresh()
-      if (epoch.current === id) { setSnapshot(next); setNotice('The matching mainnet transaction was verified.') }
+      if (epoch.current === id) { setSnapshot(next); setNotice('The matching transaction was verified.') }
     })
   }
   function copyClaimShare(hash: string, ticket: string, kind: 'claim' | 'giveaway') {
@@ -596,13 +596,12 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
   return <section className="hype-vault" aria-labelledby="hype-vault-title">
     <div className="hype-vault-intro">
       <h2 id="hype-vault-title"><ShieldCheck size={17} aria-hidden="true"/> Private payments</h2>
-      <span className="hype-vault-status">Elysium Mainnet · Real funds</span>
     </div>
     <div className="hype-vault-split">
       <div className="hype-vault-balance">
         <span>Private {asset} balance</span>
         <strong>{snapshot ? snapshot.balance : '—'} <small>{asset}</small></strong>
-        <p>{snapshot ? 'Keep this browser and site address. Clearing site data can permanently lose your funds.' : 'A balance appears only after a verified mainnet connection.'}</p>
+        <p>{snapshot ? 'Keep this browser and site address. Clearing site data can permanently lose your funds.' : 'Connect your wallet to see your balance.'}</p>
         {snapshot?.payroll?.plans.some(p=>p.due<=new Date().toISOString().slice(0,10)&&p.end>=new Date().toISOString().slice(0,10)) && !link && <button disabled={busy} onClick={()=>setMode('payroll')}>Payroll due · Review</button>}
         {config && vault && <button type="button" className="hype-vault-button" disabled={busy} onClick={refresh}>Refresh balance</button>}
         {vault?.sessionOnly && !link && <button type="button" disabled={busy} onClick={()=>void connect()}>Connect wallet for deposits and withdrawals</button>}
@@ -617,7 +616,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
             <button type="button" disabled={busy} onClick={()=>setReviewDismissed(false)}>Review link</button>
             <button type="button" disabled={busy} onClick={removeCurrentEntry}>Clear link</button>
           </div>}
-        {!config ? <div className="hype-vault-state"><b>Mainnet payments not enabled</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the mainnet vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Connect on Elysium Mainnet</b><p>Real funds and gas fees apply. A third-party relay processes private transfers and withdrawals. Use this browser and site address to access your Vault. Clearing site data can permanently lock you out of your funds.</p>
+        {!config ? <div className="hype-vault-state"><b>Payments unavailable</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the mainnet vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Open your Vault</b><p>Gas fees apply. A third-party relay processes private transfers and withdrawals. Use this browser and site address to access your Vault. Clearing site data can permanently lock you out of your funds.</p>
           {!vault && <button type="button" className="hype-vault-button hype-vault-connect" disabled={busy} onClick={()=>void connect()}>{busy ? 'Opening Vault…' : 'Connect wallet to Vault'}</button>}
         </div> : <>
           {tools && mode==='payroll' && (vault?.sessionOnly?<button onClick={()=>void connect()}>Connect wallet for payroll</button>:<>
@@ -640,7 +639,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
           {snapshot.pending ? <form className="hype-vault-form" onSubmit={checkHash}>
             {snapshot.pending === 'receive' && checkClaimButton}
             <p>A previous operation is awaiting verification. If it landed, enter its transaction hash. Do not retry or clear browser data while it is unresolved.</p>
-            <label>Mainnet transaction hash<input name="hash" required maxLength={66} autoComplete="off"/></label>
+            <label>Transaction hash<input name="hash" required maxLength={66} autoComplete="off"/></label>
             <button type="submit" className="hype-vault-button" disabled={busy}>Verify transaction</button>
           </form> : mode !== 'invoice' && mode!=='payroll' && mode!=='funds' && !link && (!vault?.sessionOnly || mode === 'receive') && <form className="hype-vault-form" key={mode + (invoice?.id ?? (claim ? ':claim' : ''))} onSubmit={submit}>
             {mode === 'pay' && <label>Recipient’s receive tag<input name="recipient" maxLength={1700} autoComplete="off" required placeholder={VEYLORA_RECEIVE_PREFIX + '…'} readOnly={!!invoice} defaultValue={invoice?.recipient}/></label>}
@@ -708,7 +707,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
               {!invoice && <button type="button" aria-label="Close" autoFocus disabled={busy} onClick={()=>setReviewDismissed(true)}><X size={17}/></button>}
             </div>
             <div className="vl-art" aria-hidden="true"/>
-            <div className="vl-chain">{asset} · Elysium Mainnet</div>
+            <div className="vl-chain">{asset}</div>
             <h3 id="hype-vault-review-title">{invoice ? 'Review payment request' : giveaway ? 'Private giveaway' : 'Private payment'}</h3>
             <p>{invoice
               ? 'Check the amount and the recipient’s receive tag before you pay.'

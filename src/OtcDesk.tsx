@@ -64,7 +64,7 @@ export default function OtcDesk({ markets, selectedId, isRefreshing, loadError, 
     </div>
     <main className="otc-main">
       <div className="otc-intro">
-        <div><div className="otc-kicker"><i className="otc-dot"/> {readOnly ? 'READ ONLY' : 'ELYSIUM MAINNET'}</div><h1>Request board</h1></div>
+        <div>{readOnly && <div className="otc-kicker">READ ONLY</div>}<h1>Request board</h1></div>
         <button className="otc-create" type="button" onClick={() => onCreate(segment === 'all' ? 'otc' : segment)}><Plus size={17}/> Request a quote</button>
       </div>
       <div className="otc-viewbar" aria-label="Request view">
@@ -90,7 +90,7 @@ export default function OtcDesk({ markets, selectedId, isRefreshing, loadError, 
           {loadError && <div className="otc-warning" role="status">{loadError}</div>}
           {mine && readOnly ? <div className="otc-empty"><LockKeyhole size={20}/><h3>My Desk is read-only</h3><p>Wallet sign-in is disabled. You can still browse the request board and review both request forms.</p></div>
             : mine && !hasSession ? <div className="otc-empty"><LockKeyhole size={20}/><h3>Connect to open your desk</h3><p>See requests created with your wallet-linked Veylora account.</p><button type="button" className="otc-control" onClick={onConnect} disabled={walletBusy}>Connect wallet</button></div>
-            : rows.length ? <div className="otc-table-wrap"><table className="otc-table"><caption className="otc-sr">Elysium Mainnet requests</caption>
+            : rows.length ? <div className="otc-table-wrap"><table className="otc-table"><caption className="otc-sr">Quote requests</caption>
               <thead><tr><th scope="col">Request / asset</th><th scope="col">Side</th><th scope="col">Size / scope</th><th scope="col">Deadline</th><th scope="col">Status</th></tr></thead>
               <tbody>{rows.map(row => {
                 const terms = readQuoteTerms(row), status = requestState(row, now)
@@ -103,7 +103,7 @@ export default function OtcDesk({ markets, selectedId, isRefreshing, loadError, 
                 </tr>
               })}</tbody>
             </table></div> : <div className="otc-empty"><Search size={19}/><h3>{isRefreshing ? 'Loading requests' : loadError ? 'Requests could not be loaded' : 'No matching requests'}</h3>
-              <p>{isRefreshing ? 'Checking the mainnet marketplace.' : loadError ? 'Try refreshing the board.' : needle || openOnly || segment !== 'all' ? 'Clear the filters to see more results.' : 'A new request will appear here after it’s published.'}</p>
+              <p>{isRefreshing ? 'Checking the marketplace.' : loadError ? 'Try refreshing the board.' : needle || openOnly || segment !== 'all' ? 'Clear the filters to see more results.' : 'A new request will appear here after it’s published.'}</p>
               {(needle || openOnly || segment !== 'all') && <button className="otc-control" type="button" onClick={() => { setQuery(''); setOpenOnly(false); setSegment('all') }}>Clear filters</button>}
             </div>}
         </section>
@@ -132,7 +132,7 @@ function DealRoom({ row, now, onClose, titleRef }: { row: Market; now: number; o
       {terms?.kind === 'brief' && <><h3>Deliverables</h3><p>{terms.deliverables}</p><h3>Evaluation criteria</h3><p>{terms.criteria}</p></>}
       {(!terms || terms.notes) && <><h3>{terms ? 'Notes' : 'Published terms'}</h3><p>{terms ? terms.notes : row.description}</p></>}
     </div>
-    <div className="otc-visibility"><LockKeyhole size={16}/><div><strong>Visible on the mainnet marketplace</strong><p>These terms are public. This view does not collect private messages or quotes.</p></div></div>
+    <div className="otc-visibility"><LockKeyhole size={16}/><div><strong>Visible on the marketplace</strong><p>These terms are public. This view does not collect private messages or quotes.</p></div></div>
     <div className="otc-lifecycle"><div className="otc-kicker">DEAL PROGRESS</div><ol><li><Check size={14}/> Request published</li><li><Clock3 size={14}/> Live quotes unavailable</li><li><LockKeyhole size={14}/> Settlement unavailable</li></ol></div>
   </div>
 }
@@ -145,7 +145,7 @@ export function QuoteTicket({ initialCategory, deadline, busy, verified, readOnl
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { const dialog = ref.current; dialog?.showModal(); return () => { dialog?.close() } }, [])
   return <dialog ref={ref} className="otc-ticket" aria-labelledby="otc-ticket-title" onCancel={e => { e.preventDefault(); if (!busy) onClose() }}>
-    <div className="otc-ticket-head"><div><div className="otc-kicker">ELYSIUM MAINNET</div><h2 id="otc-ticket-title">Request a quote</h2></div><button className="otc-icon" type="button" aria-label="Close" onClick={onClose} disabled={busy}><X size={18}/></button></div>
+    <div className="otc-ticket-head"><div><h2 id="otc-ticket-title">Request a quote</h2></div><button className="otc-icon" type="button" aria-label="Close" onClick={onClose} disabled={busy}><X size={18}/></button></div>
     <form onSubmit={onSubmit}>
       <label>Deal category<select name="category" value={category} onChange={e => setCategory(e.target.value as DealCategory)}>{sections.slice(1).map(([id,label]) => <option key={id} value={id}>{label}</option>)}</select></label>
       <div key={category} className="otc-ticket-fields">{category === 'otc' ? <>
@@ -162,7 +162,7 @@ export function QuoteTicket({ initialCategory, deadline, busy, verified, readOnl
       <label>Public notes (optional)<textarea name="notes" rows={2} maxLength={1200} placeholder="Only include terms you want published."/></label>
       <div className="otc-visibility"><LockKeyhole size={16}/><div><strong>Public request, no payment</strong><p>Everyone can see these details. Keep private information out. Signing verifies your wallet without sending HYPE.</p></div></div>
       {message && <p className="otc-warning" role="status">{message}</p>}
-      <button type="submit" className="otc-create" disabled={busy || readOnly}>{readOnly ? 'Publishing disabled' : busy ? 'Publishing…' : verified ? 'Publish mainnet request' : 'Verify wallet & publish'} <ChevronRight size={16}/></button>
+      <button type="submit" className="otc-create" disabled={busy || readOnly}>{readOnly ? 'Publishing disabled' : busy ? 'Publishing…' : verified ? 'Publish request' : 'Verify wallet & publish'} <ChevronRight size={16}/></button>
     </form>
   </dialog>
 }

@@ -36,7 +36,7 @@
 .otc-kicker{font:600 10px/1.25 var(--vey-sans);letter-spacing:.1em;color:var(--otc-muted)}
 .otc-intro .otc-kicker{display:flex;align-items:center;gap:8px;color:#d0d2d6;letter-spacing:.14em}
 .otc-intro .otc-dot{background:currentColor}
-.otc-intro h1{font-size:clamp(2rem,5vw,3.5rem);line-height:1.08;letter-spacing:-.05em;font-weight:600;margin:10px 0 0}
+.otc-intro h1{font-size:clamp(2rem,5vw,3.5rem);line-height:1.08;letter-spacing:-.05em;font-weight:600;margin:0}
 .otc-intro button.otc-create{background:white;color:#111;border:0;border-radius:11px;min-height:44px;font-size:14px}
 .otc-intro button:focus-visible{outline-color:white}
 .otc-create,.otc-control,.otc-icon{display:inline-flex;flex:none;justify-content:center;align-items:center;gap:8px;min-height:42px;padding:0 12px;border:1px solid var(--otc-line);border-radius:6px;color:var(--otc-ink);background:var(--otc-panel)}
@@ -117,7 +117,7 @@
 .otc-ticket{width:min(100% - 24px,530px);max-height:calc(100dvh - 30px);border:1px solid var(--otc-line);border-radius:10px;padding:20px;overflow:auto}
 .otc-ticket::backdrop{background:#06070bbd}
 .otc-ticket-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:16px}
-.otc-ticket-head h2{font-size:26px;letter-spacing:-.036em;margin:6px 0 0}
+.otc-ticket-head h2{font-size:26px;letter-spacing:-.036em;margin:0}
 .otc-ticket form,.otc-ticket-fields{display:grid;gap:12px}.otc-ticket label{font-size:13px;display:grid;gap:5px}.otc-ticket label small{color:var(--otc-muted)}
 .otc-ticket input,.otc-ticket select,.otc-ticket textarea{color:var(--otc-ink);background:var(--otc-panel);border:1px solid var(--otc-line);border-radius:5px;min-height:40px;padding:8px;width:100%;color-scheme:inherit}
 .otc-ticket textarea{resize:vertical}.otc-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}

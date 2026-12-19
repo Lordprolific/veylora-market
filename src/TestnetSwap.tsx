@@ -33,7 +33,7 @@ export default function TestnetSwap({wallet, wallets, onWalletChange, onConnecte
       const result = await submitTestnetSwap(quote, wallet.provider, account)
       setQuote(null)
       if (result.expiredAttemptCleared) { setRecoveryHash(''); setMessage(expiredSwapMessage); return }
-      setMessage(result.confirmed ? 'Mainnet swap confirmed. See your wallet for the receipt.' : 'Submitted. Check the same hash in your wallet before retrying: ' + result.hash)
+      setMessage(result.confirmed ? 'Swap confirmed. See your wallet for the receipt.' : 'Submitted. Check the same hash in your wallet before retrying: ' + result.hash)
     } catch (error) {
       if (error instanceof PreviousSwapNeedsReview) {
         if (recovery.current) recovery.current.open = true
@@ -49,7 +49,6 @@ export default function TestnetSwap({wallet, wallets, onWalletChange, onConnecte
   }
   return <section className="bridge-swap" aria-labelledby="swap-heading">
     <div className="bridge-lead">
-      <div className="bridge-mono bridge-accent">ELYSIUM MAINNET</div>
       <h1 id="swap-heading">Swap</h1>
       <p>Swap HYPE and USDC in your connected wallet.</p>
     </div>
@@ -70,7 +69,7 @@ export default function TestnetSwap({wallet, wallets, onWalletChange, onConnecte
           <input id="test-swap-amount" inputMode="decimal" placeholder="0.0" maxLength={24} value={amount} disabled={busy} required onChange={event=>{setAmount(event.target.value);setQuote(null);setMessage('')}}/>
         </div>
         <dl className="bridge-details" aria-live="polite">
-          <div><dt><ArrowDown size={14} aria-hidden="true"/> Mainnet pool quote</dt><dd>{quote ? swapOutput(quote) : '—'} {to}</dd></div>
+          <div><dt><ArrowDown size={14} aria-hidden="true"/> Pool quote</dt><dd>{quote ? swapOutput(quote) : '—'} {to}</dd></div>
           {quote && <div><dt>Minimum receive</dt><dd>{swapOutput(quote, true)} {to}</dd></div>}
         </dl>
         {quote && <p className="bridge-hint">Public swap · 1% slippage limit. USDC may require separate token and Permit2 approvals.</p>}
