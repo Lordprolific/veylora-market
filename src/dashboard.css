@@ -363,7 +363,8 @@
   .vy-dashboard .vy-dash-wallet-actions .vy-dash-button svg{flex:none}
   .vy-dashboard .vy-dash-wallet{margin-bottom:12px}
 }
-.hype-vault-panel-title h3:focus-visible{outline:2px solid var(--hv-muted);outline-offset:4px;border-radius:5px}
+/* Navigation focuses the static heading for screen readers. Keep rings on interactive controls. */
+.hype-vault-panel-title h3[tabindex="-1"]:focus{outline:none}
 @media(max-width:360px){
   .vy-dashboard .vy-dash-wallet-actions .vy-dash-button svg{display:none}
 }
