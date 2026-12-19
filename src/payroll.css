@@ -16,3 +16,28 @@
 .pr input[type=file]::file-selector-button{background:var(--hv-panel);color:var(--hv-fg);border:1px solid var(--hv-rule);border-radius:8px;padding:7px 10px}
 .pr label,.pr details,.pr-list>div>*{min-width:0;overflow-wrap:anywhere}
 .pr textarea{resize:vertical;font-family:inherit}
+.pr-entry,.pr-person,.pr-total {display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.pr-entry svg {width:17px;height:17px;flex:none;vertical-align:middle}
+.hype-vault .pr-entry button {display:flex;align-items:center;justify-content:center;gap:7px;min-height:46px;font-size:14px;font-weight:550}
+.pr-method,.pr-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pr-method {padding:4px;gap:3px;background:var(--hv-panel);border:1px solid var(--hv-rule);border-radius:16px}
+.hype-vault .pr-method button {border:0;background:transparent;color:var(--hv-muted);padding:6px;font-size:13px;min-height:44px}
+.hype-vault .pr-method button[aria-pressed=true]{color:var(--hv-on-primary);background:var(--hv-primary);box-shadow:0 2px 6px #0001}
+.pr-person {padding:16px;border-radius:18px;border:1px solid var(--hv-rule);background:var(--hv-panel)}
+.pr-line {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pr-line strong {font-size:16px;font-weight:600;letter-spacing:-.025em}
+.hype-vault .pr-line button {width:44px;min-height:44px;margin:-9px -9px -9px 0;border:0;background:transparent}
+.hype-vault .pr-entry input:not([type=checkbox]),.hype-vault .pr-entry select,.hype-vault .pr-entry textarea {font-size:16px;min-height:46px;border-radius:12px}
+.hype-vault .pr-entry input[hidden]{display:none}
+.hype-vault .pr-entry .pr-add {border:1px dashed var(--hv-muted);border-radius:14px}
+.pr-entry :focus-visible {outline:2px solid var(--hv-fg);outline-offset:2px}
+.pr-total {border-radius:18px;padding:18px;color:var(--hv-on-primary);background:var(--hv-primary);gap:9px;font-size:13px;font-variant-numeric:tabular-nums}
+.pr-total strong {font-size:clamp(26px,4vw,38px);letter-spacing:-.045em;font-weight:550}
+.pr-total strong small {font-size:15px;letter-spacing:0}
+.pr-total>small {font-size:13px;line-height:1.45}
+.pr-breakdown {max-height:14rem;overflow:auto;border-top:1px solid color-mix(in srgb,currentColor 24%,transparent);padding-top:5px}
+.pr-breakdown .pr-line {padding:6px 0}
+.pr-breakdown b {text-align:right;font-weight:550}
+.hype-vault .pr-person p {font-size:13px}
+.hype-vault .pr .hype-vault-check input[type=checkbox]{flex:0 0 22px;width:22px;height:22px;min-height:22px;accent-color:var(--hv-primary)}
+@media(max-width:370px){.pr-fields{grid-template-columns:minmax(0,1fr)}.pr-method svg{display:none}.pr-person{padding:12px}}

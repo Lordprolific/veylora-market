@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { parsePayroll, report, today, total, unfinished, type Change, type Payee, type Plan } from './lib/payroll'
+import { PayrollEntry } from './PayrollEntry'
+import { report, today, total, unfinished, type Change, type Payee, type Plan } from './lib/payroll'
 import type { HypeVault, HypeVaultSnapshot } from './lib/hype-vault'
 import type { VaultPaymentAsset } from './lib/vault-payment-assets'
 import './payroll.css'
@@ -17,8 +18,9 @@ function download(data:string,name:string){
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),10000)
 }
-export function Payroll({asset,snapshot,vault,busy,perform,update,share}:VaultTools & {share:(hash:string,ticket:string)=>void}){
-  const [csv,setCsv]=useState('')
+export function Payroll(props:VaultTools & {share:(hash:string,ticket:string)=>void}){
+  const {asset,snapshot,vault,busy,perform,update,share}=props
+  const [revision,setRevision]=useState(0)
   const [draft,setDraft]=useState<Plan>()
   const [approved,setApproved]=useState('')
   const [running,setRunning]=useState(false)
@@ -37,7 +39,7 @@ export function Payroll({asset,snapshot,vault,busy,perform,update,share}:VaultTo
       if(!active())return
       update({payroll})
       setApproved('')
-      if('save' in change){setDraft(undefined);setCsv('')}
+      if('save' in change){setDraft(undefined);setRevision(r=>r+1)}
     })
   }
   function pay(){
@@ -97,20 +99,12 @@ export function Payroll({asset,snapshot,vault,busy,perform,update,share}:VaultTo
       <button type="button" onClick={()=>download(report(b,asset),'Payroll-'+asset+'-'+b.due)}>Export CSV report</button>
     </details>)}
     {!current&&<section>
-      <strong>New payroll · {asset}</strong>
-      {!draft?<><p>Use a unique name, an amount and a receive tag. Enter LINK for a single-use claim link. Up to 100 rows.</p>
-        <button type="button" onClick={()=>download('name,amount,destination\r\n','VeyLora-payroll-template')}>Download CSV template</button>
-        <label>Upload CSV<input disabled={busy} type="file" accept=".csv,text/csv" onChange={e=>{
-          const f=e.target.files?.[0];e.target.value=''
-          if(f)perform(async active=>{setCsv('');if(f.size>400000)throw Error('File too large. Split into smaller batches.')
-            const data=await f.text();if(active())setCsv(data)})
-        }}/></label>
-        <label>Or paste CSV<textarea spellCheck={false} autoCapitalize="off" disabled={busy} rows={4} maxLength={400000} value={csv} placeholder={'name,amount,destination\nAlex,0.01,LINK'} onChange={e=>setCsv(e.target.value)}/></label>
-        <button className="hype-vault-button" disabled={busy||!csv.trim()} type="button" onClick={()=>perform(async()=>{
-          const rows=parsePayroll(csv,asset)
-          if(rows.some(r=>r.destination===snapshot.receiveTag))throw Error('Remove your own Vault from this payroll.')
-          setDraft({rows,id:crypto.randomUUID(),due:today(),end:today(),frequency:'once',cap:total(rows,asset),anchor:1})
-        })}>Review list</button></>:<>
+      {draft&&<strong>Review payroll · {asset}</strong>}
+      <div hidden={!!draft}>
+        <PayrollEntry key={revision} {...props} download={download} review={rows=>
+          setDraft({rows,id:crypto.randomUUID(),due:today(),end:today(),frequency:'once',cap:total(rows,asset),anchor:1})}/>
+      </div>
+      {draft&&<>
         {summary(draft.rows)}
         {rows(draft.rows)}
         <label>Frequency<select value={draft.frequency} onChange={e=>setDraft({...draft,frequency:e.target.value as Plan['frequency']})}>

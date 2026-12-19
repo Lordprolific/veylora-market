@@ -28,6 +28,13 @@ function fields(line:string) {
   if(cells.length!==3) throw Error('Expected name, amount and destination.')
   return cells
 }
+export function payrollTemplate(asset:VaultPaymentAsset){
+  const amounts=asset==='USDC'?['50','100','75']:['0.01','0.02','0.015']
+  return ['name,amount,destination',
+    'EXAMPLE - Daniel,'+amounts[0]+',LINK',
+    'EXAMPLE - Sarah,'+amounts[1]+',PASTE_RECEIVE_TAG_HERE',
+    'EXAMPLE - Michael,'+amounts[2]+',LINK',''].join('\r\n')
+}
 export function parsePayroll(csv:string,asset:VaultPaymentAsset):Payee[] {
   if(csv.length>400000) throw Error('Split this file into smaller batches.')
   const [header,...lines]=csv.trim().split(/\r?\n/)
@@ -37,6 +44,7 @@ export function parsePayroll(csv:string,asset:VaultPaymentAsset):Payee[] {
   return lines.map((line,i)=>{
     try {
       const [name,value,dest]=fields(line)
+      if(/^example\s*-/i.test(name)||dest==='PASTE_RECEIVE_TAG_HERE')throw Error('Replace or delete every example row before review.')
       if(!/^[\p{L}\p{N}][\p{L}\p{N} .,'_()-]{0,63}$/u.test(name)) throw Error('Use a short name or employee ID.')
       const tag=sdkReceiveTag(dest)
       if(dest!=='LINK' && (!tag || !isReceiveTag(tag))) throw Error('Provide a valid receive tag or explicitly enter LINK.')

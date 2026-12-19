@@ -60,3 +60,15 @@ test('proof preflight binds deal, expiry, asset and amount, rejects duplicate in
  a.publicSignals[5]='7'
  assert.throws(()=>inspectFunds(JSON.stringify(a),t,200))
 })
+
+test('templates show asset-specific examples and reject leftover sample rows',async()=>{
+ const {payrollTemplate}=await import('../src/lib/payroll.ts')
+ for(const asset of ['USDC','HYPE']){
+   const template=payrollTemplate(asset)
+   assert.ok(template.includes(asset==='USDC'?',50,LINK':',0.01,LINK'))
+   for(const line of template.trim().split('\r\n').slice(1)){
+     assert.throws(()=>parsePayroll(csv+line,asset),/example row/)
+   }
+   assert.throws(()=>parsePayroll(csv+'A,0.01,PASTE_RECEIVE_TAG_HERE',asset),/example row/)
+ }
+})

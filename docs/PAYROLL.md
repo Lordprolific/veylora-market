@@ -4,7 +4,9 @@ From Vault choose Payroll, or Menu → Payroll on mobile. Choose the correct Vau
 
 ## Payroll
 
-Upload a UTF-8 CSV with the header `name,amount,destination`. Enter a unique staff ID, a decimal amount and either a verified receive tag or the literal `LINK`. Review amounts and tags privately. A link is a bearer credential. The first claimant can spend it. Copy each link from the matching row and send it securely. Inbox transfers require the recipient to open their original Vault to collect. A confirmed row means the transfer settled, not that the recipient collected it.
+Manual entry opens first on phones. Add recipients individually and choose Private inbox or Claim link for each one. The summary shows the amounts, delivery methods and exact total for the selected list. Switching tabs keeps both drafts separate. Only the visible list goes to review.
+
+For larger batches, open Import CSV. Replace or delete all sample rows, including the EXAMPLE prefixes and receive tag placeholder. Upload or paste a UTF-8 CSV with the header `name,amount,destination`. Enter a unique staff ID, a decimal amount and either a verified receive tag or the literal `LINK`. Review amounts and tags privately. A link is a bearer credential. The first claimant can spend it. Copy each link from the matching row and send it securely. Inbox transfers require the recipient to open their original Vault to collect. A confirmed row means the transfer settled, not that the recipient collected it.
 
 Schedule one payment run, or repeat weekly, every two weeks or monthly. Dates use UTC. Monthly schedules clamp to the last day of a short month and return to the original day. The Vault shows due runs locally. Review starts a batch, skips elapsed periods and advances the reminder. No background signing. The end date limits starting a run. Stopping an existing run does not cancel future reminders.
 
