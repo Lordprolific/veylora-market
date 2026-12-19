@@ -1,0 +1,18 @@
+.pr,.pr section,.pr-list {display:grid;gap:14px;min-width:0;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+.pr section,.pr-list>div {padding:16px 0;border-top:1px solid color-mix(in srgb,currentColor 23%,transparent)}
+.pr-list {max-height:22rem;overflow:auto;gap:0}
+.pr-list>div {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px;font-variant-numeric:tabular-nums}
+.pr-list details,.pr-list button {grid-column:1/-1}
+.pr summary {cursor:pointer;padding:8px 0}
+.pr input:not([type=checkbox]),.pr select,.pr textarea,.pr button{min-width:0;max-width:100%;box-sizing:border-box;font-size:16px}
+.pr button{padding:12px 16px;cursor:pointer;border-radius:12px;border:1px solid currentColor}
+.pr button:disabled{opacity:.55;cursor:default}
+.pr code{white-space:pre-wrap;word-break:break-all}
+.pr-summary{display:grid;gap:6px;border-radius:16px;padding:18px;background:var(--hv-primary);color:var(--hv-on-primary)}
+.pr-summary strong{font-size:clamp(26px,3vw,38px);letter-spacing:-.04em;line-height:1.1}
+.pr-summary strong small{font-size:16px;letter-spacing:0}
+.pr small{font-variant-numeric:tabular-nums}
+.pr-list small{color:var(--hv-muted)}
+.pr input[type=file]::file-selector-button{background:var(--hv-panel);color:var(--hv-fg);border:1px solid var(--hv-rule);border-radius:8px;padding:7px 10px}
+.pr label,.pr details,.pr-list>div>*{min-width:0;overflow-wrap:anywhere}
+.pr textarea{resize:vertical;font-family:inherit}

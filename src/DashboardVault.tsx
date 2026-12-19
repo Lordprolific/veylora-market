@@ -1,3 +1,5 @@
+import { Payroll, type VaultTools } from './Payroll'
+import { Funds } from './Funds'
 import './claim-card.css'
 import { networkMessage } from './lib/public-rpc'
 import { giveawayMode, type ClaimLockMode } from './lib/vault-giveaway'
@@ -21,6 +23,8 @@ const config = readHypeVaultConfig()
 const asset = config?.asset ?? 'HYPE'
 const decimals = vaultPaymentAssets[asset].decimals
 const actionDescriptions: Record<VaultView, string> = {
+  payroll:'Schedule and approve private payouts.',
+  funds:'Prove a minimum balance for a counterparty.',
   pay: `Pay someone directly from a private ${asset} balance.`,
   receive: 'Share your receive tag or claim an encrypted payment.',
   invoice: `Create a payment request with a fixed ${asset} amount.`,
@@ -422,7 +426,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
               return { ...current, notes, pending: null,
                 balance: formatUnits(notes.reduce((sum, note) => sum + parseUnits(note.amount, decimals), 0n), decimals) }
             })
-            setNotice('Invoice payment received in your private Vault.')
+            setNotice('Payment received in your private Vault.')
           }
         }
         if (refreshNeeded && !stopped && epoch.current === id && !running.current) {
@@ -583,7 +587,12 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
     void navigator.clipboard.writeText(value).then(() => setNotice(label)).catch(() => setError('Copy was blocked. Select and copy the field manually.'))
   }
 
-  const shownOutbox = snapshot?.outbox.filter(entry => mode === 'giveaway' ? giveawayMode(entry.ticket) : !giveawayMode(entry.ticket)) ?? []
+  const tools:VaultTools|null=vault && snapshot && visible && !link && !snapshot.pending ? {
+    vault,snapshot,busy,asset,
+    perform:action=>void withStatus(id=>action(()=>epoch.current===id)),
+    update:patch=>setSnapshot(prev=>prev?{...prev,...patch}:prev)
+  }:null
+  const shownOutbox = snapshot?.outbox.filter(entry => !entry.payroll).filter(entry => mode === 'giveaway' ? giveawayMode(entry.ticket) : !giveawayMode(entry.ticket)) ?? []
   return <section className="hype-vault" aria-labelledby="hype-vault-title">
     <div className="hype-vault-intro">
       <div className="hype-vault-ident"><ShieldCheck size={18} aria-hidden="true"/> Veylora Vault</div>
@@ -596,6 +605,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
         <span>Private {asset} balance</span>
         <strong>{snapshot ? snapshot.balance : '—'} <small>{asset}</small></strong>
         <p>{snapshot ? 'Keep this browser and site address. Clearing site data can permanently lose your funds.' : 'A balance appears only after a verified mainnet connection.'}</p>
+        {snapshot?.payroll?.plans.some(p=>p.due<=new Date().toISOString().slice(0,10)&&p.end>=new Date().toISOString().slice(0,10)) && !link && <button disabled={busy} onClick={()=>setMode('payroll')}>Payroll due · Review</button>}
         {config && vault && <button type="button" className="hype-vault-button" disabled={busy} onClick={refresh}>Refresh balance</button>}
         {vault?.sessionOnly && !link && <button type="button" disabled={busy} onClick={()=>void connect()}>Connect wallet for deposits and withdrawals</button>}
       </div>
@@ -612,6 +622,11 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
         {!config ? <div className="hype-vault-state"><b>Mainnet payments not enabled</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the mainnet vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Connect on Elysium Mainnet</b><p>Real funds and gas fees apply. A third-party relay processes private transfers and withdrawals. Use this browser and site address to access your Vault. Clearing site data can permanently lock you out of your funds.</p>
           {!vault && <button type="button" className="hype-vault-button hype-vault-connect" disabled={busy} onClick={()=>void connect()}>{busy ? 'Opening Vault…' : 'Connect wallet to Vault'}</button>}
         </div> : <>
+          {tools && mode==='payroll' && (vault?.sessionOnly?<button onClick={()=>void connect()}>Connect wallet for payroll</button>:<>
+            <Payroll key={snapshot.receiveTag} {...tools} share={(hash,ticket)=>preparedClaimShare?.hash===hash?copy(preparedClaimShare.url,'Claim link copied.'):copyClaimShare(hash,ticket,'giveaway')}/>
+            {preparedClaimShare && snapshot.outbox.some(e=>e.payroll&&e.hash===preparedClaimShare.hash)&&<label>Private link · {preparedClaimShare.hash.slice(-8)}<input readOnly value={preparedClaimShare.url} onFocus={e=>e.target.select()}/></label>}
+          </>)}
+          {tools && mode==='funds' && <Funds key={snapshot.receiveTag} {...tools}/>}
           {mode === 'receive' && !claim && <div className="hype-vault-share">
             <label htmlFor="hype-vault-tag">Your receive tag</label>
             <div><input id="hype-vault-tag" readOnly value={snapshot.receiveTag}/><button type="button" onClick={()=>copy(snapshot.receiveTag,'Receive tag copied.')}>Copy</button></div>
@@ -629,7 +644,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
             <p>A previous operation is awaiting verification. If it landed, enter its transaction hash. Do not retry or clear browser data while it is unresolved.</p>
             <label>Mainnet transaction hash<input name="hash" required maxLength={66} autoComplete="off"/></label>
             <button type="submit" className="hype-vault-button" disabled={busy}>Verify transaction</button>
-          </form> : mode !== 'invoice' && !link && (!vault?.sessionOnly || mode === 'receive') && <form className="hype-vault-form" key={mode + (invoice?.id ?? (claim ? ':claim' : ''))} onSubmit={submit}>
+          </form> : mode !== 'invoice' && mode!=='payroll' && mode!=='funds' && !link && (!vault?.sessionOnly || mode === 'receive') && <form className="hype-vault-form" key={mode + (invoice?.id ?? (claim ? ':claim' : ''))} onSubmit={submit}>
             {mode === 'pay' && <label>Recipient’s receive tag<input name="recipient" maxLength={1700} autoComplete="off" required placeholder={VEYLORA_RECEIVE_PREFIX + '…'} readOnly={!!invoice} defaultValue={invoice?.recipient}/></label>}
             {(mode === 'pay' || mode === 'deposit' || mode === 'giveaway') && <label>Amount in {asset}<input name="amount" inputMode="decimal" maxLength={27} autoComplete="off" placeholder="0.00" readOnly={mode === 'pay' && !!invoice} defaultValue={mode === 'pay' ? invoice?.amount : undefined} required/></label>}
             {mode === 'giveaway' && <>

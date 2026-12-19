@@ -33,8 +33,8 @@ const sections = [
   { id: 'activity', name: 'Activity', icon: Activity, title: 'Activity', description: 'A record of HYPE requests and offers from your marketplace account.' },
 ] as const
 type Section = typeof sections[number]['id']
-const mobileVaultActions = configuredVaultActions.filter(action => action.key !== 'deposit' && action.key !== 'withdraw')
-const secondaryVaultActions = configuredVaultActions.filter(action => action.key === 'deposit' || action.key === 'withdraw')
+const mobileVaultActions = configuredVaultActions.filter(action => ['pay','receive','invoice','giveaway'].includes(action.key))
+const secondaryVaultActions = configuredVaultActions.filter(action => !mobileVaultActions.includes(action))
 const vaultHref = (view: VaultView) => view === 'pay' ? vaultPath : vaultPath + vaultViewHash(view)
 const dealViews = ['Requests', 'Offers', 'Settlement'] as const
 type DealView = typeof dealViews[number]

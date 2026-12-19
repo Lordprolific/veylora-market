@@ -42,7 +42,7 @@ export function applyClaimChecks(j: VaultJournal, checks: ClaimCheck[], asset: V
     if (result.claimed) {
       j.activity = addPaymentActivity(j.activity, {
         id: 'claimed:' + entry.hash, direction: 'claimed',
-        kind: giveawayMode(entry.ticket) ? 'giveaway' : 'payment',
+        kind: !entry.payroll && giveawayMode(entry.ticket) ? 'giveaway' : 'payment',
         amount: formatUnits(BigInt(result.amount),vaultPaymentAssets[asset].decimals),
         ...(asset === 'USDC' ? { asset } : {}), at: Date.now(),
       })

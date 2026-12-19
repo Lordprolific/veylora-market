@@ -1,3 +1,4 @@
+import type { Book } from './payroll'
 import { readPaymentActivity, vaultActivityChanged, type PaymentActivity } from './vault-activity'
 import type { NoteExport, ReceiveKey } from '@gloamtrade/sdk'
 import type { Address, Hex } from 'viem'
@@ -6,6 +7,7 @@ type Tracking = { nullifier: Hex; amount: string }
 export type VaultJournal = {
   version: 1
   receive: ReceiveKey
+  payroll?: Book
   notes: NoteExport[]
   activity?: PaymentActivity[]
   deliveryCursor?: number
@@ -15,6 +17,7 @@ export type VaultJournal = {
   unconfirmedClaims?: { input: Hex; target: Hex }[]
   operation: {
     kind: 'deposit' | 'pay' | 'receive' | 'withdraw'
+    payout?: { id:string; index:number; direct:boolean }
     bridgeSource?: Hex
     paymentKind?: PaymentActivity['kind']
     target?: Hex
@@ -26,7 +29,7 @@ export type VaultJournal = {
     amount?: string
     recipient?: Address
   } | null
-  outbox: { ticket: string; hash: Hex; invoiceId?: string; tracking?: Tracking }[]
+  outbox: { payroll?:boolean; ticket: string; hash: Hex; invoiceId?: string; tracking?: Tracking }[]
 }
 type Stored = { key: CryptoKey; iv: Uint8Array<ArrayBuffer>; ciphertext: ArrayBuffer }
 

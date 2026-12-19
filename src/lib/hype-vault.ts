@@ -1,3 +1,5 @@
+import { makeFunds, checkFunds, threshold } from './funds'
+import { nextRow, updateBook, canFund, type Change } from './payroll'
 import { createRequest, recipientArgs } from './recipient-request'
 import { verifyFunding } from './bridge-vault'
 import { inspectLinks, applyClaimChecks, trackable } from './claim-status'
@@ -27,6 +29,7 @@ import { parseVaultPaymentAmount, vaultPaymentAssets } from './vault-payment-ass
 import { localVaultId, vaultJournal, type VaultJournal } from './hype-vault-storage'
 
 export type VaultCommand =
+  | { type: 'payout'; id:string; index:number }
   | { type: 'deposit'; amount: string; bridgeSource?: Hex; destination?: {raw:string; code:string} }
   | { type: 'pay'; amount: string; recipient: string; invoice?: VaultInvoice }
   | { type: 'giveaway'; amount: string; lock?: { mode: ClaimLockMode; code: string } }
@@ -146,6 +149,9 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     api.readContract({ address: pool, abi: POOL_STATE_ABI, functionName: fn, args: [value], blockNumber })
   const receipt = (hash: Hex) => api.waitForTransactionReceipt({ hash, confirmations: 2, timeout: 36_000 })
   function rememberPayment(j: VaultJournal, operation: NonNullable<VaultJournal['operation']>, hash?: Hex) {
+    if (operation.payout && hash) {
+      nextRow(j.payroll,operation.payout.id,operation.payout.index).hash=hash
+    }
     if (hash && operation.kind === 'deposit' && operation.bridgeSource) {
       j.fundedBridges ??= []
       j.fundedBridges.push(operation.bridgeSource)
@@ -160,7 +166,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       })
     }
     if (operation.ticket && hash && !j.outbox.some(entry => entry.hash === hash)) {
-      j.outbox.unshift({ ticket: operation.ticket, hash, invoiceId: operation.invoiceId, tracking: operation.tracking })
+      j.outbox.unshift({ payroll:!!operation.payout, ticket: operation.ticket, hash, invoiceId: operation.invoiceId, tracking: operation.tracking })
     }
     if (operation.invoiceId) {
       j.paidInvoices ??= []
@@ -168,7 +174,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     }
   }
   async function deliver(op: NonNullable<VaultJournal['operation']>, hash: Hex) {
-    if (!op.invoiceId || !op.ticket) return
+    if ((!op.invoiceId && !op.payout?.direct) || !op.ticket) return
     const r = await fetch(testnetVaultApi('hype-inbox'), {method:'POST', credentials:'omit', redirect:'error',
       headers:{'Content-Type':'application/json'}, body:JSON.stringify({hash,ticket:op.ticket}),signal:AbortSignal.timeout(20000)})
     if (!r.ok) throw new Error('Payment confirmed. Refresh this Vault to retry encrypted delivery without paying again.')
@@ -251,7 +257,8 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
   })
 
   function visibleLinks(j: VaultJournal) {
-    return j.outbox.map(({hash,ticket,tracking,invoiceId}) => ({
+    return j.outbox.map(({hash,ticket,tracking,invoiceId,payroll}) => ({
+      payroll,
       hash, invoiceId, tracked: !!tracking,
       ticket: giveawayMode(ticket) ? ticket : veyloraPaymentCode(ticket)
     }))
@@ -307,7 +314,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     return {
       receiveTag: veyloraReceiveTag(j.receive.tag), balance: fmt(notes.reduce((total, n) => total + BigInt(n.amountWei), 0n)),
       notes: notes.map(n => ({ commitment: n.commitment, amount: fmt(BigInt(n.amountWei)) })),
-      feeBps: fee.feeBps, pending: j.operation?.kind ?? null, outbox: visibleLinks(j),
+      payroll:j.payroll, feeBps: fee.feeBps, pending: j.operation?.kind ?? null, outbox: visibleLinks(j),
     }
   })
 
@@ -440,7 +447,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       if (!await verifyPaymentNoteBinding(note) || await state('isSpent', note.nullifier, height)) { await remove(row.hash); continue }
       await authorizePrivate()
       await relayReady()
-      const secured = await secureNote(j, clear, 'invoice')
+      const secured = await secureNote(j, clear, 'payment')
       await remove(row.hash)
       return secured ? balanceEntry(secured) : null
     }
@@ -470,11 +477,27 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     return request
   })
 
-  const run = (command: VaultCommand) => exclusive(async () => {
+  const editPayroll = (action:Change) => exclusive(async()=>{
+    if (!wallet) throw Error('Connect your wallet first.')
+    await authorizePrivate()
+    const j=await getJournal()
+    if(j.operation) throw Error('Resolve the pending Vault operation first.')
+    updateBook(j.payroll??={plans:[],batches:[]},action,symbol)
+    await storage.save(j)
+    return j.payroll
+  })
+  const run = (request: VaultCommand) => exclusive(async () => {
     await check()
     const j = await getJournal()
     await reconcile(j)
     if (j.operation) throw new Error('A transaction needs reconciling. Refresh before continuing; do not clear browser data.')
+    const payout=request.type==='payout'?{id:request.id,index:request.index}:undefined
+    function resolve(request: VaultCommand):Exclude<VaultCommand,{type:'payout'}>{
+      if(request.type!=='payout') return request
+      const row=nextRow(j.payroll,request.id,request.index)
+      return row.destination==='LINK'?{type:'giveaway',amount:row.amount}:{type:'pay',amount:row.amount,recipient:row.destination}
+    }
+    const command=resolve(request)
     if (!wallet && command.type !== 'receive' && !(command.type === 'pay' && command.invoice)) {
       throw new Error('Connect your original Elysium Mainnet wallet for this action.')
     }
@@ -554,6 +577,8 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       const tag = command.type === 'pay' ? sdkReceiveTag(command.recipient.trim()) : null
       if (command.type === 'pay' && (!tag || !isReceiveTag(tag))) throw new Error('Enter the recipient’s Veylora receive tag.')
       const notes = await liveNotes(j)
+      if(payout && !canFund(j.payroll!.batches.find(b=>b.id===payout.id)!.rows,notes.map(n=>n.amountWei),symbol))
+        throw Error('Confirmed Vault entries cannot cover the remaining rows in order. Check your deposits.')
       const input = notes.filter(n => BigInt(n.amountWei) >= amount).sort((a, b) => BigInt(a.amountWei) < BigInt(b.amountWei) ? -1 : 1)[0]
       if (!input) throw new Error('No single confirmed deposit covers this payment. Make a smaller payment.')
       const path = await vaultRead('pool history', () => tree.pathForCommitment(input.commitment))
@@ -566,9 +591,9 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       await authorizePrivate()
       if (invoice) validateInvoice(invoice, pool, Date.now(), [symbol])
       keep(intent.changeNote)
-      j.operation = { kind: 'pay', input: input.nullifier, target: intent.paymentNote.commitment, ticket,
+      j.operation = { kind: 'pay', payout:payout && {...payout,direct:command.type==='pay'}, input: input.nullifier, target: intent.paymentNote.commitment, ticket,
         tracking: invoice ? undefined : { nullifier: intent.paymentNote.nullifier, amount: amount.toString() }, invoiceId: invoice?.id,
-        amount: amount.toString(), paymentKind: invoice ? 'invoice' : command.type === 'giveaway' ? 'giveaway' : 'payment' }
+        amount: amount.toString(), paymentKind: payout ? 'payment' : invoice ? 'invoice' : command.type === 'giveaway' ? 'giveaway' : 'payment' }
       await save()
       await finalize(await relayWithJournal(intent))
       if (invoice) return 'Invoice paid. The payment will appear automatically when the recipient opens their Vault.'
@@ -616,7 +641,36 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     await storage.save(j)
     await reconcile(j)
   })
-  return { requestDeposit, refresh, run, syncClaims, checkClaim, reconcileHash, syncIncoming, sessionOnly: !wallet }
+  const funds = (amount:string,verifier:string,raw?:string)=>exclusive(async()=>{
+    await authorizePrivate()
+    await check()
+    const terms={pool,symbol,chainId:chain.id,amount,verifier}
+    const minimum=threshold(terms)
+    const valid=async(root:Hex,inputs:Hex[])=>{
+      const blockNumber=await api.getBlockNumber({cacheTime:0})
+      const known=await api.readContract({address:pool,abi:parseAbi(['function isKnownRoot(bytes32) view returns (bool)']),functionName:'isKnownRoot',args:[root],blockNumber})
+      return known && (await Promise.all(inputs.map(n=>state('isSpent',n,blockNumber)))).every(v=>v===false)
+    }
+    if(raw!==undefined)return checkFunds(raw,terms,pinned,valid)
+    const j=await getJournal()
+    if(j.operation)throw Error('Resolve your pending payment first.')
+    const all=(await liveNotes(j)).sort((a,b)=>BigInt(a.amountWei)>BigInt(b.amountWei)?-1:1)
+    let sum=0n
+    const chosen=[]
+    for(const n of all.slice(0,4)){
+      chosen.push(n)
+      sum+=BigInt(n.amountWei)
+      if(sum>=minimum)break
+    }
+    if(sum<minimum)throw Error('Up to four confirmed balances must cover this minimum.')
+    const notes=await Promise.all(chosen.map(async n=>{
+      const path=await tree.pathForCommitment(n.commitment)
+      if(!path)throw Error('Vault indexing in progress. Retry later.')
+      return {secretHex:n.secret,amount:BigInt(n.amountWei),path}
+    }))
+    return makeFunds(terms,notes,pinned,valid)
+  })
+  return { funds, editPayroll, requestDeposit, refresh, run, syncClaims, checkClaim, reconcileHash, syncIncoming, sessionOnly: !wallet }
 }
 
 export type HypeVault = ReturnType<typeof createHypeVault>

@@ -112,7 +112,7 @@ export default function OtcDesk({ markets, selectedId, isRefreshing, loadError, 
             : <div className="otc-idle"><span className="otc-idle-icon"><ArrowRight size={20}/></span><div className="otc-kicker">DEAL ROOM</div><h2>Open a request</h2><p>Select a request to review its terms and deadline.</p></div>}
         </aside>
       </div>
-      <div className="otc-bottom"><LockKeyhole size={13}/> <span>No trades or payments are executed on this board.</span><a href="/contact">Send feedback <ArrowUpRight size={13}/></a></div>
+      <div className="otc-bottom"><LockKeyhole size={13}/> <span>No trades or payments are executed on this board.</span><a href="/usdc/vault#vault-funds">Proof of funds</a><a href="/contact">Send feedback <ArrowUpRight size={13}/></a></div>
     </main>
   </div>
 }
