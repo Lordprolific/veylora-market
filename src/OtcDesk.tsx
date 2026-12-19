@@ -64,25 +64,26 @@ export default function OtcDesk({ markets, selectedId, isRefreshing, loadError, 
     </div>
     <main className="otc-main">
       <div className="otc-intro">
-        <div><div className="otc-kicker">MARKETPLACE <span>/</span> ELYSIUM MAINNET</div><h1>Request board</h1></div>
+        <div><div className="otc-kicker"><i className="otc-dot"/> {readOnly ? 'READ ONLY' : 'ELYSIUM MAINNET'}</div><h1>Request board</h1></div>
         <button className="otc-create" type="button" onClick={() => onCreate(segment === 'all' ? 'otc' : segment)}><Plus size={17}/> Request a quote</button>
       </div>
       <div className="otc-viewbar" aria-label="Request view">
         <button type="button" aria-pressed={!mine} onClick={() => { setMine(false); onSelect('') }}>Market board</button>
         <button type="button" aria-pressed={mine} onClick={() => { setMine(true); onSelect('') }}>My desk</button>
-        <span className="otc-env"><span className="otc-dot"/> {readOnly ? 'READ ONLY' : 'ELYSIUM MAINNET'}</span>
+        <button className="otc-icon" type="button" disabled={isRefreshing} onClick={onRefresh} aria-label="Refresh requests"><RefreshCw size={17}/></button>
       </div>
       <div className={'otc-grid' + (selectedId ? ' otc-room-open' : '')}>
         <section className="otc-board" aria-labelledby="desk-board-title">
-          <div className="otc-board-top">
-            <h2 id="desk-board-title" tabIndex={-1}>{mine ? 'My requests' : 'Quote requests'}</h2>
-            <div className="otc-board-actions"><span aria-live="polite">{isRefreshing ? 'Loading' : loadError ? 'Unavailable' : rows.length + (rows.length === 1 ? ' request' : ' requests')}</span><button className="otc-icon" type="button" disabled={isRefreshing} onClick={onRefresh} aria-label="Refresh requests"><RefreshCw size={15}/></button></div>
-          </div>
+          <h2 id="desk-board-title" className="otc-sr" tabIndex={-1}>{mine ? 'My requests' : 'Quote requests'}</h2>
           <div className="otc-filters">
-            <div className="otc-segments" aria-label="Categories">{sections.map(([id, label]) => <button type="button" key={id} aria-pressed={segment === id} onClick={() => setSegment(id)}>{label}</button>)}</div>
+            <label className="otc-search"><Search size={17}/><input type="search" aria-label="Search requests" placeholder="Search by asset or request ID" value={query} onChange={e => setQuery(e.target.value)}/></label>
+            <div className="otc-segments" role="group" aria-label="Categories">{sections.map(([id, label], index) =>
+              <button type="button" key={id} aria-label={label} aria-pressed={segment === id} onClick={() => setSegment(id)}>
+                <span>{label}</span><span>{['All', 'OTC', 'DAO', 'Web3'][index]}</span>
+              </button>)}</div>
             <div className="otc-filter-line">
-              <label className="otc-search"><Search size={15}/><input type="search" aria-label="Search requests" placeholder="Search asset, request or ID" value={query} onChange={e => setQuery(e.target.value)}/></label>
-              <label className="otc-open-only"><input type="checkbox" checked={openOnly} onChange={e => setOpenOnly(e.target.checked)}/> Open only</label>
+              <span aria-live="polite">{isRefreshing ? 'Loading' : loadError ? 'Unavailable' : rows.length + (rows.length === 1 ? ' request' : ' requests')}</span>
+              <label className="otc-open-only">Open only<input type="checkbox" checked={openOnly} onChange={e => setOpenOnly(e.target.checked)}/></label>
               {mine && hasSession && <a className="otc-mini-link" href="/dashboard#deals">Deal history <ArrowUpRight size={13}/></a>}
             </div>
           </div>
@@ -94,9 +95,9 @@ export default function OtcDesk({ markets, selectedId, isRefreshing, loadError, 
               <tbody>{rows.map(row => {
                 const terms = readQuoteTerms(row), status = requestState(row, now)
                 return <tr key={row.id} data-selected={selectedId === row.id}>
-                  <th scope="row"><button type="button" id={'desk-row-' + row.id} aria-expanded={selectedId === row.id} aria-controls={selectedId === row.id ? 'otc-deal-room' : undefined} onClick={() => choose(row.id)}><strong>{terms?.kind === 'otc' ? terms.asset + ' / ' + terms.quoteAsset : row.title}</strong><small>{categoryLabels[row.category] ?? 'Request'} <span>·</span> {shortRef(row.id)}</small></button></th>
+                  <th scope="row"><button type="button" id={'desk-row-' + row.id} aria-expanded={selectedId === row.id} aria-controls={selectedId === row.id ? 'otc-deal-room' : undefined} onClick={() => choose(row.id)}><strong>{terms?.kind === 'otc' ? terms.asset + ' / ' + terms.quoteAsset : row.title}</strong><small>{categoryLabels[row.category] ?? 'Request'} <span>·</span> {shortRef(row.id)}</small><ChevronRight className="otc-row-arrow" size={17}/></button></th>
                   <td data-label="Side"><Side row={row}/></td>
-                  <td data-label="Size / scope" className="otc-quantity">{row.quantity}</td>
+                  <td data-label={row.category === 'otc' ? 'Size' : 'Scope'} className="otc-quantity">{row.quantity}</td>
                   <td data-label="Deadline"><span className="otc-deadline">{formatTime(row.closesAt)}</span>{status === 'Open' && <small className="otc-timeleft">{relativeTime(row.closesAt, now)}</small>}</td>
                   <td data-label="Status"><span className={'otc-status' + (status === 'Open' ? ' is-open' : '')}><span className="otc-dot"/>{status}</span></td>
                 </tr>
@@ -112,7 +113,7 @@ export default function OtcDesk({ markets, selectedId, isRefreshing, loadError, 
             : <div className="otc-idle"><span className="otc-idle-icon"><ArrowRight size={20}/></span><div className="otc-kicker">DEAL ROOM</div><h2>Open a request</h2><p>Select a request to review its terms and deadline.</p></div>}
         </aside>
       </div>
-      <div className="otc-bottom"><LockKeyhole size={13}/> <span>No trades or payments are executed on this board.</span><a href="/usdc/vault#vault-funds">Proof of funds</a><a href="/contact">Send feedback <ArrowUpRight size={13}/></a></div>
+      <div className="otc-bottom"><LockKeyhole size={13}/> <span>No trades or payments are executed on this board.</span><a href="/usdc/vault#vault-funds">Proof of funds <ArrowUpRight size={13}/></a></div>
     </main>
   </div>
 }
