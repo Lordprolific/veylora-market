@@ -308,7 +308,7 @@
   .vy-dashboard .vy-dash-top .vy-dash-top-actions {
     --toolbar-gap:clamp(4px,1.6vw,8px);
     display:grid; grid-template-columns:44px minmax(0,1fr);
-    gap:var(--toolbar-gap); width:min(70%,220px);margin:0 0 0 auto;align-items:center;
+    gap:var(--toolbar-gap); width:max-content;max-width:100%;margin:0 0 0 auto;align-items:center;
   }
   .vy-dash-top-actions .vy-dash-notification { position:static; }
   .vy-dash-top-actions .vy-dash-notification>.vy-dash-bell,
@@ -318,13 +318,7 @@
     padding:0; line-height:1; gap:4px; font-size:clamp(11px,3vw,14px);
   }
   .vy-dash-top-actions .vey-launch-compact { margin:0; min-width:0; }
-  .vy-dash-top-actions .vey-launch-actions { display:grid; grid-template-columns:minmax(0,1fr) 44px; gap:var(--toolbar-gap); }
-  .vy-dash-top-actions .vey-launch-live { padding:0; font-size:inherit; min-height:0; }
-  .vy-dash-top-actions .vey-launch-live::before { display:none; }
   .vy-dash-top-actions .vey-launch-panel,.vy-dash-top-actions .vy-dash-notification-panel { border-radius:12px; }
-}
-@media (max-width: 360px) {
-  .vy-dash-top-actions .vey-launch-market svg { display:none; }
 }
 
 /* Wallet home */
@@ -367,7 +361,6 @@
   .vy-dashboard .vy-dash-wallet-actions :is(.vy-dash-button,select){font-size:13px;padding-inline:5px;white-space:normal;text-align:center}
   .vy-dashboard .vy-dash-wallet-actions select{font-size:16px}
   .vy-dashboard .vy-dash-wallet-actions .vy-dash-button svg{flex:none}
-  .vy-dashboard .vy-dash-top-actions .vey-launch-actions{gap:0}
   .vy-dashboard .vy-dash-wallet{margin-bottom:12px}
 }
 .hype-vault-panel-title h3:focus-visible{outline:2px solid var(--hv-muted);outline-offset:4px;border-radius:5px}
