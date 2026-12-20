@@ -1,6 +1,7 @@
+import VaultAssetSelector from './VaultAssetSelector'
 import { useWalletConnection } from './lib/use-wallet-connection'
 import LaunchCountdown from './LaunchCountdown'
-import { pageAsset, isUsdcVaultPage, usdcVaultNavigationEnabled, usdcVaultPath } from './lib/testnet-vault-route'
+import { pageAsset, usdcVaultNavigationEnabled } from './lib/testnet-vault-route'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { Activity, ArrowLeftRight, ArrowUpRight, ChevronRight, CircleAlert, FileText, LayoutGrid, LockKeyhole, Menu, RefreshCw, Search, Wallet, X } from 'lucide-react'
@@ -389,11 +390,7 @@ export default function Dashboard() {
 
     <main className="vy-dash-main">
       <div className="vy-dash-top"><span><span className="vy-crumb-root">Veylora <ChevronRight size={13} aria-hidden="true"/></span> {currentSection.name}</span><div className="vy-dash-top-actions"><PaymentNotifications key={(userId ?? '') + ':' + (linkedAddress ?? '')} account={linkedAddress} user={userId} db={db} vaultOpen={section === 'vault'}/><LaunchCountdown compact /></div></div>
-      {section === 'vault' && usdcVaultNavigationEnabled && <nav className="vy-dash-vault-assets" aria-label="Vault assets">
-        <a href={"/vault" + vaultViewHash(vaultView)} aria-current={pageAsset() === 'HYPE' ? 'page' : undefined}>HYPE</a>
-        <a href={usdcVaultPath + vaultViewHash(vaultView)} aria-current={isUsdcVaultPage() ? 'page' : undefined}>USDC</a>
-        <a href={"/veylora/vault" + vaultViewHash(vaultView)} aria-current={pageAsset() === 'VEYLORA' ? 'page' : undefined}>$VeyLora</a>
-      </nav>}
+      {section === 'vault' && usdcVaultNavigationEnabled && <VaultAssetSelector view={vaultView} />}
       <div className="vy-dash-heading">
         <div className={section === 'overview' ? 'vy-profile-greeting' : undefined}>
           {section === 'overview' && profile && (profile.name || profile.photo || profile.icon !== 'veylora') && <WorkspaceAvatar profile={profile} />}
