@@ -3,7 +3,7 @@ export type PaymentActivity = {
   direction: 'sent' | 'received' | 'claimed'
   kind: 'invoice' | 'payment' | 'giveaway'
   amount: string
-  asset?: 'USDC'
+  asset?: 'USDC' | 'VEYLORA'
   at: number
   read?: boolean
 }

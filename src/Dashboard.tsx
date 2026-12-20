@@ -1,6 +1,6 @@
 import { useWalletConnection } from './lib/use-wallet-connection'
 import LaunchCountdown from './LaunchCountdown'
-import { isUsdcVaultPage, usdcVaultNavigationEnabled, usdcVaultPath } from './lib/testnet-vault-route'
+import { pageAsset, isUsdcVaultPage, usdcVaultNavigationEnabled, usdcVaultPath } from './lib/testnet-vault-route'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { Activity, ArrowLeftRight, ArrowUpRight, ChevronRight, CircleAlert, FileText, LayoutGrid, LockKeyhole, Menu, RefreshCw, Search, Wallet, X } from 'lucide-react'
@@ -20,9 +20,9 @@ type OfferMarket = Pick<MarketRow, 'id' | 'title' | 'currency' | 'status'> & { w
 type RecordRow = { id: string; title: string; time: string; description: string; status: string; amount: string; href: string }
 declare const __VEY_MARKET_PREVIEW__: boolean
 const vaultEnabled = readHypeVaultConfig() !== null
-const configuredVaultActions = isUsdcVaultPage() ? vaultActions.map(action => ({
+const configuredVaultActions = pageAsset() !== 'HYPE' ? vaultActions.map(action => ({
   ...action,
-  label: action.label.replace('HYPE', 'USDC'),
+  label: action.label.replace('HYPE', pageAsset()),
 })) : vaultActions
 const bridgeEnabled = __VEY_MARKET_PREVIEW__ || import.meta.env.VITE_HYPE_BRIDGE_ENABLED === 'true'
 const bridgePath = '/private-bridge/'
@@ -390,8 +390,9 @@ export default function Dashboard() {
     <main className="vy-dash-main">
       <div className="vy-dash-top"><span><span className="vy-crumb-root">Veylora <ChevronRight size={13} aria-hidden="true"/></span> {currentSection.name}</span><div className="vy-dash-top-actions"><PaymentNotifications key={(userId ?? '') + ':' + (linkedAddress ?? '')} account={linkedAddress} user={userId} db={db} vaultOpen={section === 'vault'}/><LaunchCountdown compact /></div></div>
       {section === 'vault' && usdcVaultNavigationEnabled && <nav className="vy-dash-vault-assets" aria-label="Vault assets">
-        <a href="/vault" aria-current={!isUsdcVaultPage() ? 'page' : undefined}>HYPE</a>
-        <a href={usdcVaultPath} aria-current={isUsdcVaultPage() ? 'page' : undefined}>USDC</a>
+        <a href={"/vault" + vaultViewHash(vaultView)} aria-current={pageAsset() === 'HYPE' ? 'page' : undefined}>HYPE</a>
+        <a href={usdcVaultPath + vaultViewHash(vaultView)} aria-current={isUsdcVaultPage() ? 'page' : undefined}>USDC</a>
+        <a href={"/veylora/vault" + vaultViewHash(vaultView)} aria-current={pageAsset() === 'VEYLORA' ? 'page' : undefined}>$VeyLora</a>
       </nav>}
       <div className="vy-dash-heading">
         <div className={section === 'overview' ? 'vy-profile-greeting' : undefined}>

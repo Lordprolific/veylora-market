@@ -17,13 +17,13 @@ test('payment share cards are static, asset-specific and point at the right depl
       process.env.VERCEL_ENV = env
       process.env.VERCEL_BRANCH_URL = 'example.vercel.app'
       socialCards().writeBundle({dir})
-      for (const kind of ['claim','giveaway','invoice']) for (const usdc of [true,false]) {
-        const file = usdc ? 'social/usdc-'+kind+'.html' : kind === 'invoice' ? 'social/invoice.html' : kind+'/index.html'
+      for (const kind of ['claim','giveaway','invoice']) for (const asset of ['usdc','veylora','hype']) {
+        const file = asset !== 'hype' ? 'social/'+asset+'-'+kind+'.html' : kind === 'invoice' ? 'social/invoice.html' : kind+'/index.html'
         const html = readFileSync(join(dir,file),'utf8')
         const host = env === 'preview' ? 'example.vercel.app' : 'veyloramarket.xyz'
         assert.equal(html.match(/property="og:image"/g).length,1)
         assert.ok(html.includes('https://'+host+'/social/'+kind+'-v2.jpg?mono=3'))
-        assert.ok(html.includes((usdc ? 'USDC' : 'HYPE')+' on Elysium.'))
+        assert.ok(html.includes(asset.toUpperCase()+' on Elysium.'))
         assert.doesNotMatch(html, /testnet|elysium mainnet|preview-v1|#vault\//i)
       }
     }

@@ -8,7 +8,7 @@ test('public routing only targets the Elysium HYPE and USDC contracts',()=>{
   assert.deepEqual(config.chains.to.allow,[TARGET_CHAIN])
   assert.equal(config.buildUrl,false)
   assert.equal(config.hiddenUI.reverseTokensButton,true)
-  assert.deepEqual(config.tokens.to.allow,Object.values(vaultPaymentAssets).map(({address})=>({chainId:TARGET_CHAIN,address})))
+  assert.deepEqual(config.tokens.to.allow,[vaultPaymentAssets.HYPE,vaultPaymentAssets.USDC].map(({address})=>({chainId:TARGET_CHAIN,address})))
   assert.equal(new Set(config.chains.from.allow).size,17)
   assert.ok(!config.chains.from.allow.includes(TARGET_CHAIN))
   for(const id of [1,56,1151111081099710,8453,999]) assert.ok(config.chains.from.allow.includes(id))

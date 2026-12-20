@@ -1,5 +1,5 @@
 import { vaultPaymentAssets } from '../src/lib/vault-payment-assets.js'
-import { pool, usdc, preview } from '../server/preview-network.js'
+import { pool, preview } from '../server/preview-network.js'
 import { allowRequest, clientKey } from '../server/rate-limit.js'
 import { sendJson } from '../server/supabase.js'
 import { zeroAddress, isAddress } from 'viem'
@@ -8,7 +8,8 @@ type Request = {method?: string; headers: Record<string,string|string[]|undefine
 type Response = {status:(code:number)=>{json:(body:unknown)=>unknown};setHeader:(name:string,value:string)=>unknown}
 const endpoint = 'https://www.gloam.trade/api/relay'
 const word = (x:unknown) => typeof x==='string' && /^0x[0-9a-f]{64}$/i.test(x)
-export function relayRequest(raw:unknown, stable:boolean) {
+export function relayRequest(raw:unknown, stable:boolean | 'veylora') {
+  const meta = vaultPaymentAssets[stable === 'veylora' ? 'VEYLORA' : stable ? 'USDC' : 'HYPE']
   if (!raw || typeof raw!=='object') return
   const {action,chainId,pool:target,proof,root,nullifier,commitments,asset,to,amount}=raw as Record<string,unknown>
   if(chainId!==99901 || typeof target!=='string' || target.toLowerCase()!==pool ||
@@ -16,15 +17,15 @@ export function relayRequest(raw:unknown, stable:boolean) {
     proof.length%2!==0||!/^0x[0-9a-f]+$/i.test(proof)||/^0x535455425051/i.test(proof)) return
   const base={action,chainId,pool,proof,root,nullifier}
   if(action==='transfer' && Array.isArray(commitments)&&commitments.length===2&&commitments.every(word)) return {...base,commitments}
-  if(action==='unshield' && typeof asset==='string' && asset.toLowerCase()===(stable?usdc:zeroAddress) &&
-    typeof to==='string' && isAddress(to) && to!==zeroAddress && typeof amount==='string' && /^[1-9]\d{0,17}$/.test(amount) &&
-    BigInt(amount)<=vaultPaymentAssets[stable ? 'USDC' : 'HYPE'].maxAmount) return {...base,asset,to,amount}
+  if(action==='unshield' && typeof asset==='string' && asset.toLowerCase()===meta.address &&
+    typeof to==='string' && isAddress(to) && to!==zeroAddress && typeof amount==='string' && /^[1-9]\d{0,27}$/.test(amount) &&
+    BigInt(amount)<=meta.maxAmount) return {...base,asset,to,amount}
 }
 
 export default async function handler(req:Request,res:Response){
   res.setHeader('Cache-Control','private, no-store')
   const fail=(status:number,error:string,code='rejected')=>sendJson(res,status,{ok:false,error,code})
-  const stable=req.query?.vault==='usdc'
+  const stable=req.query?.vault==='veylora'?'veylora':req.query?.vault==='usdc'
   if(!preview() || (req.query?.vault!==undefined&&!stable)) return fail(404,'Preview only.')
   const post=req.method==='POST'
   if(!post && req.method!=='GET') return fail(405,'Use GET or POST.')
@@ -38,7 +39,7 @@ export default async function handler(req:Request,res:Response){
     if(!post){
       const network=result.networks?.find((n:{chainId:number})=>n.chainId===99901)
       if(!upstream.ok||!network)return fail(503,'Payment relay unavailable.')
-      return sendJson(res,200,{networks:[{...network,pool,asset:stable?'USDC':'HYPE'}]})
+      return sendJson(res,200,{networks:[{...network,pool,asset:stable==='veylora'?'VEYLORA':stable?'USDC':'HYPE'}]})
     }
     if(upstream.ok&&result.ok&&word(result.hash))return sendJson(res,200,{ok:true,hash:result.hash})
     if(['invalid_proof','rejected','relay_busy','relay_paused','relay_unavailable'].includes(result.code))

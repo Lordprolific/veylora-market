@@ -1,4 +1,4 @@
-import { isUsdcVaultPage, usdcVaultPath } from './testnet-vault-route.ts'
+import { assetPrefix } from './testnet-vault-route.ts'
 import { isVaultPaymentAsset, parseVaultPaymentAmount, type VaultPaymentAsset } from './vault-payment-assets.ts'
 import { giveawayMode } from './vault-giveaway.ts'
 import { sdkPaymentCode, sdkReceiveTag, veyloraPaymentCode, veyloraReceiveTag } from './hype-vault-tags.ts'
@@ -15,8 +15,8 @@ export type VaultLink = { kind: 'invoice'; invoice: VaultInvoice } | { kind: 'cl
 
 const maxLinkLength = 6300
 const maxLifetimeMs = 7 * 24 * 60 * 60 * 1000
-export const vaultPath = isUsdcVaultPage() ? usdcVaultPath : '/vault'
-export const isVaultPath = (path: string) => /^\/(?:usdc\/)?(?:vault|invoice)\/?$/.test(path)
+export const vaultPath = assetPrefix() + '/vault'
+export const isVaultPath = (path: string) => /^\/(?:(?:usdc|veylora)\/)?(?:vault|invoice)\/?$/.test(path)
 const prefix = '#vault/'
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 function fail(): never { throw new Error('This is not a supported Veylora mainnet vault link.') }
@@ -41,11 +41,11 @@ export function validateInvoice(invoice: VaultInvoice, pool: string, now = Date.
 }
 export function vaultLink(origin: string, link: VaultLink): string {
   const payload = link.kind === 'invoice' ? JSON.stringify({ ...link.invoice, recipient: veyloraReceiveTag(link.invoice.recipient) }) : link.kind === 'giveaway' ? (giveawayMode(link.ticket) ? link.ticket : fail()) : veyloraPaymentCode(link.ticket)
-  // Old clients must reject USDC links rather than reading them as HYPE.
-  const wireKind = link.kind === 'invoice' && link.invoice.asset === 'USDC' ? 'usdc-invoice' : link.kind
+  // Old clients must reject token links rather than reading them as HYPE.
+  const wireKind = link.kind === 'invoice' && link.invoice.asset && link.invoice.asset !== 'HYPE' ? link.invoice.asset.toLowerCase() + '-invoice' : link.kind
   const hash = prefix + wireKind + '/' + encodeURIComponent(payload)
   if (hash.length > maxLinkLength) fail()
-  const path = link.kind === 'invoice' ? (link.invoice.asset === 'USDC' ? '/usdc/invoice' : '/invoice') : vaultPath
+  const path = link.kind === 'invoice' ? assetPrefix(link.invoice.asset ?? 'HYPE') + '/invoice' : vaultPath
   return new URL(path + hash, origin).href
 }
 export function parseVaultLink(hash: string, pool: string, allowedAssets: readonly VaultPaymentAsset[] = ['HYPE']): VaultLink {
@@ -57,18 +57,19 @@ export function parseVaultLink(hash: string, pool: string, allowedAssets: readon
   try { value = decodeURIComponent(path.slice(divider + 1)) } catch { return fail() }
   if (kind === 'claim' && sdkPaymentCode(value)) return { kind, ticket: value }
   if (kind === 'giveaway' && giveawayMode(value)) return { kind, ticket: value }
-  if ((kind !== 'invoice' && kind !== 'usdc-invoice') || value.length > 2400) fail()
+  if ((kind !== 'invoice' && kind !== 'usdc-invoice' && kind !== 'veylora-invoice') || value.length > 2400) fail()
   let invoice: VaultInvoice
   try { invoice = JSON.parse(value) as VaultInvoice } catch { return fail() }
-  if ((kind === 'usdc-invoice') !== (invoice?.asset === 'USDC')) fail()
+  const expected = kind === 'invoice' ? 'HYPE' : kind === 'usdc-invoice' ? 'USDC' : 'VEYLORA'
+  if ((invoice?.asset ?? 'HYPE') !== expected) fail()
   validateInvoice(invoice, pool, Date.now(), allowedAssets)
   return { kind: 'invoice', invoice: { ...invoice, recipient: veyloraReceiveTag(invoice.recipient) } }
 }
 export const isVaultPaymentHash = (hash: string) => hash.startsWith(prefix)
 export const vaultEntryEvent = 'veylora:vault-entry'
 let entryLink = ''
-const pendingInvoiceKey = 'veylora:pending-invoice:v1' + (isUsdcVaultPage() ? ':usdc' : '')
-const isInvoiceHash = (value: string) => /^#vault\/(?:usdc-)?invoice\//.test(value)
+const pendingInvoiceKey = 'veylora:pending-invoice:v1' + assetPrefix().replace('/', ':')
+const isInvoiceHash = (value: string) => /^#vault\/(?:(?:usdc|veylora)-)?invoice\//.test(value)
 export function captureVaultEntry() {
   if (typeof window === 'undefined') return
   const { pathname, hash } = window.location

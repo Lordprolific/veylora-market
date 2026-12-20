@@ -71,6 +71,18 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
   const giveaway = link?.kind === 'giveaway' ? giveawayMode(link.ticket) : null
   const [lockMode, setLockMode] = useState<'open' | ClaimLockMode>('open')
   const [mode, setMode] = useState<VaultView>(() => claim ? 'receive' : entry.link ? 'pay' : vaultViewFromHash(window.location.hash) ?? 'pay')
+  const [capacity, setCapacity] = useState<bigint | 'loading' | 'unknown'>('loading')
+  const [refreshCapacity, setRefreshCapacity] = useState(0)
+  useEffect(() => {
+    if (!visible || asset !== 'VEYLORA') return
+    let active = true
+    setCapacity('loading')
+    void import('./lib/hype-vault').then(m => m.readVeyloraCapacity(config))
+      .then(v => { if (active) setCapacity(v) })
+      .catch(() => { if (active) setCapacity('unknown') })
+    return () => { active = false }
+  }, [visible, refreshCapacity])
+  const depositBlocked = asset === 'VEYLORA' && (typeof capacity !== 'bigint' || capacity <= 0n)
   useEffect(() => { onViewChange(mode) }, [mode, onViewChange])
   const [vault, setVault] = useState<HypeVault | null>(null)
   const [snapshot, setSnapshot] = useState<HypeVaultSnapshot | null>(null)
@@ -267,7 +279,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
     let active = true
     let stop: (() => void) | undefined
     try {
-      stop = watchInvoiceHandoff(handoffScope + (asset === 'USDC' ? ':usdc' : ''), async hash => {
+      stop = watchInvoiceHandoff(handoffScope + (asset === 'HYPE' ? '' : ':' + asset.toLowerCase()), async hash => {
         if (!active || running.current || readEntry(hash).link?.kind !== 'invoice') return null
         const { data, error } = await db.auth.getSession()
         const session = data.session
@@ -289,7 +301,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
       setHandoff('looking')
-      void sendInvoiceHandoff(handoffScope + (asset === 'USDC' ? ':usdc' : ''), pendingHash, controller.signal).then(opened => {
+      void sendInvoiceHandoff(handoffScope + (asset === 'HYPE' ? '' : ':' + asset.toLowerCase()), pendingHash, controller.signal).then(opened => {
         if (!controller.signal.aborted) setHandoff(opened ? 'opened' : 'unavailable')
       })
     }, handoffRetry ? 0 : 1300)
@@ -616,7 +628,14 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
             <button type="button" disabled={busy} onClick={()=>setReviewDismissed(false)}>Review link</button>
             <button type="button" disabled={busy} onClick={removeCurrentEntry}>Clear link</button>
           </div>}
-        {!config ? <div className="hype-vault-state"><b>Payments unavailable</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the mainnet vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Open your Vault</b><p>Gas fees apply. A third-party relay processes private transfers and withdrawals. Use this browser and site address to access your Vault. Clearing site data can permanently lock you out of your funds.</p>
+        {asset === 'VEYLORA' && (depositBlocked || mode === 'deposit') && <div className="vl-capacity" role="status">
+          <span>{capacity === 'loading' ? 'Checking deposit availability…' :
+            capacity === 'unknown' ? 'Unable to check VEYLORA deposits.' :
+            capacity === 0n ? 'VEYLORA deposits are currently closed.' :
+            'Deposit up to ' + formatUnits(capacity, decimals) + ' VEYLORA.'}</span>
+          {capacity !== 'loading' && <button type="button" disabled={busy} onClick={() => setRefreshCapacity(n => n+1)}>Recheck</button>}
+        </div>}
+        {depositBlocked && mode === 'deposit' ? null : !config ? <div className="hype-vault-state"><b>Payments unavailable</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the mainnet vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Open your Vault</b><p>Gas fees apply. A third-party relay processes private transfers and withdrawals. Use this browser and site address to access your Vault. Clearing site data can permanently lock you out of your funds.</p>
           {!vault && <button type="button" className="hype-vault-button hype-vault-connect" disabled={busy} onClick={()=>void connect()}>{busy ? 'Opening Vault…' : 'Connect wallet to Vault'}</button>}
         </div> : <>
           {tools && mode==='payroll' && (vault?.sessionOnly?<button onClick={()=>void connect()}>Connect wallet for payroll</button>:<>
@@ -630,7 +649,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
           </div>}
           {mode === 'invoice' && !snapshot.pending && <div className="hype-vault-share">
             <form className="hype-vault-form" onSubmit={createInvoice}>
-              <label>Request amount in {asset}<input name="requestAmount" inputMode="decimal" maxLength={27} required placeholder="0.001" onChange={()=>setCreatedInvoice('')}/></label>
+              <label>Request amount in {asset}<input name="requestAmount" inputMode="decimal" maxLength={asset === 'VEYLORA' ? 29 : 27} required placeholder="0.001" onChange={()=>setCreatedInvoice('')}/></label>
               <p>Anyone with the link can read the amount and receive tag. Share it privately. It expires in 7 days.</p>
               <button type="submit" disabled={busy}>Create payment request</button>
             </form>
@@ -643,7 +662,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
             <button type="submit" className="hype-vault-button" disabled={busy}>Verify transaction</button>
           </form> : mode !== 'invoice' && mode!=='payroll' && mode!=='funds' && !link && (!vault?.sessionOnly || mode === 'receive') && <form className="hype-vault-form" key={mode + (invoice?.id ?? (claim ? ':claim' : ''))} onSubmit={submit}>
             {mode === 'pay' && <label>Recipient’s receive tag<input name="recipient" maxLength={1700} autoComplete="off" required placeholder={VEYLORA_RECEIVE_PREFIX + '…'} readOnly={!!invoice} defaultValue={invoice?.recipient}/></label>}
-            {(mode === 'pay' || mode === 'deposit' || mode === 'giveaway') && <label>Amount in {asset}<input name="amount" inputMode="decimal" maxLength={27} autoComplete="off" placeholder="0.00" readOnly={mode === 'pay' && !!invoice} defaultValue={mode === 'pay' ? invoice?.amount : undefined} required/></label>}
+            {(mode === 'pay' || mode === 'deposit' || mode === 'giveaway') && <label>Amount in {asset}<input name="amount" inputMode="decimal" maxLength={asset === 'VEYLORA' ? 29 : 27} autoComplete="off" placeholder="0.00" readOnly={mode === 'pay' && !!invoice} defaultValue={mode === 'pay' ? invoice?.amount : undefined} required/></label>}
             {mode === 'giveaway' && <>
               <label>Who can claim<select name="protection" value={lockMode} onChange={event=>setLockMode(event.target.value as typeof lockMode)}>
                 <option value="open">Anyone with the link</option>

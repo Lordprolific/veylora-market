@@ -10,9 +10,9 @@ const abi=parseAbi(['event Transferred(bytes32 indexed nullifier, bytes32[2] new
 export default async function handler(req:Request,res:Response) {
   res.setHeader('Cache-Control','private, no-store')
   const fail=(n:number)=>sendJson(res,n,{error:'Invoice delivery unavailable.'})
-  if(!preview() || (req.query?.vault!==undefined&&req.query.vault!=='usdc'))return fail(404)
+  if(!preview() || (req.query?.vault!==undefined&&req.query.vault!=='usdc' && req.query.vault!=='veylora'))return fail(404)
   if(req.headers.authorization||req.headers.cookie)return fail(403)
-  const asset=req.query?.vault==='usdc'?'USDC':'HYPE'
+  const asset=req.query?.vault==='veylora'?'VEYLORA':req.query?.vault==='usdc'?'USDC':'HYPE'
   const post=req.method==='POST'
   if(!allowRequest('mainnet-inbox:'+post+clientKey(req.headers),post?12:100))return fail(429)
   try {

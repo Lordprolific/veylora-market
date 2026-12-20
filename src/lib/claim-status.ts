@@ -44,7 +44,7 @@ export function applyClaimChecks(j: VaultJournal, checks: ClaimCheck[], asset: V
         id: 'claimed:' + entry.hash, direction: 'claimed',
         kind: !entry.payroll && giveawayMode(entry.ticket) ? 'giveaway' : 'payment',
         amount: formatUnits(BigInt(result.amount),vaultPaymentAssets[asset].decimals),
-        ...(asset === 'USDC' ? { asset } : {}), at: Date.now(),
+        ...(asset !== 'HYPE' ? { asset } : {}), at: Date.now(),
       })
       j.outbox.splice(index,1)
       changed = true

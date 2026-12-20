@@ -1,9 +1,9 @@
-import { isUsdcVaultPage, testnetVaultApi } from './testnet-vault-route.ts'
+import { assetPrefix, testnetVaultApi } from './testnet-vault-route.ts'
 import { giveawayMode } from './vault-giveaway.ts'
 import { sdkPaymentCode, veyloraPaymentCode } from './hype-vault-tags.ts'
 
 export type ClaimShareKind = 'claim' | 'giveaway'
-export const claimSharePaths = { claim: (isUsdcVaultPage() ? '/usdc' : '') + '/claim', giveaway: (isUsdcVaultPage() ? '/usdc' : '') + '/giveaway' } as const
+export const claimSharePaths = { claim: assetPrefix() + '/claim', giveaway: assetPrefix() + '/giveaway' } as const
 export const claimShareId = /^[0-9a-f]{64}$/
 export const claimShareBox = /^[A-Za-z0-9_-]{64,8100}$/
 const keyPattern = /^[A-Za-z0-9_-]{43}$/

@@ -6,7 +6,7 @@ import { inspectLinks, applyClaimChecks, trackable } from './claim-status'
 import { inspectClaim } from './claim-recovery'
 import { publicRpc } from './public-rpc.ts'
 import { vaultRead } from './vault-read'
-import { isUsdcVaultPage, testnetVaultApi } from './testnet-vault-route'
+import { testnetVaultApi } from './testnet-vault-route'
 import {
   CIRCUIT_SHA256, GLOAM_ARTIFACTS_URL, PQ_ARTIFACTS, pqProver, pqWasmBackend, buildPrivateSendIntent, buildShieldBoundIntent, buildUnshieldIntent,
   cashOutFeeLive, decodeNotePackage, encodeNotePackage,
@@ -25,7 +25,7 @@ import { validateInvoice, type VaultInvoice } from './hype-payment-links'
 import { sdkPaymentCode, sdkReceiveTag, veyloraPaymentCode, veyloraReceiveTag } from './hype-vault-tags'
 import { createGiveawayTicket, giveawayMode, readGiveawayTicket, validateClaimLock, type ClaimLockMode } from './vault-giveaway'
 import { addPaymentActivity, vaultActivityChanged, type PaymentActivity } from './vault-activity'
-import { parseVaultPaymentAmount, vaultPaymentAssets } from './vault-payment-assets'
+import { depositCapacity, parseVaultPaymentAmount, vaultPaymentAssets } from './vault-payment-assets'
 import { localVaultId, vaultJournal, type VaultJournal } from './hype-vault-storage'
 
 export type VaultCommand =
@@ -82,6 +82,19 @@ async function getProver(circuit: 'shield' | 'transfer' | 'unshield'): Promise<P
   }
 }
 
+export async function readVeyloraCapacity(config: HypeVaultConfig) {
+  const api = createPublicClient({ chain, transport: publicRpc(HYPE_RPC, 10_000) })
+  if (await api.getChainId() !== chain.id) throw Error('Unexpected Vault network.')
+  const token = vaultPaymentAssets.VEYLORA
+  const [cap, decimals, symbol] = await Promise.all([
+    readDepositLimit(api, config.pool, token.address),
+    api.readContract({address: token.address, abi: erc20Abi, functionName: 'decimals'}),
+    api.readContract({address: token.address, abi: erc20Abi, functionName: 'symbol'}),
+  ])
+  if (decimals !== token.decimals || symbol !== 'VEYLORA') throw Error('Unexpected Vault token.')
+  return depositCapacity(cap)
+}
+
 export function createHypeVault(config: HypeVaultConfig, account: Address, provider: EIP1193Provider | undefined, getRelayToken?: () => Promise<string | null>, allowFreshGiveawayVault = false) {
   const pool = getAddress(config.pool)
   const symbol = config.asset ?? 'HYPE'
@@ -93,7 +106,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
   const api = createPublicClient({ chain, transport, pollingInterval: 1_250 })
   const wallet = provider ? createWalletClient({ chain, account, transport: custom(provider, { retryCount: 0 }) }) : null
   const relayOptions = {url: config.relay, fetch: (async (input, init) => {
-    if (input !== testnetVaultApi('hype-relay') || window.location.protocol !== 'https:') throw new Error('Unexpected mainnet relay.')
+    if (input !== testnetVaultApi('hype-relay', symbol) || window.location.protocol !== 'https:') throw new Error('Unexpected mainnet relay.')
     return fetch(input, {...init, redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer', signal:AbortSignal.timeout(90000)})
   }) as typeof fetch}
   const relayReady = async () => {
@@ -124,7 +137,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     if (!hashOk(hash)) throw new Error('The relay did not return a valid transaction hash.')
     return hash
   }
-  const id = localVaultId(chain.id, pool, account, symbol === 'USDC')
+  const id = localVaultId(chain.id, pool, account, symbol)
   const storage = vaultJournal(id)
   const tree = sweepChainFromClient(api, { pool, fromBlock: config.block, chunkSize: BigInt(ELYSIUM_LOG_RANGE_DEFAULT), concurrency: 2, retries: 1 })
   const check = async () => {
@@ -162,7 +175,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       if (amount) j.activity = addPaymentActivity(j.activity, {
         id: hash, direction: operation.kind === 'pay' ? 'sent' : 'received',
         kind: operation.paymentKind ?? (operation.invoiceId ? 'invoice' : 'payment'),
-        amount: fmt(BigInt(amount)), ...(symbol === 'USDC' ? { asset: symbol } : {}), at: Date.now(),
+        amount: fmt(BigInt(amount)), ...(symbol !== 'HYPE' ? { asset: symbol } : {}), at: Date.now(),
       })
     }
     if (operation.ticket && hash && !j.outbox.some(entry => entry.hash === hash)) {
@@ -175,7 +188,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
   }
   async function deliver(op: NonNullable<VaultJournal['operation']>, hash: Hex) {
     if ((!op.invoiceId && !op.payout?.direct) || !op.ticket) return
-    const r = await fetch(testnetVaultApi('hype-inbox'), {method:'POST', credentials:'omit', redirect:'error',
+    const r = await fetch(testnetVaultApi('hype-inbox', symbol), {method:'POST', credentials:'omit', redirect:'error',
       headers:{'Content-Type':'application/json'}, body:JSON.stringify({hash,ticket:op.ticket}),signal:AbortSignal.timeout(20000)})
     if (!r.ok) throw new Error('Payment confirmed. Refresh this Vault to retry encrypted delivery without paying again.')
     delete op.ticket
@@ -406,7 +419,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     if (j.operation) return null
     j.incoming ??= []
     if (j.incoming.length < 72) {
-      const response = await fetch(testnetVaultApi('hype-inbox') + (isUsdcVaultPage() ? '&' : '?') + 'after=' + (j.deliveryCursor ?? 0), {
+      const response = await fetch(testnetVaultApi('hype-inbox', symbol) + (symbol === 'HYPE' ? '?' : '&') + 'after=' + (j.deliveryCursor ?? 0), {
         redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
         signal: AbortSignal.timeout(10_000),
       })
@@ -513,29 +526,31 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       await relayReady() // Don't take deposits while the mainnet vault has no working exit path.
       const amount = positiveAmount(command.amount)
       const cap = await readDepositLimit(api, pool, asset)
-      if (!cap.on || !cap.perDeposit || cap.room <= 0n) throw new Error('Deposits are currently unavailable for ' + symbol + '.')
-      const available = cap.perDeposit < cap.room ? cap.perDeposit : cap.room
+      if (depositCapacity(cap) === 0n) throw new Error('Deposits are currently unavailable for ' + symbol + '.')
+      const available = depositCapacity(cap)
       if (amount > available) {
         throw new Error('The Vault currently accepts up to ' + fmt(available) + ' ' + symbol + ' per deposit.')
       }
       const value = symbol === 'HYPE' ? amount : 0n
       if (await api.getBalance({ address: account }) <= value) throw new Error('Your wallet needs HYPE for network gas.')
-      if (symbol === 'USDC' && await api.readContract({ address: asset, abi: erc20Abi, functionName: 'balanceOf', args: [account] }) < amount) {
-        throw new Error('Your wallet does not have enough USDC.')
+      if (symbol !== 'HYPE' && await api.readContract({ address: asset, abi: erc20Abi, functionName: 'balanceOf', args: [account] }) < amount) {
+        throw new Error('Your wallet does not have enough ' + symbol + '.')
       }
       const intent = command.destination ? null : await buildShieldBoundIntent({ chainId: chain.id, poolAddress: pool, asset, amountWei: amount, client: api, prover: await getProver('shield') })
       const args = intent ? intent.exec.args as readonly [Address, bigint, Hex, Hex]
         : recipientArgs(command.destination!.raw,command.destination!.code,pool,amount)
       if (!intent && await state('commitmentSeen', args[2])) throw Error('This request is already funded. Do not pay twice.')
       await ensureWallet()
-      if (symbol === 'USDC') {
+      if (symbol !== 'HYPE') {
         const allowance = () => api.readContract({ address: asset, abi: erc20Abi, functionName: 'allowance', args: [account, pool] })
         if (await allowance() < amount) {
+          if (symbol === 'VEYLORA' && await readVeyloraCapacity(config) < amount)
+            throw Error('Vault capacity changed. No approval was requested.')
           const approval = await api.simulateContract({ account, address: asset, abi: erc20Abi, functionName: 'approve', args: [pool, amount] })
-          if (!approval.result) throw new Error('The USDC contract rejected approval.')
+          if (!approval.result) throw new Error('The ' + symbol + ' contract rejected approval.')
           await ensureWallet()
           const approved = await receipt(await wallet.writeContract(approval.request))
-          if (approved.status !== 'success' || await allowance() < amount) throw new Error('USDC allowance was not confirmed. No deposit was sent.')
+          if (approved.status !== 'success' || await allowance() < amount) throw new Error(symbol + ' allowance was not confirmed. No deposit was sent.')
         }
       }
       if (command.bridgeSource) {

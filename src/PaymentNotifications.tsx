@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useMemo, useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ArrowDownLeft, ArrowUpRight, Check, Bell, X } from 'lucide-react'
 import type { Address } from 'viem'
@@ -12,8 +12,10 @@ const config = readHypeVaultConfig()
 export default function PaymentNotifications({ account, user, db, vaultOpen }: {
   account: string | null; user: string | null; db: SupabaseClient | null; vaultOpen: boolean
 }) {
-  const id = config && account && user ? localVaultId(ELYSIUM_MAINNET_CHAIN_ID, config.pool, account) : null
-  const otherId = config && account && user ? localVaultId(ELYSIUM_MAINNET_CHAIN_ID, config.pool, account, config.asset !== 'USDC') : null
+  const id = config && account && user ? localVaultId(ELYSIUM_MAINNET_CHAIN_ID, config.pool, account, config.asset) : null
+  const journalsById = useMemo(() => new Map((['HYPE','USDC','VEYLORA'] as const).map(asset =>
+    [localVaultId(ELYSIUM_MAINNET_CHAIN_ID, config.pool, account ?? '', asset), asset] as const
+  )), [account])
   const [entries, setEntries] = useState<PaymentActivity[]>([])
   const [open, setOpen] = useState(false)
   const [arrival, setArrival] = useState<string | null>(null)
@@ -28,7 +30,7 @@ export default function PaymentNotifications({ account, user, db, vaultOpen }: {
     let sequence = 0
     const load = async () => {
       const reading = ++sequence
-      const journals = await Promise.all([id,otherId].map(key => key ? vaultJournal(key).load().catch(() => null) : null))
+      const journals = await Promise.all([...journalsById.keys()].map(key => key ? vaultJournal(key).load().catch(() => null) : null))
       if (!active || reading !== sequence) return
       const next = journals.flatMap(j => j?.activity ?? []).sort((a,b)=>b.at-a.at)
       const previous = baseline.current
@@ -47,15 +49,15 @@ export default function PaymentNotifications({ account, user, db, vaultOpen }: {
       document.removeEventListener('visibilitychange', load)
       window.removeEventListener(vaultActivityChanged, load)
     }
-  }, [id,otherId])
+  }, [id,journalsById])
 
   useEffect(() => {
     if (!open || !id) return
     setArrival(null)
-    for (const key of [id, otherId]) {
+    for (const key of journalsById.keys()) {
       if (key) void markVaultActivityRead(key, entries.filter(item => !item.read).map(item => item.id)).catch(() => {})
     }
-  }, [open, id, otherId, entries])
+  }, [open, id, journalsById, entries])
 
   useEffect(() => {
     if (!arrival) return
@@ -128,14 +130,15 @@ export default function PaymentNotifications({ account, user, db, vaultOpen }: {
   // The visible Vault monitors its own links. Keep the other asset and
   // non-Vault dashboard views current without requesting wallet access.
   useEffect(() => {
-    if (!id || !otherId || !account || !config) return
+    if (!id || !account || !config) return
     let active = true, busy = false
     const clients = new Map<string, ReturnType<typeof import('./lib/hype-vault').createHypeVault>>()
     const scan = async () => {
       if (!active || busy || document.visibilityState !== 'visible') return
       busy = true
       try {
-        for (const key of (vaultOpen ? [otherId] : [id,otherId])) {
+        for (const [key, asset] of journalsById) {
+          if (vaultOpen && key === id) continue
           if (!active) return
           try {
             const journal = await vaultJournal(key).load()
@@ -147,7 +150,7 @@ export default function PaymentNotifications({ account, user, db, vaultOpen }: {
                 Object.defineProperty(globalThis, 'Buffer', { value: Buffer, configurable: true })
               }
               const { createHypeVault } = await import('./lib/hype-vault')
-              client = createHypeVault({...config,asset:key.startsWith('USDC:')?'USDC':'HYPE'},account as Address,undefined)
+              client = createHypeVault({...config,asset},account as Address,undefined)
               clients.set(key,client)
             }
             if (active) await client.syncClaims()
@@ -159,7 +162,7 @@ export default function PaymentNotifications({ account, user, db, vaultOpen }: {
     const timer = setInterval(scan, 20_000)
     document.addEventListener('visibilitychange',scan)
     return () => { active=false; clearInterval(timer); document.removeEventListener('visibilitychange',scan) }
-  }, [id,otherId,account,vaultOpen])
+  }, [id,journalsById,account,vaultOpen])
 
   const arrived = entries.find(entry => entry.id === arrival)
   const announcement = arrived?.direction === 'claimed'

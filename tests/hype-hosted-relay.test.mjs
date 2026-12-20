@@ -30,3 +30,11 @@ test('relay is closed outside the isolated preview',async()=>{
   const res={setHeader(){},status(n){return {json:()=>n}}}
   assert.equal(await handler({method:'GET',headers:{}},res),404)
 })
+
+test('VEYLORA withdrawals require the token route and support 18-decimal amounts above one token',()=>{
+  const exit={...raw,action:'unshield',asset:'0xdc81d7174281d124613b2f3add080077f776575d',amount:String(12345n*10n**18n),to:hex(20,'3')}
+  assert.equal(relayRequest(exit,'veylora').amount,exit.amount)
+  for(const stable of [true,false])assert.equal(relayRequest(exit,stable),undefined)
+  for(const bad of [{asset:hex(20,'0')},{asset:'0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65'},{amount:'0'},{amount:String(10n**27n+1n)}])
+    assert.equal(relayRequest({...exit,...bad},'veylora'),undefined)
+})

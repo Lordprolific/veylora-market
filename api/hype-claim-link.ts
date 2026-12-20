@@ -12,7 +12,7 @@ type Response = { status:(code:number)=>{json:(body:unknown)=>unknown}; setHeade
 export default async function handler(req:Request,res:Response) {
   res.setHeader?.('Cache-Control','private, no-store')
   res.setHeader?.('X-Content-Type-Options','nosniff')
-  if (!preview() || (req.query?.vault!==undefined && req.query.vault!=='usdc')) return sendJson(res,404,{error:'Preview only.'})
+  if (!preview() || (req.query?.vault!==undefined && req.query.vault!=='usdc' && req.query.vault!=='veylora')) return sendJson(res,404,{error:'Preview only.'})
   res.setHeader?.('X-Robots-Tag','noindex, nofollow')
   const error = (status:number, message:string) => sendJson(res,status,{ok:false,error:message})
   if (req.method !== 'POST') return error(405,'Use POST.')

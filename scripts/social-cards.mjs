@@ -22,7 +22,7 @@ export function socialCards() {
         const [heading, copy] = cards[kind]
         const title = label || (kind === 'market' ? heading : heading + ' | VeyLora')
         const description = ['claim','giveaway','invoice'].includes(kind)
-          ? (route.startsWith('/usdc/') ? 'USDC' : 'HYPE') + ' on Elysium. ' + copy : copy
+          ? (route.startsWith('/veylora/') ? 'VEYLORA' : route.startsWith('/usdc/') ? 'USDC' : 'HYPE') + ' on Elysium. ' + copy : copy
         const image = 'https://' + host + '/social/' + kind + '-v2.jpg?mono=3'
         const values = {
           'og:type':'website','og:site_name':'VeyLora Market','og:url':'https://' + host + route,
@@ -38,7 +38,7 @@ export function socialCards() {
           .replace(/<head>/i,'<head>\n<meta charset="utf-8">\n'+meta+'\n')
       }
       const main = readFileSync(join(dir,'index.html'),'utf8')
-      for (const [route,kind] of Object.entries({'/invoice':'invoice','/usdc/invoice':'invoice','/vault':'vault','/usdc/vault':'vault','/dashboard':'vault','/marketplace':'market','/explore':'market'})) {
+      for (const [route,kind] of Object.entries({'/veylora/vault':'vault','/veylora/invoice':'invoice','/invoice':'invoice','/usdc/invoice':'invoice','/vault':'vault','/usdc/vault':'vault','/dashboard':'vault','/marketplace':'market','/explore':'market'})) {
         const html = page(main,route,kind).replace(/<link rel="canonical"[^>]*>/,'')
         writeFileSync(join(dir,'social',route.slice(1).replace('/','-')+'.html'),html)
       }
@@ -49,7 +49,7 @@ export function socialCards() {
         const kind = folder === 'claim' || folder === 'giveaway' ? folder : 'market'
         const label = folder && kind === 'market' ? html.match(/<title>([^<]*)<\/title>/i)?.[1] : undefined
         writeFileSync(file,page(html,'/'+folder,kind,label))
-        if (kind !== 'market') writeFileSync(join(dir,'social','usdc-'+kind+'.html'),page(html,'/usdc/'+folder,kind))
+        if (kind !== 'market') for (const token of ['usdc','veylora']) writeFileSync(join(dir,'social',token+'-'+kind+'.html'),page(html,'/'+token+'/'+folder,kind))
       }
     },
   }

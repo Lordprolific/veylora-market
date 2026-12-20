@@ -1,5 +1,7 @@
+import { pageAsset } from './testnet-vault-route.ts'
+import type { VaultPaymentAsset } from './vault-payment-assets'
 import type { Book } from './payroll'
-import { readPaymentActivity, vaultActivityChanged, type PaymentActivity } from './vault-activity'
+import { readPaymentActivity, vaultActivityChanged, type PaymentActivity } from './vault-activity.ts'
 import type { NoteExport, ReceiveKey } from '@gloamtrade/sdk'
 import type { Address, Hex } from 'viem'
 
@@ -75,8 +77,8 @@ export function vaultJournal(id: string) {
   }
 }
 
-export function localVaultId(chain: number, pool: string, address: string, usdc = typeof window !== 'undefined' && window.location.pathname.startsWith('/usdc/')) {
-  return (usdc ? 'USDC:' : 'HYPE:') + chain + ':' + pool.toLowerCase() + ':' + address.toLowerCase()
+export function localVaultId(chain: number, pool: string, address: string, asset: VaultPaymentAsset = pageAsset()) {
+  return asset + ':' + chain + ':' + pool.toLowerCase() + ':' + address.toLowerCase()
 }
 
 export async function markVaultActivityRead(id: string, entries: readonly string[]) {

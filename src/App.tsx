@@ -28,7 +28,7 @@ function readSelectedId() {
 export default function App() {
  const route = window.location.pathname.replace(/\/$/, '') || '/'
  if (route === '/owner') return <Suspense fallback={null}><OwnerDashboard /></Suspense>
- if (route === '/dashboard' || route === '/vault' || route === '/usdc/vault' || route === '/invoice' || route === '/usdc/invoice') return <><Dashboard /><SiteFooter /></>
+ if (route === '/dashboard' || route === '/vault' || route === '/usdc/vault' || route === '/veylora/vault' || route === '/veylora/invoice' || route === '/invoice' || route === '/usdc/invoice') return <><Dashboard /><SiteFooter /></>
  if (route !== '/' && route !== '/index.html' && route !== '/explore' && route !== '/marketplace') return <div className="shell site-shell"><SitePage /></div>
  return <MarketApp isMarketplacePage={route === '/marketplace'} />
 }

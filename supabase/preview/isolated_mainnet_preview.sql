@@ -1,6 +1,6 @@
 create table public.mainnet_preview_delivery(
  id integer generated always as identity primary key,
- asset text not null check (asset in ('HYPE','USDC')),
+ asset text not null check (asset in ('HYPE','USDC','VEYLORA')),
  tx_hash text not null check(tx_hash ~ '^0x[0-9a-f]{64}$'),
  ticket text not null check(length(ticket) between 1550 and 6008 and ticket ~ '^gloam2t\.[A-Za-z0-9_-]+$'),
  digest text generated always as (md5(ticket)) stored,

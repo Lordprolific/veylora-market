@@ -369,3 +369,7 @@
   .vy-dashboard .vy-dash-wallet-actions .vy-dash-button svg{display:none}
 }
 .vy-crumb-root{display:inline-flex;align-items:center;gap:8px}
+
+.vy-dashboard .vy-dash-vault-assets a { padding-inline: 4px; min-height: 44px }
+.vl-capacity { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; justify-content:space-between; font-size:.9rem; line-height:1.5; margin-block:12px }
+.vl-capacity button { color:inherit; background:none; border:0; min-height:44px; text-decoration:underline; text-underline-offset:4px; cursor:pointer }
