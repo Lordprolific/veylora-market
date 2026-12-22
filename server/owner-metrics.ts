@@ -1,23 +1,29 @@
-import { createPublicClient, formatEther, http, isAddress, keccak256, parseAbiItem, zeroAddress, type Address, type Hex } from 'viem'
+import { createPublicClient, decodeEventLog, erc20Abi, formatUnits, http, isAddress, keccak256, parseAbiItem, toEventSelector, toHex, zeroAddress, type Address, type Hex } from 'viem'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { vaultPaymentAssets, type VaultPaymentAsset } from '../src/lib/vault-payment-assets.ts'
+
+const assets = ['HYPE', 'USDC', 'VEYLORA'] as const
+const assetByAddress = new Map<string, VaultPaymentAsset>(assets.map(asset => [vaultPaymentAssets[asset].address, asset] as const))
 
 const chainId = 99901
 const shielded = parseAbiItem('event Shielded(bytes32 indexed commitment, address indexed asset, uint256 amount, uint256 leafIndex, address indexed from)')
 const unshielded = parseAbiItem('event Unshielded(bytes32 indexed nullifier, address indexed asset, address indexed to, uint256 amount)')
 const confirmationDepth = 32n
-const maxHistory = 8_000_000n
+const maxHistoryWindows = 32
 const windowSize = 950_000n
-type AmountLog = { args: { amount?: bigint }; removed?: boolean }
+type AmountLog = { args: { asset?: Address; amount?: bigint }; removed?: boolean }
 export function sumPublicAmounts(logs: readonly AmountLog[]) {
-  let total = 0n
-  let count = 0
+  const totals = { HYPE: 0n, USDC: 0n, VEYLORA: 0n }
+  const counts = { HYPE: 0, USDC: 0, VEYLORA: 0 }
   for (const log of logs) {
     if (log.removed) throw new Error('Unstable log range')
-    if (typeof log.args.amount !== 'bigint' || log.args.amount < 0n) throw new Error('Invalid on-chain amount')
-    total += log.args.amount
-    count++
+    const asset = assetByAddress.get(log.args.asset?.toLowerCase() ?? '')
+    if (!asset || typeof log.args.amount !== 'bigint' || log.args.amount < 0n) throw new Error('Invalid on-chain Vault event')
+    totals[asset] += log.args.amount
+    counts[asset]++
   }
-  return { count, hype: formatEther(total) }
+  const amountFor = (asset: VaultPaymentAsset) => ({ count: counts[asset], amount: formatUnits(totals[asset], vaultPaymentAssets[asset].decimals) })
+  return { HYPE: amountFor('HYPE'), USDC: amountFor('USDC'), VEYLORA: amountFor('VEYLORA') }
 }
 
 function poolConfig(_env: NodeJS.ProcessEnv) {
@@ -35,20 +41,58 @@ async function readPool(env: NodeJS.ProcessEnv) {
   const [id, head] = await Promise.all([rpc.getChainId(), rpc.getBlockNumber({ cacheTime: 0 })])
   const block = head - confirmationDepth
   if (id !== chainId || block < firstBlock) throw new Error('Unexpected Vault network or block')
-  const [bytecode, balance] = await Promise.all([rpc.getCode({ address, blockNumber: block }), rpc.getBalance({ address, blockNumber: block })])
+  const bytecode = await rpc.getCode({ address, blockNumber: block })
   if (!bytecode || keccak256(bytecode) !== codeHash) throw new Error('Unexpected mainnet Vault runtime')
-  const base = { block: block.toString(), balanceHype: formatEther(balance) }
-  if (block - firstBlock >= maxHistory) return { ...base, deposits: null, withdrawals: null }
-  try {
+
+  async function readHistory() {
     const windows: { fromBlock: bigint; toBlock: bigint }[] = []
-    for (let n = firstBlock; n <= block; n += windowSize) windows.push({ fromBlock: n, toBlock: n + windowSize - 1n < block ? n + windowSize - 1n : block })
-    const logs = await Promise.all(windows.map(range => Promise.all([
-      rpc.getLogs({ ...range, address: address as Address, event: shielded, args: { asset: zeroAddress }, strict: true }),
-      rpc.getLogs({ ...range, address: address as Address, event: unshielded, args: { asset: zeroAddress }, strict: true }),
-    ])))
-    // Do not retain or return raw events, transaction metadata or addresses.
-    return { ...base, deposits: sumPublicAmounts(logs.flatMap(pair => pair[0])), withdrawals: sumPublicAmounts(logs.flatMap(pair => pair[1])) }
-  } catch { return { ...base, deposits: null, withdrawals: null } }
+    for (let n = firstBlock; n <= block; n += windowSize) {
+      if (windows.length >= maxHistoryWindows) return null
+      windows.push({ fromBlock: n, toBlock: n + windowSize - 1n < block ? n + windowSize - 1n : block })
+    }
+    const eventAbi = [shielded, unshielded] as const
+    const assetTopics = assets.map(asset => ('0x' + vaultPaymentAssets[asset].address.slice(2).padStart(64, '0')) as Hex)
+    const eventTopics = eventAbi.map(event => toEventSelector(event))
+    const deposits: AmountLog[] = []
+    const withdrawals: AmountLog[] = []
+    // One request per window covers both event types and all three indexed assets.
+    // Pace cold reads against the public RPC's rate limit.
+    for (let i = 0; i < windows.length; i += 2) {
+      const batch = await Promise.all(windows.slice(i, i + 2).map(({ fromBlock, toBlock }) => rpc.request({
+        method: 'eth_getLogs',
+        params: [{ address, fromBlock: toHex(fromBlock), toBlock: toHex(toBlock), topics: [eventTopics, null, assetTopics] }],
+      })))
+      for (const logs of batch) for (const log of logs) {
+        const decoded = decodeEventLog({ abi: eventAbi, topics: log.topics, data: log.data, strict: true })
+        const list = decoded.eventName === 'Shielded' ? deposits : withdrawals
+        list.push({ args: decoded.args, removed: log.removed })
+      }
+    }
+    // Do not return raw events, transaction metadata or addresses.
+    return { deposits: sumPublicAmounts(deposits), withdrawals: sumPublicAmounts(withdrawals) }
+  }
+  const [balances, history] = await Promise.all([
+    Promise.allSettled(assets.map(async asset => {
+      const config = vaultPaymentAssets[asset]
+      const balance = asset === 'HYPE'
+        ? await rpc.getBalance({ address, blockNumber: block })
+        : await rpc.readContract({ address: config.address, abi: erc20Abi, functionName: 'balanceOf', args: [address], blockNumber: block })
+      return formatUnits(balance, config.decimals)
+    })),
+    readHistory().catch(() => null),
+  ])
+  return {
+    block: block.toString(),
+    assets: assets.map((asset, i) => {
+      const balance = balances[i]
+      return {
+        asset,
+        balance: balance.status === 'fulfilled' ? balance.value : null,
+        deposits: history?.deposits[asset] ?? null,
+        withdrawals: history?.withdrawals[asset] ?? null,
+      }
+    }),
+  }
 }
 
 type VaultTotals = Awaited<ReturnType<typeof readPool>>
@@ -60,7 +104,7 @@ function loadPool(env: NodeJS.ProcessEnv) {
   if (chainCache?.key === key && chainCache.expires > Date.now()) return Promise.resolve(chainCache.value)
   if (activeRead?.key === key) return activeRead.promise
   const promise = readPool(env).then(value => {
-    chainCache = { key, expires: Date.now() + (value.deposits ? 120_000 : 20_000), value }
+    chainCache = { key, expires: Date.now() + (value.assets.every(asset => asset.balance !== null && asset.deposits !== null && asset.withdrawals !== null) ? 120_000 : 20_000), value }
     return value
   }).finally(() => { if (activeRead?.promise === promise) activeRead = undefined })
   activeRead = { key, promise }

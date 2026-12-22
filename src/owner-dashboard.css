@@ -37,8 +37,6 @@
 .vey-owner-hero-top>span{display:flex;align-items:center;gap:.42rem;font-size:.7rem;font-weight:650;letter-spacing:.13em;opacity:.9}
 .vey-owner-hero-top>strong{font-size:.73rem;line-height:1.3;font-weight:550;padding:.3rem .61rem;border:1px solid color-mix(in srgb,currentColor 45%,transparent);border-radius:999px;white-space:nowrap}
 .vey-owner-hero h2{margin:0 0 .32rem;font-size:.95rem;font-weight:550}
-.vey-owner-balance{display:flex;align-items:baseline;flex-wrap:wrap;gap:.5rem;font-size:clamp(2.05rem,6vw,4.5rem);font-weight:400;line-height:1;letter-spacing:-.053em;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.vey-owner-balance span{font-size:clamp(.9rem,2vw,1.45rem);font-weight:550;letter-spacing:0}
 .vey-owner-hero p{margin:.68rem 0 0;font-size:.78rem;opacity:.85}
 .vey-owner-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(.8rem,2vw,1.35rem);margin:clamp(.8rem,2vw,1.35rem) 0}
 .vey-owner-section,.vey-owner-card{min-width:0;background:var(--vey-paper);border:1px solid var(--vey-line);border-radius:14px}
@@ -74,3 +72,11 @@
 .vey-owner:has(#owner-accounts:target) .vey-owner-nav a[href="#owner-accounts"],
 .vey-owner:has(#owner-vault:target) .vey-owner-nav a[href="#owner-vault"],
 .vey-owner:has(#owner-scope:target) .vey-owner-nav a[href="#owner-scope"]{background:var(--vey-panel);border-color:var(--vey-line)}
+
+.vey-owner-pool-balances{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:.6rem;margin:.75rem 0 0}
+.vey-owner-pool-asset{min-width:0;padding:.7rem .8rem;border:1px solid color-mix(in srgb,currentColor 32%,transparent);border-radius:9px;background:color-mix(in srgb,currentColor 6%,transparent)}
+.vey-owner-pool-asset>span{display:block;margin-bottom:.38rem;font-size:.81rem;font-weight:620}
+.vey-owner-pool-asset small{font-size:.7rem;font-weight:500;opacity:.85}
+.vey-owner-pool-asset strong{display:block;overflow-wrap:anywhere;font-size:clamp(1.15rem,2.8vw,1.85rem);line-height:1.13;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.vey-owner-asset-label{padding:.65rem 0 .4rem;border-top:1px solid var(--vey-line);font-size:.75rem;font-weight:650;color:var(--vey-muted)}
+.vey-owner-activity-asset .vey-owner-row{min-height:56px}

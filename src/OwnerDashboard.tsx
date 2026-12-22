@@ -4,12 +4,18 @@ import { ArrowDownLeft, ArrowUpRight, ChevronRight, Database, LayoutGrid, LockKe
 import ThemeControl from './ThemeControl'
 import './owner-dashboard.css'
 
-type Money = { count: number; hype: string }
+type Money = { count: number; amount: string }
+const poolAssets = [
+  { asset: 'HYPE', label: 'HYPE' },
+  { asset: 'USDC', label: 'USDC' },
+  { asset: 'VEYLORA', label: '$VeyLora' },
+] as const
+type VaultAsset = { asset: typeof poolAssets[number]['asset']; balance: string | null; deposits: Money | null; withdrawals: Money | null }
 type Metrics = {
   asOf: string
   network: { id: number; label: string }
   accounts: { verified: number; newlyVerified7d: number } | null
-  vault: { block: string; balanceHype: string; deposits: Money | null; withdrawals: Money | null } | null
+  vault: { block: string; assets: VaultAsset[] } | null
 }
 type Panel =
   | { view: 'loading' | 'sign_in' | 'forbidden' | 'unavailable' | 'busy' | 'setup_verified' }
@@ -162,8 +168,16 @@ export default function OwnerDashboard() {
         <div className="vey-owner-hero">
           <div className="vey-owner-hero-top"><span><Wallet size={18} aria-hidden="true"/> VAULT OVERVIEW</span><strong>{metrics.network.label}</strong></div>
           <h2>Shared Vault pool</h2>
-          <div className="vey-owner-balance">{metrics.vault?.balanceHype ?? 'Unavailable'}{metrics.vault && <span> HYPE</span>}</div>
-          <p>{metrics.vault ? `Confirmed at block ${Number(metrics.vault.block).toLocaleString()} · HYPE only` : 'The confirmed mainnet Vault balance is temporarily unavailable.'}</p>
+          <div className="vey-owner-pool-balances">
+            {poolAssets.map(({ asset, label }) => {
+              const balance = metrics.vault?.assets?.find(row => row.asset === asset)?.balance
+              return <div key={asset} className="vey-owner-pool-asset">
+                <span>{label}{asset === 'USDC' && <small> · bridged</small>}</span>
+                <strong>{balance == null ? 'Unavailable' : formatVaultAmount(balance)}</strong>
+              </div>
+            })}
+          </div>
+          <p>{metrics.vault ? `Confirmed at block ${Number(metrics.vault.block).toLocaleString()} · Covers the whole shared pool, not just VeyLora.` : 'The confirmed mainnet Vault balances are temporarily unavailable.'}</p>
         </div>
         <div className="vey-owner-columns">
           <section className="vey-owner-section" id="owner-accounts" aria-labelledby="owner-accounts-title">
@@ -174,16 +188,24 @@ export default function OwnerDashboard() {
             </div>
           </section>
           <section className="vey-owner-section" id="owner-vault" aria-labelledby="owner-vault-title">
-            <div className="vey-owner-section-head"><span><Wallet size={19} aria-hidden="true"/></span><div><h2 id="owner-vault-title">Vault activity</h2><p>Network-wide HYPE activity, including users outside VeyLora</p></div></div>
+            <div className="vey-owner-section-head"><span><Wallet size={19} aria-hidden="true"/></span><div><h2 id="owner-vault-title">Vault activity</h2><p>Public deposits and withdrawals across the shared pool</p></div></div>
             <div className="vey-owner-rows">
-              <Metric icon="deposit" label="Total deposited" value={metrics.vault?.deposits?.hype} unit="HYPE" detail={metrics.vault?.deposits ? eventCount(metrics.vault.deposits.count, 'deposit') : 'Deposit history not available'}/>
-              <Metric icon="withdraw" label="Total withdrawn" value={metrics.vault?.withdrawals?.hype} unit="HYPE" detail={metrics.vault?.withdrawals ? eventCount(metrics.vault.withdrawals.count, 'withdrawal') : 'Withdrawal history not available'}/>
+              {poolAssets.map(({ asset, label }) => {
+                const row = metrics.vault?.assets?.find(item => item.asset === asset)
+                const deposits = row?.deposits
+                const withdrawals = row?.withdrawals
+                return <div key={asset} role="group" aria-label={label + ' Vault activity'} className="vey-owner-activity-asset">
+                  <div className="vey-owner-asset-label">{label}</div>
+                  <Metric icon="deposit" label="Total deposited" value={deposits ? formatVaultAmount(deposits.amount) : undefined} unit={label} detail={deposits ? eventCount(deposits.count, 'deposit') : 'Deposit history not available'}/>
+                  <Metric icon="withdraw" label="Total withdrawn" value={withdrawals ? formatVaultAmount(withdrawals.amount) : undefined} unit={label} detail={withdrawals ? eventCount(withdrawals.count, 'withdrawal') : 'Withdrawal history not available'}/>
+                </div>
+              })}
             </div>
           </section>
         </div>
         <section className="vey-owner-section vey-owner-scope" id="owner-scope" aria-labelledby="owner-scope-title">
           <div className="vey-owner-section-head"><span><ShieldCheck size={19} aria-hidden="true"/></span><div><h2 id="owner-scope-title">Data scope</h2><p>Aggregate figures only</p></div></div>
-          <div className="vey-owner-scope-copy"><p>No private payments, individual balances or links between accounts and deposits are shown here.</p><p>One Elysium Mainnet Vault · Chain {metrics.network.id}. Mainnet figures are not connected.</p></div>
+          <div className="vey-owner-scope-copy"><p>No private payments, individual balances or links between accounts and deposits are shown here.</p><p>One shared Elysium Mainnet Vault · Chain {metrics.network.id}. Pool totals include other apps and are separate from VeyLora account counts.</p></div>
           <div className="vey-owner-meta"><Database size={15} aria-hidden="true"/> Account snapshot <time dateTime={metrics.asOf}>{new Date(metrics.asOf).toLocaleString()}</time></div>
         </section>
       </> : <div className="vey-owner-card" aria-live="polite">
@@ -205,6 +227,13 @@ export default function OwnerDashboard() {
       </div>}
     </main>
   </div>
+}
+
+function formatVaultAmount(value: string) {
+  const [whole, fraction] = value.split('.')
+  const grouped = BigInt(whole).toLocaleString()
+  const separator = (1.1).toLocaleString().replace(/\p{Number}/gu, '')
+  return fraction ? grouped + separator + fraction : grouped
 }
 
 function eventCount(count: number, kind: 'deposit' | 'withdrawal') {

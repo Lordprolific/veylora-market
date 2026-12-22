@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { configuredOwner, ownerAccess } from '../server/owner-access.ts'
+import { vaultPaymentAssets } from '../src/lib/vault-payment-assets.ts'
 import { sumPublicAmounts } from '../server/owner-metrics.ts'
 
 const id = '462df851-6769-4e0b-9f21-059391513a60'
@@ -26,13 +27,26 @@ test('only the named, non-anonymous owner with a verified email and valid AAL2 c
   assert.equal(ownerAccess(id, owner, {...claims, aal:'admin'}, now), 'denied')
 })
 
-test('public chain totals use exact wei and discard event-level fields', () => {
-  const r = sumPublicAmounts([
-    {args:{amount:1n, from:'0xNotReturned', commitment:'NotReturned'}},
-    {args:{amount:1_000_000_000_000_000n}, transactionHash:'NotReturned'},
+test('pool event totals separate assets and preserve exact base units', () => {
+  const { HYPE, USDC, VEYLORA } = vaultPaymentAssets
+  const result = sumPublicAmounts([
+    { args: { asset: HYPE.address, amount: 1n, from: 'NotReturned', commitment: 'NotReturned' } },
+    { args: { asset: HYPE.address, amount: 1_000_000_000_000_000n }, transactionHash: 'NotReturned' },
+    { args: { asset: ('0x' + USDC.address.slice(2).toUpperCase()), amount: 2_000_001n } },
+    { args: { asset: VEYLORA.address, amount: 9_007_199_254_740_993_000_000_001n } },
   ])
-  assert.deepEqual(r, {count:2, hype:'0.001000000000000001'})
-  assert.deepEqual(sumPublicAmounts([]), {count:0, hype:'0'})
-  assert.throws(() => sumPublicAmounts([{args:{}}]))
-  assert.throws(() => sumPublicAmounts([{args:{amount:1n},removed:true}]))
+  assert.deepEqual(result, {
+    HYPE: { count: 2, amount: '0.001000000000000001' },
+    USDC: { count: 1, amount: '2.000001' },
+    VEYLORA: { count: 1, amount: '9007199.254740993000000001' },
+  })
+})
+
+test('no Vault events means zero; unknown or invalid logs never become a reported zero', () => {
+  const zero = { count: 0, amount: '0' }
+  assert.deepEqual(sumPublicAmounts([]), { HYPE: zero, USDC: zero, VEYLORA: zero })
+  assert.throws(() => sumPublicAmounts([{ args: {} }]))
+  assert.throws(() => sumPublicAmounts([{ args: { asset: vaultPaymentAssets.HYPE.address, amount: -1n } }]))
+  assert.throws(() => sumPublicAmounts([{ args: { asset: vaultPaymentAssets.USDC.address, amount: 1n }, removed: true }]))
+  assert.throws(() => sumPublicAmounts([{ args: { asset: '0x0000000000000000000000000000000000000001', amount: 1n } }]))
 })
