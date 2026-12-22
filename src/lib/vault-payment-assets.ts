@@ -28,7 +28,10 @@ export function parseVaultPaymentAmount(value: string, asset: VaultPaymentAsset)
   return { units, canonical: String(BigInt(integer)) + (trimmed ? '.' + trimmed : '') }
 }
 
-export function depositCapacity(cap: { on: boolean; perDeposit: bigint; room: bigint }) {
-  if (!cap.on || cap.perDeposit <= 0n || cap.room <= 0n) return 0n
-  return cap.perDeposit < cap.room ? cap.perDeposit : cap.room
+export function depositCapacity(cap: { on: boolean; perDeposit: bigint; room: bigint }, asset: VaultPaymentAsset) {
+  if (cap.on !== true || typeof cap.perDeposit !== 'bigint' || typeof cap.room !== 'bigint' ||
+      cap.perDeposit <= 0n || cap.room <= 0n) return 0n
+  const available = cap.perDeposit < cap.room ? cap.perDeposit : cap.room
+  const maximum = vaultPaymentAssets[asset].maxAmount
+  return available < maximum ? available : maximum
 }

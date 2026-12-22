@@ -4,14 +4,15 @@
 
 ## Choose the asset first
 
-Elysium Mainnet uses chain ID **99901**. The Vault keeps HYPE and USDC balances separate. Use the asset shown on the original payment, invoice or giveaway.
+Elysium Mainnet uses chain ID **99901**. The Vault keeps HYPE, USDC and VEYLORA balances separate. Use the asset shown on the original payment, invoice or giveaway.
 
 | Asset | Vault | Decimals | App amount ceiling | Link paths |
 | --- | --- | ---: | ---: | --- |
 | HYPE | [Open HYPE](https://veyloramarket.xyz/vault) | 18 | 0.1 HYPE | `/invoice`, `/claim`, `/giveaway` |
 | USDC | [Open USDC](https://veyloramarket.xyz/usdc/vault) | 6 | 500 USDC | `/usdc/invoice`, `/usdc/claim`, `/usdc/giveaway` |
+| VEYLORA | [Open VEYLORA](https://veyloramarket.xyz/veylora/vault) | 18 | 1,000,000,000 VEYLORA | `/veylora/invoice`, `/veylora/claim`, `/veylora/giveaway` |
 
-These are [app validation limits](../src/lib/vault-payment-assets.ts) as of 14 December 2026. Deposits also depend on whether deposits are enabled, the current per-deposit cap and remaining pool capacity. Check the wallet review for fees. The USDC ceiling previously shown as 1 USDC has been updated.
+These are [app validation limits](../src/lib/vault-payment-assets.ts) as of 22 December 2026. Deposits also depend on whether deposits are enabled, the current per-deposit cap and remaining pool capacity. Check the wallet review for fees. The USDC ceiling previously shown as 1 USDC has been updated.
 
 ## Follow the funds
 

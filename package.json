@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build && node bridge-proof/build.mjs && npm ci --prefix multichain --ignore-scripts --no-audit --no-fund && node multichain/build.mjs",
     "preview": "vite preview",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs"
   },
   "dependencies": {
     "@cloudflare/blindrsa-ts": "0.4.6",
@@ -29,9 +30,19 @@
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
+    "fake-indexeddb": "6.2.9",
     "gloam-mainnet-preview": "npm:@gloamtrade/sdk@0.15.0",
     "solc": "0.8.24",
     "typescript": "^5.7.2",
-    "vite": "^6.0.5"
+    "vite": "^6.4.6"
+  },
+  "overrides": {
+    "ws@8": "8.23.4",
+    "solc": {
+      "tmp": "0.2.7"
+    },
+    "jsonpath": {
+      "underscore": "1.13.8"
+    }
   }
 }

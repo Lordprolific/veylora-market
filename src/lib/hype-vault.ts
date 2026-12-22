@@ -1,3 +1,4 @@
+import { confirmPendingJournal, reviewedDeposit } from './vault-preflight'
 import { makeFunds, checkFunds, threshold } from './funds'
 import { nextRow, updateBook, canFund, type Change } from './payroll'
 import { createRequest, recipientArgs } from './recipient-request'
@@ -92,7 +93,7 @@ export async function readVeyloraCapacity(config: HypeVaultConfig) {
     api.readContract({address: token.address, abi: erc20Abi, functionName: 'symbol'}),
   ])
   if (decimals !== token.decimals || symbol !== 'VEYLORA') throw Error('Unexpected Vault token.')
-  return depositCapacity(cap)
+  return depositCapacity(cap, 'VEYLORA')
 }
 
 export function createHypeVault(config: HypeVaultConfig, account: Address, provider: EIP1193Provider | undefined, getRelayToken?: () => Promise<string | null>, allowFreshGiveawayVault = false) {
@@ -341,6 +342,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     const keep = (note: NoteExport) => { if (!j.notes.some(n => n.commitment === note.commitment)) j.notes.push(note) }
     // Codes from our relay that guarantee the request was never submitted.
     async function relayWithJournal(intent: GloamIntent) {
+      await confirmPendingJournal(storage, j)
       try { await authorizePrivate(); }
       catch (error) { j.operation = null; await save(); throw error }
       try { return await relay(intent) }
@@ -475,10 +477,12 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     await relayReady()
     const j = await getJournal()
     if (j.operation) throw Error('Finish your pending Vault operation first.')
-    const {note,exec} = await buildShieldBoundIntent({ chainId:chain.id, poolAddress:pool, asset,
+    const intent = await buildShieldBoundIntent({ chainId:chain.id, poolAddress:pool, asset,
       amountWei:units, client:api, prover:await getProver('shield') })
+    const { note } = intent
+    const args = reviewedDeposit(intent, chain.id, pool, symbol, units)
     const record = { secret:note.secret, nullifier:note.nullifier, commitment:note.commitment, amountWei:units.toString(), asset }
-    const request = createRequest(pool,canonical,note.commitment,exec.args[3] as Hex)
+    const request = createRequest(pool,canonical,note.commitment,args[3])
     await ensureWallet()
     j.notes.push(record)
     await storage.save(j)
@@ -526,8 +530,8 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       await relayReady() // Don't take deposits while the mainnet vault has no working exit path.
       const amount = positiveAmount(command.amount)
       const cap = await readDepositLimit(api, pool, asset)
-      if (depositCapacity(cap) === 0n) throw new Error('Deposits are currently unavailable for ' + symbol + '.')
-      const available = depositCapacity(cap)
+      const available = depositCapacity(cap, symbol)
+      if (available === 0n) throw new Error('Deposits are currently unavailable for ' + symbol + '.')
       if (amount > available) {
         throw new Error('The Vault currently accepts up to ' + fmt(available) + ' ' + symbol + ' per deposit.')
       }
@@ -537,14 +541,17 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
         throw new Error('Your wallet does not have enough ' + symbol + '.')
       }
       const intent = command.destination ? null : await buildShieldBoundIntent({ chainId: chain.id, poolAddress: pool, asset, amountWei: amount, client: api, prover: await getProver('shield') })
-      const args = intent ? intent.exec.args as readonly [Address, bigint, Hex, Hex]
+      const args = intent ? reviewedDeposit(intent, chain.id, pool, symbol, amount)
         : recipientArgs(command.destination!.raw,command.destination!.code,pool,amount)
       if (!intent && await state('commitmentSeen', args[2])) throw Error('This request is already funded. Do not pay twice.')
       await ensureWallet()
       if (symbol !== 'HYPE') {
         const allowance = () => api.readContract({ address: asset, abi: erc20Abi, functionName: 'allowance', args: [account, pool] })
         if (await allowance() < amount) {
-          if (symbol === 'VEYLORA' && await readVeyloraCapacity(config) < amount)
+          const currentLimit = symbol === 'VEYLORA'
+            ? await readVeyloraCapacity(config)
+            : depositCapacity(await readDepositLimit(api, pool, asset), symbol)
+          if (currentLimit < amount)
             throw Error('Vault capacity changed. No approval was requested.')
           const approval = await api.simulateContract({ account, address: asset, abi: erc20Abi, functionName: 'approve', args: [pool, amount] })
           if (!approval.result) throw new Error('The ' + symbol + ' contract rejected approval.')
@@ -566,6 +573,9 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       if (intent) keep({ secret: intent.note.secret, nullifier: intent.note.nullifier, commitment: intent.note.commitment, amountWei: amount.toString(), asset })
       j.operation = { kind: 'deposit', bridgeSource: command.bridgeSource, target: args[2], amount: amount.toString() }
       await save()
+      await confirmPendingJournal(storage, j)
+      try { await ensureWallet() }
+      catch (error) { j.operation = null; await save(); throw error }
       let hash: Hex
       try {
         hash = await wallet.writeContract({ address: pool, abi: shieldBound, functionName: 'shieldBound', args, value })

@@ -48,7 +48,7 @@ async function access<T>(mode: IDBTransactionMode, action: (store: IDBObjectStor
   const db = await openDb()
   try {
     return await new Promise((resolve, reject) => {
-      const tx = db.transaction('vaults', mode)
+      const tx = db.transaction('vaults', mode, mode === 'readwrite' ? { durability: 'strict' } : undefined)
       const req = action(tx.objectStore('vaults'))
       tx.oncomplete = () => resolve(req.result)
       tx.onerror = () => reject(tx.error)

@@ -17,7 +17,7 @@ test('VEYLORA matches verified launch and maintains smallest units',()=>{
 })
 test('deposit capacity closes on zero, disabled or exhausted limits',()=>{
  for(const [on,perDeposit,room,want] of [[false,1n,2n,0n],[true,0n,9n,0n],[true,4n,0n,0n],[true,8n,5n,5n],[true,2n,5n,2n]])
-  assert.equal(depositCapacity({on,perDeposit,room}),want)
+  assert.equal(depositCapacity({on,perDeposit,room}, 'VEYLORA'),want)
 })
 test('routes and journals stay separate for identical wallet addresses',()=>{
  for(const route of ['vault','claim','giveaway','invoice'])assert.equal(pageAsset('/veylora/'+route),'VEYLORA')
