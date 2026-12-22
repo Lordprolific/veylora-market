@@ -1,8 +1,21 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { registerHooks } from 'node:module'
 import { configuredOwner, ownerAccess } from '../server/owner-access.ts'
 import { vaultPaymentAssets } from '../src/lib/vault-payment-assets.ts'
-import { sumPublicAmounts } from '../server/owner-metrics.ts'
+// Vercel emits .js; Node's source-only test runner needs the sole relative
+// emitted import mapped to its TypeScript source.
+const hook = registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === '../src/lib/vault-payment-assets.js' &&
+        context.parentURL === new URL('../server/owner-metrics.ts', import.meta.url).href) {
+      return nextResolve('../src/lib/vault-payment-assets.ts', context)
+    }
+    return nextResolve(specifier, context)
+  },
+})
+const { sumPublicAmounts } = await import('../server/owner-metrics.ts')
+hook.deregister()
 
 const id = '462df851-6769-4e0b-9f21-059391513a60'
 const other = '28da1a07-f7b7-42cc-88fb-e3c9bcdefd2b'

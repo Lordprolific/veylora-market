@@ -1,6 +1,6 @@
 import { createPublicClient, decodeEventLog, erc20Abi, formatUnits, http, isAddress, keccak256, parseAbiItem, toEventSelector, toHex, zeroAddress, type Address, type Hex } from 'viem'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { vaultPaymentAssets, type VaultPaymentAsset } from '../src/lib/vault-payment-assets.ts'
+import { vaultPaymentAssets, type VaultPaymentAsset } from '../src/lib/vault-payment-assets.js'
 
 const assets = ['HYPE', 'USDC', 'VEYLORA'] as const
 const assetByAddress = new Map<string, VaultPaymentAsset>(assets.map(asset => [vaultPaymentAssets[asset].address, asset] as const))
