@@ -11,3 +11,8 @@ export function feeCents(name: string, months: number) {
   const annual = [0, 10000, 5000, 1500, 500][name.length] ?? 200
   return Math.round(annual * term[2] / 200)
 }
+
+export function leaseStatus(owner:string, expiry:bigint, timestamp:bigint, account:string|null) {
+  if (expiry <= timestamp) return 'available'
+  return account?.toLowerCase() === owner.toLowerCase() ? 'owned' : 'taken'
+}

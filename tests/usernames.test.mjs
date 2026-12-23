@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { canonicalName, feeCents, terms } from '../src/lib/username-pricing.ts'
+import { canonicalName, feeCents, terms, leaseStatus } from '../src/lib/username-pricing.ts'
 import solc from 'solc'
 import { readFileSync } from 'node:fs'
 
@@ -18,4 +18,11 @@ test('registry compiles with the pinned Solidity compiler', () => {
   const result = JSON.parse(solc.compile(JSON.stringify({language:'Solidity', sources:{Names:{content}},
     settings:{optimizer:{enabled:true}, outputSelection:{'*':{'*':['evm.bytecode.object']}}}})))
   assert.ok(result.contracts?.Names.VeyLoraNames.evm.bytecode.object, JSON.stringify(result.errors))
+})
+test('active names are exclusive until the exact expiry block timestamp', () => {
+  assert.equal(leaseStatus('0xAb',101n,100n,null),'taken')
+  assert.equal(leaseStatus('0xAb',101n,100n,'0xCD'),'taken')
+  assert.equal(leaseStatus('0xAb',101n,100n,'0xab'),'owned')
+  assert.equal(leaseStatus('0xAb',101n,101n,'0xCD'),'available')
+  assert.equal(leaseStatus('0xAb',0n,100n,null),'available')
 })
