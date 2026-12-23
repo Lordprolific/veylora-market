@@ -12,7 +12,7 @@ export function feeCents(name: string, months: number) {
   return Math.round(annual * term[2] / 200)
 }
 
-export function leaseStatus(owner:string, expiry:bigint, timestamp:bigint, account:string|null) {
+export function leaseStatus(owner:string, expiry:bigint, timestamp:bigint, account:string|null): 'available' | 'owned' | 'taken' {
   if (expiry <= timestamp) return 'available'
   return account?.toLowerCase() === owner.toLowerCase() ? 'owned' : 'taken'
 }
