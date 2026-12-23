@@ -51,6 +51,7 @@ export default defineConfig({
     },
   ],
   define: {
+    __VEY_USERNAME_DEMO__: JSON.stringify(candidate),
     __VEY_MARKET_PREVIEW__: JSON.stringify(production || candidate),
     __VEY_LAUNCH_BOOTSTRAP__: JSON.stringify({ mainnet: buildMainnetStatus, token: verifiedTokenRecord }),
   },

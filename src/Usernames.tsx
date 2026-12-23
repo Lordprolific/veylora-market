@@ -7,7 +7,8 @@ import type { VaultPaymentAsset } from './lib/vault-payment-assets'
 import './usernames.css'
 
 type Availability = 'available' | 'taken' | 'owned' | 'error' | 'checking'
-const demo = !namesLive && (import.meta.env.DEV || location.hostname.endsWith('.vercel.app') || location.hostname === '127.0.0.1')
+declare const __VEY_USERNAME_DEMO__: boolean
+const demo = !namesLive && (import.meta.env.DEV || __VEY_USERNAME_DEMO__)
 type Props = { account:string|null; provider?:Provider; tag?:string; asset:VaultPaymentAsset; disabled:boolean }
 export default function Usernames({account,provider,tag,asset,disabled}:Props) {
   const [raw,setRaw] = useState('')
@@ -78,7 +79,7 @@ export default function Usernames({account,provider,tag,asset,disabled}:Props) {
         {label}<strong>${(feeCents(name || 'chief',duration)/100).toFixed(2)}</strong>
       </button>)}</div>
     <p>{name ? '@'+name : '5+ characters'} · Pay in $VeyLora. Names under 5 characters cost more.</p>
-    {!namesLive ? <p>{demo ? 'Sample results only. Try @example for a taken name. No names are reserved.' : 'Registration is closed. Availability checks are offline.'}</p> :
+    {!namesLive ? <p>{demo ? 'Sample results only. Try @example for a taken name. No names are reserved.' : 'Explore pricing now. Registration and availability checks are coming soon.'}</p> :
       !tag || !account || !provider ? <p>Open your Vault with a connected wallet to register.</p> :
       <>
         {review && <>
