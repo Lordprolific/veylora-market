@@ -1,0 +1,5 @@
+.hype-vault .vy-names {margin: 16px 0; overflow-wrap:anywhere}
+.vy-name-terms {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
+.vy-name-terms strong {display:block; font-size:18px; margin-top:3px; letter-spacing:-.03em}
+.hype-vault .vy-name-terms button[aria-pressed=true] {background:var(--hv-primary); color:var(--hv-on-primary)}
+.vy-names p:empty {display:none}

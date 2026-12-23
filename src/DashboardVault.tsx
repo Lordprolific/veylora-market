@@ -1,3 +1,5 @@
+import Usernames from './Usernames'
+import { namesLive, resolveUsername } from './lib/username-registry'
 import { Payroll, type VaultTools } from './Payroll'
 import { Funds } from './Funds'
 import './claim-card.css'
@@ -533,6 +535,13 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
       { type: 'pay', amount: invoice?.amount ?? value('amount'), recipient: invoice?.recipient ?? value('recipient'), invoice }
     void withStatus(async id => {
       try {
+        if (command.type === 'pay' && !invoice && command.recipient.trim().startsWith('@')) {
+          const recipient = await resolveUsername(command.recipient, asset)
+          if (epoch.current !== id || !window.confirm(`Send ${command.amount} ${asset} to @${recipient.name}?\nVerify the registered wallet with the recipient first.\n${recipient.owner}`)) return
+          const current = await resolveUsername(command.recipient, asset)
+          if (epoch.current !== id || recipient.tag !== current.tag || recipient.owner !== current.owner) throw Error('Recipient changed. Check the username again.')
+          command.recipient = current.tag
+        }
         const message = await vault.run(command)
         if (epoch.current === id) { setNotice(message); removeCurrentEntry(); form.reset(); setLockMode('open') }
       } finally {
@@ -635,6 +644,8 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
             'Deposit up to ' + formatUnits(capacity, decimals) + ' VEYLORA.'}</span>
           {capacity !== 'loading' && <button type="button" disabled={busy} onClick={() => setRefreshCapacity(n => n+1)}>Recheck</button>}
         </div>}
+        {mode === 'receive' && !link && !snapshot?.pending && <Usernames key={String(verifiedAddress) + snapshot?.receiveTag}
+          account={verifiedAddress} provider={provider} asset={asset} disabled={busy} tag={vault?.sessionOnly ? undefined : snapshot?.receiveTag}/>}
         {depositBlocked && mode === 'deposit' ? null : !config ? <div className="hype-vault-state"><b>Payments unavailable</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the mainnet vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Open your Vault</b><p>Gas fees apply. A third-party relay processes private transfers and withdrawals. Use this browser and site address to access your Vault. Clearing site data can permanently lock you out of your funds.</p>
           {!vault && <button type="button" className="hype-vault-button hype-vault-connect" disabled={busy} onClick={()=>void connect()}>{busy ? 'Opening Vault…' : 'Connect wallet to Vault'}</button>}
         </div> : <>
@@ -661,7 +672,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
             <label>Transaction hash<input name="hash" required maxLength={66} autoComplete="off"/></label>
             <button type="submit" className="hype-vault-button" disabled={busy}>Verify transaction</button>
           </form> : mode !== 'invoice' && mode!=='payroll' && mode!=='funds' && !link && (!vault?.sessionOnly || mode === 'receive') && <form className="hype-vault-form" key={mode + (invoice?.id ?? (claim ? ':claim' : ''))} onSubmit={submit}>
-            {mode === 'pay' && <label>Recipient’s receive tag<input name="recipient" maxLength={1700} autoComplete="off" required placeholder={VEYLORA_RECEIVE_PREFIX + '…'} readOnly={!!invoice} defaultValue={invoice?.recipient}/></label>}
+            {mode === 'pay' && <label>{namesLive ? "Recipient’s @username or receive tag" : "Recipient’s receive tag"}<input name="recipient" maxLength={1700} autoComplete="off" required placeholder={VEYLORA_RECEIVE_PREFIX + '…'} readOnly={!!invoice} defaultValue={invoice?.recipient}/></label>}
             {(mode === 'pay' || mode === 'deposit' || mode === 'giveaway') && <label>Amount in {asset}<input name="amount" inputMode="decimal" maxLength={asset === 'VEYLORA' ? 29 : 27} autoComplete="off" placeholder="0.00" readOnly={mode === 'pay' && !!invoice} defaultValue={mode === 'pay' ? invoice?.amount : undefined} required/></label>}
             {mode === 'giveaway' && <>
               <label>Who can claim<select name="protection" value={lockMode} onChange={event=>setLockMode(event.target.value as typeof lockMode)}>
