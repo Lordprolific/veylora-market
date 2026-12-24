@@ -12,17 +12,16 @@ interface PriceFeed {
 
 contract VeyLoraNames {
     Token public constant token = Token(0xDC81D7174281d124613b2F3ADd080077F776575D);
-    address public immutable treasury;
+    address public constant treasury = 0x7133Be51e81D6c6727ae12ad00a843953cA693A6;
     PriceFeed public immutable feed;
     struct Lease { address owner; uint256 expiry; uint256 generation; }
     mapping(string => Lease) public leases;
     mapping(bytes32 => string) private tags;
     event Leased(string name, address indexed owner, uint256 expiry, uint256 paid);
     event Linked(string name, address indexed asset);
-    constructor(address recipient, PriceFeed oracle) {
-        require(block.chainid == 99901 && recipient != address(0) && recipient != address(this));
+    constructor(PriceFeed oracle) {
+        require(block.chainid == 99901 && treasury != address(this));
         require(oracle.decimals() == 8);
-        treasury = recipient;
         feed = oracle;
     }
 

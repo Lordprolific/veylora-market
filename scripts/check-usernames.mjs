@@ -10,7 +10,8 @@ const provider = ganache.provider({chain:{chainId:99901},logging:{quiet:true}})
 const transport = custom(provider,{retryCount:0})
 const reader = createPublicClient({transport,cacheTime:0})
 const wallet = createWalletClient({transport})
-const [alice,bob,treasury] = await wallet.getAddresses()
+const [alice,bob] = await wallet.getAddresses()
+const treasury = '0x7133Be51e81D6c6727ae12ad00a843953cA693A6'
 const source = readFileSync(new URL('../contracts/VeyLoraNames.sol',import.meta.url),'utf8') + `
 contract Mock {
   mapping(address=>uint) public balanceOf;
@@ -30,12 +31,13 @@ async function deploy(c,args) {
  return {abi:c.abi,address:r.contractAddress}
 }
 const feed = await deploy(contracts.Mock,[])
-const registry = await deploy(contracts.VeyLoraNames,[treasury,feed.address])
+const registry = await deploy(contracts.VeyLoraNames,[feed.address])
 const read = (functionName,args=[],c=registry)=>reader.readContract({...c,functionName,args})
 const send = async (functionName,args,account=alice,c=registry)=>{
  const hash = await wallet.writeContract({...c,functionName,args,account,chain:null,gas:4000000n})
  return (await reader.getTransactionReceipt({hash})).status
 }
+assert.equal(await read('treasury'),treasury)
 const token = {address:await read('token'),abi:feed.abi}
 await provider.request({method:'evm_setAccountCode',params:[token.address,'0x'+contracts.Mock.evm.deployedBytecode.object]})
 for (const name of ['a','ab','abc','abcd','chief']) for(const [term] of terms)
