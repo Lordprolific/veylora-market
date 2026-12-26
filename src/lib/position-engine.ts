@@ -1,5 +1,5 @@
 import { encodeAbiParameters,encodeFunctionData,erc20Abi,getAddress,isAddress,keccak256,parseAbi,parseAbiParameters,toHex,zeroAddress,type Address,type Hex } from 'viem'
-import { units } from './market-math.ts'
+import { units } from './market-math.js'
 import type { Provider } from './elysium-market-auth'
 import type { Planner } from './vault-series'
 

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {fingerprint,savePending,loadPending,confirmPosition} from '../src/lib/position-journal.ts'
-import {sendReviewed,plan,blue} from '../src/lib/position-engine.ts'
+import positionModule from './position-module.mjs'
+const {sendReviewed,plan,blue}=positionModule
 
 const owner='0x'+'11'.repeat(20), hash='0x'+'22'.repeat(32), other='0x'+'33'.repeat(20)
 const step=plan('stake','1',{account:owner,hype:10n**19n},0n)

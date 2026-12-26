@@ -24,7 +24,7 @@ const plain=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!
 const enabled=(action:string)=>released(action,false,process.env.VITE_VAULT_SERIES??productionSeries)
 export async function run(name:string,a:Record<string,unknown>){
   const spec=tools.find(t=>t.name===name)
-  if(!spec||!plain(a)||Object.keys(a).some(k=>!Object.hasOwn(spec.inputSchema.properties,k))||
+  if(!spec||!plain(a)||Object.keys(a).some(k=>!Object.prototype.hasOwnProperty.call(spec.inputSchema.properties,k))||
      spec.inputSchema.required.some(k=>typeof a[k]!=='string'))return invalid()
   const action=name==='swap_quote'?'swap':name==='vault_link'?a.action:a.market
   if(typeof action!=='string'||!actions.includes(action)||!enabled(action))return invalid()
@@ -84,6 +84,7 @@ export default async function handler(req:Req,res:Res){
     const data=await run(p.name,p.arguments)
     return reply({content:[{type:'text',text:JSON.stringify(data)}],structuredContent:data})
   }catch(e){
+    if(e instanceof Error&&e.message!=='invalid')console.warn('Agent upstream',p.name,e.name, 'code' in e ? e.code : 'unavailable')
     return reply({isError:true,content:[{type:'text',text:e instanceof Error&&e.message==='invalid'?'Invalid input or unavailable feature. Check the tool schema.':'Live data unavailable. Do not estimate a rate or report success. Try again in the Vault.'}]})
   }
 }

@@ -1,7 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {decodeFunctionData,erc20Abi,zeroAddress} from 'viem'
-import {manager,blue,verifyMarket,params,usdc,khype,plan,sharesValue,isolated,sendReviewed,abi,cap} from '../src/lib/position-engine.ts'
+import positionModule from './position-module.mjs'
+const {manager,blue,verifyMarket,params,usdc,khype,plan,sharesValue,isolated,sendReviewed,abi,cap}=positionModule
 import {positionBridge,config} from '../multichain/routes.mjs'
 const account='0x'+'1'.repeat(40),other='0x'+'2'.repeat(40)
 const wad=10n**18n,m=10n**6n
