@@ -34,7 +34,7 @@ import { localVaultId, vaultJournal, type VaultJournal } from './hype-vault-stor
 
 export type VaultCommand =
   | { type: 'payout'; id:string; index:number }
-  | { type: 'deposit'; amount: string; bridgeSource?: Hex; destination?: {raw:string; code:string} }
+  | { type: 'deposit'; amount: string; position?:{address:Address;provider:EIP1193Provider}; bridgeSource?: Hex; destination?: {raw:string; code:string} }
   | { type: 'pay'; amount: string; recipient: string; invoice?: VaultInvoice }
   | { type: 'giveaway'; amount: string; lock?: { mode: ClaimLockMode; code: string } }
   | { type: 'receive'; ticket: string; code?: string }
@@ -226,7 +226,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
         }
         if (p.kind === 'deposit' && event.eventName === 'Shielded') {
           return event.args.commitment === p.target && event.args.asset.toLowerCase() === asset &&
-            event.args.from.toLowerCase() === account.toLowerCase() && event.args.amount.toString() === p.amount
+            event.args.from.toLowerCase() === (p.depositSender??account).toLowerCase() && event.args.amount.toString() === p.amount
         }
       } catch { return false }
       return false
@@ -542,50 +542,61 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       if (amount > available) {
         throw new Error('The Vault currently accepts up to ' + fmt(available) + ' ' + symbol + ' per deposit.')
       }
+      // The separate signer only funds a local commitment. No Vault address goes in calldata.
+      const sender=command.position?.address??account
+      if(command.position&&(command.destination||command.bridgeSource||symbol==='VEYLORA'||!isAddress(sender)||
+        sender.toLowerCase()===account.toLowerCase()||BigInt(sender)===0n))throw Error('Select a separate funding account.')
+      const source=command.position?createWalletClient({chain,account:sender,transport:custom(command.position.provider,{retryCount:0})}):wallet
+      const ensureSource=async()=>{
+        await ensureWallet()
+        if(command.position&&((await source.getAddresses())[0]?.toLowerCase()!==sender.toLowerCase()||await source.getChainId()!==chain.id))
+          throw Error('Select the separate funding account on Elysium.')
+      }
+      await ensureSource()
       const value = symbol === 'HYPE' ? amount : 0n
-      if (await api.getBalance({ address: account }) <= value) throw new Error('Your wallet needs HYPE for network gas.')
-      if (symbol !== 'HYPE' && await api.readContract({ address: asset, abi: erc20Abi, functionName: 'balanceOf', args: [account] }) < amount) {
+      if (await api.getBalance({ address: sender }) <= value) throw new Error('Your wallet needs HYPE for network gas.')
+      if (symbol !== 'HYPE' && await api.readContract({ address: asset, abi: erc20Abi, functionName: 'balanceOf', args: [sender] }) < amount) {
         throw new Error('Your wallet does not have enough ' + symbol + '.')
       }
       const intent = command.destination ? null : await buildShieldBoundIntent({ chainId: chain.id, poolAddress: pool, asset, amountWei: amount, client: api, prover: await getProver('shield') })
       const args = intent ? reviewedDeposit(intent, chain.id, pool, symbol, amount)
         : recipientArgs(command.destination!.raw,command.destination!.code,pool,amount)
       if (!intent && await state('commitmentSeen', args[2])) throw Error('This request is already funded. Do not pay twice.')
-      await ensureWallet()
+      await ensureSource()
       if (symbol !== 'HYPE') {
-        const allowance = () => api.readContract({ address: asset, abi: erc20Abi, functionName: 'allowance', args: [account, pool] })
+        const allowance = () => api.readContract({ address: asset, abi: erc20Abi, functionName: 'allowance', args: [sender, pool] })
         if (await allowance() < amount) {
           const currentLimit = symbol === 'VEYLORA'
             ? await readVeyloraCapacity(config)
             : depositCapacity(await readDepositLimit(api, pool, asset), symbol)
           if (currentLimit < amount)
             throw Error('Vault capacity changed. No approval was requested.')
-          const approval = await api.simulateContract({ account, address: asset, abi: erc20Abi, functionName: 'approve', args: [pool, amount] })
+          const approval = await api.simulateContract({ account:sender, address: asset, abi: erc20Abi, functionName: 'approve', args: [pool, amount] })
           if (!approval.result) throw new Error('The ' + symbol + ' contract rejected approval.')
-          await ensureWallet()
-          const approved = await receipt(await wallet.writeContract(approval.request))
+          await ensureSource()
+          const approved = await receipt(await source.writeContract(approval.request))
           if (approved.status !== 'success' || await allowance() < amount) throw new Error(symbol + ' allowance was not confirmed. No deposit was sent.')
         }
       }
       if (command.bridgeSource) {
         const [gas, price, balance] = await Promise.all([
-          api.estimateContractGas({ account, address: pool, abi: shieldBound, functionName: 'shieldBound', args, value }),
-          api.getGasPrice(), api.getBalance({address: account}),
+          api.estimateContractGas({ account:sender, address: pool, abi: shieldBound, functionName: 'shieldBound', args, value }),
+          api.getGasPrice(), api.getBalance({address: sender}),
         ])
         if (value + gas * price * 12n / 10n > balance)
           throw Error('Reduce your deposit to leave HYPE for Elysium gas.')
       }
-      await api.simulateContract({ account, address: pool, abi: shieldBound, functionName: 'shieldBound', args, value })
-      await ensureWallet()
+      await api.simulateContract({ account:sender, address: pool, abi: shieldBound, functionName: 'shieldBound', args, value })
+      await ensureSource()
       if (intent) keep({ secret: intent.note.secret, nullifier: intent.note.nullifier, commitment: intent.note.commitment, amountWei: amount.toString(), asset })
-      j.operation = { kind: 'deposit', bridgeSource: command.bridgeSource, target: args[2], amount: amount.toString() }
+      j.operation = { kind: 'deposit', depositSender:command.position?.address, bridgeSource: command.bridgeSource, target: args[2], amount: amount.toString() }
       await save()
       await confirmPendingJournal(storage, j)
-      try { await ensureWallet() }
+      try { await ensureSource() }
       catch (error) { j.operation = null; await save(); throw error }
       let hash: Hex
       try {
-        hash = await wallet.writeContract({ address: pool, abi: shieldBound, functionName: 'shieldBound', args, value })
+        hash = await source.writeContract({ address: pool, abi: shieldBound, functionName: 'shieldBound', args, value })
       } catch (error) {
         if (safeProviderError(error)) { j.operation = null; await save(); throw new Error('Deposit cancelled in your wallet.') }
         throw new Error('The wallet did not confirm submission. Do not retry until it has been checked.')

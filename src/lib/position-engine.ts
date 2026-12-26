@@ -48,7 +48,7 @@ export function isolated(address:unknown,primary?:string|null):Address{
   return getAddress(address)
 }
 export type Step={to:Address;data:Hex;value:bigint;title:string;amount:bigint;token:string;approval?:boolean}
-export function plan(a:Action,input:string,p:Position,allowance:bigint):Step{
+export function plan(a:Action,input:string,p:Position,allowance:bigint,reviewedApproval?:bigint):Step{
   const owner=isolated(p.account)
   const token=assetOf(a)
   const n=a==='claim'?(/^\d{1,24}$/.test(input)?BigInt(input):null):a==='repayAll'?p.debt:a==='withdrawAll'?p.supplied:units(input,token==='USDC'?6:18)
@@ -63,9 +63,10 @@ export function plan(a:Action,input:string,p:Position,allowance:bigint):Step{
     const stable=token==='USDC'
     if(a==='repay'&&n>p.debt)throw Error('Use Repay all to close your loan.')
     // Share-based repayment includes a small, explicit interest allowance.
-    const approval=a==='repayAll'?n+(n+999n)/1000n:n
-    if(approval>(stable?p.stable:p.receipt))throw Error('Insufficient balance, including any repayment buffer.')
-    if(allowance<approval){
+    const ceiling=n+(n+999n)/1000n
+    const approval=a==='repayAll'?(reviewedApproval&&reviewedApproval>=n&&reviewedApproval<=ceiling?reviewedApproval:ceiling):n
+    if((allowance>=n?n:approval)>(stable?p.stable:p.receipt))throw Error('Insufficient balance, including any repayment buffer.')
+    if(allowance<n||a==='repayAll'&&allowance===n){
       const spender=a==='queue'?manager:blue
       const amount=allowance?0n:approval
       return {...step(stable?usdc:khype,encodeFunctionData({abi:erc20Abi,functionName:'approve',args:[spender,amount]})),amount,approval:true,title:allowance?'Reset allowance':'Approve '+token}
@@ -97,7 +98,12 @@ export async function assertSigner(provider:Provider,owner:Address){
 }
 export async function sendReviewed(provider:Provider,owner:Address,review:Step,fresh:Step,until:number){
   await assertSigner(provider,owner)
-  if(Date.now()>=until||review.to!==fresh.to||review.data!==fresh.data||review.value!==fresh.value||review.amount!==fresh.amount||review.title!==fresh.title)
+  // Closing by shares has fixed calldata. Debt may accrue while the wallet is open.
+  // Allow only the reviewed 0.1% repayment buffer and never accept a smaller withdrawal.
+  const sameAmount=review.amount===fresh.amount ||
+    (review.title===labels.repayAll&&fresh.amount<=review.amount+(review.amount+999n)/1000n) ||
+    (review.title===labels.withdrawAll&&fresh.amount>=review.amount)
+  if(Date.now()>=until||review.to!==fresh.to||review.data!==fresh.data||review.value!==fresh.value||!sameAmount||review.title!==fresh.title)
     throw Error('Review expired or transaction changed. Review again.')
   return provider.request({method:'eth_sendTransaction',params:[{from:owner,to:fresh.to,data:fresh.data,value:toHex(fresh.value),chainId:'0x3e7'}]})
 }

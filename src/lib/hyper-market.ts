@@ -42,11 +42,11 @@ export async function market(staking:boolean,account?:Address){
   const supply=assets?annual*loans*(wad-fee)/(assets*wad):0n
   return {blockNumber,total:assets,p,apr:(annual*10000n+wad/2n)/wad,supplyApr:(supply*10000n+wad/2n)/wad}
 }
-export async function simulate(action:Action,input:string,account:Address){
+export async function simulate(action:Action,input:string,account:Address,reviewedApproval?:bigint){
   const {p,blockNumber}=await market(['stake','queue','claim'].includes(action),account)
   const allowance=['queue','collateral','supply','repay','repayAll'].includes(action)?
     await rpc.readContract({abi:erc20Abi,address:action==='queue'||action==='collateral'?khype:usdc,functionName:'allowance',args:[account,action==='queue'?manager:blue],blockNumber}):0n
-  const step=plan(action,input,p,allowance)
+  const step=plan(action,input,p,allowance,reviewedApproval)
   const tx={account,to:step.to,data:step.data,value:step.value}
   const [result,gas,gasPrice]=await Promise.all([rpc.call(tx),rpc.estimateGas(tx),rpc.getGasPrice()])
   if(step.approval&&result.data&&BigInt(result.data)===0n)throw Error('Approval rejected by token.')

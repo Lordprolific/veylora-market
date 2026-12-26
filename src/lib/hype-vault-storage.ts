@@ -24,6 +24,7 @@ export type VaultJournal = {
     kind: 'deposit' | 'pay' | 'receive' | 'withdraw'
     payout?: { id:string; index:number; direct:boolean }
     bridgeSource?: Hex
+    depositSender?: Address
     paymentKind?: PaymentActivity['kind']
     target?: Hex
     input?: Hex

@@ -1,5 +1,5 @@
 import { useEffect,useState,useRef } from 'react'
-import { formatUnits,isHash,keccak256,toHex,verifyMessage,type Address,type Hex } from 'viem'
+import { formatUnits,isHash,keccak256,toHex,verifyMessage,type Address,type Hex,type EIP1193Provider } from 'viem'
 import { watchMarketWallets,type MarketWallet } from './lib/elysium-market-auth'
 import type { VaultTools } from './Payroll'
 import type { Planner } from './lib/vault-series'
@@ -21,6 +21,8 @@ function Line({label,value}:{label:string;value:string}){
 }
 function Funding({tools,signer,disabled}:{tools:VaultTools;signer:Signer;disabled:boolean}){
   const [note,setNote]=useState('')
+  const [value,amountIn]=useState('')
+  const [ready,allow]=useState(false)
   const [agree,accept]=useState(false)
   const {snapshot,asset,vault}=tools
   const selected=snapshot.notes.find(n=>n.commitment===note)
@@ -39,7 +41,20 @@ function Funding({tools,signer,disabled}:{tools:VaultTools;signer:Signer;disable
       }
     })
   }
-  return <details><summary>Fund through the Vault relay</summary>
+  function shield(){
+    if(!ready||disabled||!value)return
+    allow(false)
+    tools.perform(async active=>{
+      try{
+        await vault.run({type:'deposit',amount:value,position:{address:signer.owner,provider:signer.wallet.provider as EIP1193Provider}})
+        if(active())amountIn('')
+      }finally{
+        const refreshed=await vault.refresh()
+        if(active())tools.update(refreshed)
+      }
+    })
+  }
+  return <><details><summary>Fund through the Vault relay</summary>
     <p>First check an outbound bridge quote. This withdrawal sends one whole entry to your separate account on Elysium only. You need HYPE on both networks for fees.</p>
     <select aria-label="Balance entry" disabled={disabled} value={note} onChange={e=>{setNote(e.target.value);accept(false)}}>
       <option value="">Select {asset} entry</option>
@@ -49,6 +64,12 @@ function Funding({tools,signer,disabled}:{tools:VaultTools;signer:Signer;disable
       <label className="hype-vault-check"><input type="checkbox" checked={agree} onChange={e=>accept(e.target.checked)}/>I control this account and understand this withdrawal is public and irreversible.</label>
       <button disabled={!agree||disabled} onClick={withdraw}>Confirm mainnet withdrawal</button></>}
   </details>
+  <details><summary>Return {asset} to your private Vault</summary>
+    <p>Bridge back first. Connect both accounts on Elysium using separate wallet providers. The position account signs a public deposit. The receiving Vault address stays out of the transaction.</p>
+    <label>Amount · {asset}<input inputMode="decimal" value={value} disabled={disabled} onChange={e=>{amountIn(e.target.value);allow(false)}}/></label>
+    <label className="hype-vault-check"><input type="checkbox" checked={ready} onChange={e=>allow(e.target.checked)}/>Save the new private balance in this browser. Clearing site data may lose funds.</label>
+    <button disabled={!ready||!value||disabled} onClick={shield}>Review {asset} deposit in wallet</button>
+  </details></>
 }
 export default function PositionPanel({mode,tools}:{mode:Planner;tools:VaultTools|null}){
   const stake=mode==='stake', lend=mode==='lend'
@@ -150,7 +171,7 @@ export default function PositionPanel({mode,tools}:{mode:Planner;tools:VaultTool
     const key='vey.pending.'+tag(address)
     await navigator.locks.request(key,async()=>{
       if(localStorage.getItem(key))throw Error('Another transaction is pending. Reconnect to check its receipt.')
-      const fresh=await simulate(action,input,address)
+      const fresh=await simulate(action,input,address,review.step.approval?review.step.amount:undefined)
       check(address,action)
       if(version!==epoch.current)throw Error('Session changed.')
       const tx=await sendReviewed(provider,address,review.step,fresh.step,review.until)
@@ -193,7 +214,7 @@ export default function PositionPanel({mode,tools}:{mode:Planner;tools:VaultTool
         <b>{review.step.title}</b><code>{review.step.to}</code>
         <Line label={action==='claim'?'Request ID':'Amount'} value={action==='claim'?String(review.step.amount):formatUnits(review.step.amount,review.step.token==='USDC'?6:18)+' '+review.step.token}/>
         <Line label="Estimated gas" value={formatUnits(review.fee,18)+' HYPE'}/>
-        {review.step.approval&&<p>Approval only. Review the action separately after confirmation.</p>}
+        {review.step.approval&&<p>Approval only. Spender · {action==='queue'?'Kinetiq staking manager':'Morpho Blue'}. Review the action separately after confirmation.</p>}
         <label className="hype-vault-check"><input type="checkbox" checked={checked} onChange={e=>accept(e.target.checked)}/>I understand this is a public mainnet transaction with real funds.</label>
         <button className="hype-vault-button" disabled={disabled||pending||!checked} onClick={()=>void run(submit)}>Confirm in wallet</button>
       </div>:<button className="hype-vault-button" disabled={disabled||pending||(!whole(action)&&!input)} onClick={()=>void run(prepare)}>Simulate and review</button>}

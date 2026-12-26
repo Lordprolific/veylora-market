@@ -75,3 +75,41 @@ test('isolated bridge routes do not change existing destinations or take recipie
   assert.equal(positionBridge('unknown'),null)
   assert.equal(config.toChain,99901)
 })
+test('interest during review cannot change shares or exceed the repayment buffer',async()=>{
+  const next={...p,debt:p.debt+1n},approved=plan('repayAll','',p,0n)
+  assert.deepEqual(plan('repayAll','',next,0n,approved.amount),approved)
+  const reviewed=plan('repayAll','',p,approved.amount)
+  let writes=0
+  const provider={request:async({method})=>method==='eth_accounts'?[account]:method==='eth_chainId'?'0x3e7':++writes}
+  const send=state=>sendReviewed(provider,account,reviewed,plan('repayAll','',state,20n*m),Date.now()+10000)
+  await send(next)
+  await assert.rejects(send({...next,debtShares:124n}))
+  await assert.rejects(send({...next,debt:11n*m}))
+  assert.equal(writes,1)
+})
+test('simulate against same-block HyperEVM state, including denial before wallet access',async()=>{
+  const {build}=await import('esbuild')
+  const viem=await import('viem')
+  const bundle=await build({entryPoints:['src/lib/hyper-market.ts'],bundle:true,external:['viem','viem/chains'],platform:'node',format:'cjs',write:false})
+  const entry={exports:{}}
+  let net=999,gas=250000n,price=70n*10n**24n,deny=false
+  const calls=[]
+  const fake={
+    getChainId:async()=>net,getBlock:async()=>({number:25n,timestamp:BigInt(Math.floor(Date.now()/1000))}),
+    getCode:async()=> '0x6022',getBalance:async()=>10n*wad,
+    readContract:async({functionName:f,blockNumber,args})=>{
+      assert.equal(blockNumber,25n)
+      if(f==='market'||f==='position'||f==='idToMarketParams')assert.equal(args[0],verifyId)
+      return ({totalSupply:100n*wad,balanceOf:10n*wad,position:[100n*m,0n,2n*wad],market:[500n*m,500n*m,100n*m,100n*m,BigInt(Math.floor(Date.now()/1000)),0n],idToMarketParams:params,price,borrowRateView:2000000000n,allowance:10n*wad})[f]
+    },call:async tx=>{calls.push(tx);if(deny)throw Error('reverted');return {}},estimateGas:async()=>gas,getGasPrice:async()=>1n
+  }
+  const verifyId='0x96c47d3797394dd25e33f814216793a89d2e6edcc54d1dac3ab4c2b2d82a73b9'
+  Function('module','exports','require',bundle.outputFiles[0].text)(entry,entry.exports,name=>name==='viem'?{...viem,createPublicClient:()=>fake}:{hyperEvm:{rpcUrls:{default:{http:['https://example.invalid']}}}})
+  const {simulate}=entry.exports
+  for(const a of ['stake','queue','claim','supply','withdraw','collateral','borrow','release'])await simulate(a,'1',account)
+  assert.equal(calls.length,8)
+  price=0n;await assert.rejects(simulate('borrow','1',account),/limit/)
+  net=1;await assert.rejects(simulate('supply','1',account),/HyperEVM/)
+  net=999;gas=100n*wad;await assert.rejects(simulate('stake','1',account),/fees/)
+  deny=true;await assert.rejects(simulate('supply','1',account),/reverted/)
+})
