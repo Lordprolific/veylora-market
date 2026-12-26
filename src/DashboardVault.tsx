@@ -21,11 +21,15 @@ import { vaultActions, vaultViewFromHash, type VaultView } from './lib/vault-nav
 import { sendInvoiceHandoff, watchInvoiceHandoff } from './lib/vault-invoice-handoff'
 import './dashboard-vault.css'
 
+const Markets = lazy(()=>import('./VaultMarkets'))
 const PrivateSwap = lazy(()=>import('./PrivateSwap'))
 const config = readHypeVaultConfig()
 const asset = config?.asset ?? 'HYPE'
 const decimals = vaultPaymentAssets[asset].decimals
 const actionDescriptions: Record<VaultView, string> = {
+  stake:'Compare HYPE and liquid-staked kHYPE.',
+  lend:'Review USDC lending rates.',
+  borrow:'Check borrowing limits and collateral risk.',
   swap:'Swap between private Vault balances.',
   payroll:'Schedule and approve private payouts.',
   funds:'Prove a minimum balance for a counterparty.',
@@ -648,6 +652,8 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
         </div>}
         {mode === 'receive' && !link && !snapshot?.pending && <Usernames key={String(verifiedAddress) + snapshot?.receiveTag}
           account={verifiedAddress} provider={provider} asset={asset} disabled={busy} tag={vault?.sessionOnly ? undefined : snapshot?.receiveTag}/>}
+        {(mode==='stake'||mode==='lend'||mode==='borrow')&&!link&&!snapshot?.pending&&
+          <Suspense fallback={<p>Opening market…</p>}><Markets key={mode+(snapshot?.receiveTag??'guest')} mode={mode} tools={vault?.sessionOnly?null:tools}/></Suspense>}
         {mode==='swap'&&!link&&!snapshot?.pending&&(asset==='VEYLORA'?<p>Private swaps support <a href="/vault#vault-swap">HYPE</a> and <a href="/usdc/vault#vault-swap">USDC</a> only.</p>:
           <Suspense fallback={<p>Opening swap…</p>}><PrivateSwap key={snapshot?.receiveTag??'quote'} from={asset} tools={vault?.sessionOnly?null:tools} busy={busy}/></Suspense>)}
         {depositBlocked && mode === 'deposit' ? null : !config ? <div className="hype-vault-state"><b>Payments unavailable</b><p>{actionDescriptions[mode]}</p><p>Transactions stay disabled until the mainnet vault and relay pass a live end-to-end test.</p></div> : !snapshot ? <div className="hype-vault-state"><b>Open your Vault</b><p>Gas fees apply. A third-party relay processes private transfers and withdrawals. Use this browser and site address to access your Vault. Clearing site data can permanently lock you out of your funds.</p>
@@ -675,7 +681,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
             <p>A previous operation is awaiting verification. If it landed, enter its transaction hash. Do not retry or clear browser data while it is unresolved.</p>
             <label>Transaction hash<input name="hash" required maxLength={66} autoComplete="off"/></label>
             <button type="submit" className="hype-vault-button" disabled={busy}>Verify transaction</button>
-          </form> : mode !== 'invoice' && mode!=='payroll' && mode!=='funds' && mode!=='swap' && !link && (!vault?.sessionOnly || mode === 'receive') && <form className="hype-vault-form" key={mode + (invoice?.id ?? (claim ? ':claim' : ''))} onSubmit={submit}>
+          </form> : mode !== 'invoice' && mode!=='payroll' && mode!=='funds' && mode!=='swap' && mode!=='stake' && mode!=='lend' && mode!=='borrow' && !link && (!vault?.sessionOnly || mode === 'receive') && <form className="hype-vault-form" key={mode + (invoice?.id ?? (claim ? ':claim' : ''))} onSubmit={submit}>
             {mode === 'pay' && <label>{namesLive ? "Recipient’s @username or receive tag" : "Recipient’s receive tag"}<input name="recipient" maxLength={1700} autoComplete="off" required placeholder={VEYLORA_RECEIVE_PREFIX + '…'} readOnly={!!invoice} defaultValue={invoice?.recipient}/></label>}
             {(mode === 'pay' || mode === 'deposit' || mode === 'giveaway') && <label>Amount in {asset}<input name="amount" inputMode="decimal" maxLength={asset === 'VEYLORA' ? 29 : 27} autoComplete="off" placeholder="0.00" readOnly={mode === 'pay' && !!invoice} defaultValue={mode === 'pay' ? invoice?.amount : undefined} required/></label>}
             {mode === 'giveaway' && <>

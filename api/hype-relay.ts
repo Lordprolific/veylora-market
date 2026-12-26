@@ -1,3 +1,4 @@
+import { released } from '../src/lib/vault-series.js'
 import { privateSwapRequest } from '../server/private-swap.js'
 import { vaultPaymentAssets } from '../src/lib/vault-payment-assets.js'
 import { pool, preview } from '../server/preview-network.js'
@@ -31,6 +32,9 @@ export default async function handler(req:Request,res:Response){
   if(!preview() || (req.query?.vault!==undefined&&!stable)) return fail(404,'Preview only.')
   const post=req.method==='POST'
   if(!post && req.method!=='GET') return fail(405,'Use GET or POST.')
+  // Never switch off refunds or exits for an already open swap.
+  if(post && (req.body as {action?:string})?.action==='swap' && !(req.body as {unshieldTx?:string}).unshieldTx &&
+    !released('swap',process.env.VERCEL_ENV==='preview',process.env.VITE_VAULT_SERIES))return fail(403,'Swaps unavailable.')
   const payload=post?relayRequest(req.body,stable):null
   if(post && (!payload || req.headers.origin!=='https://'+req.headers.host || req.headers['content-type']!=='application/json')) return fail(400,'Invalid mainnet request.')
   if(!allowRequest('pq-'+clientKey(req.headers),60))return fail(429,'Try again shortly.')

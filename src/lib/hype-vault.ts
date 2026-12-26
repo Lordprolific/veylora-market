@@ -1,3 +1,4 @@
+import type { Planner, Scenario } from './vault-series'
 import { opposite, reviewQuote, checkSwapPlan, checkRecord, isFinal } from './private-swap'
 import { buildSwapIntent, sendSwap, readSwapOutcome, relaySwapCall, buildSwapRefund, buildSwapExit, parseSwapRecovery, type SwapQuote, type SwapOutcome, type SwapRelayCall } from '@gloamtrade/sdk'
 import { confirmPendingJournal, reviewedDeposit } from './vault-preflight'
@@ -334,7 +335,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       notes: notes.map(n => ({ commitment: n.commitment, amount: fmt(BigInt(n.amountWei)) })),
       swaps:j.swaps?.slice(0,5).map(({record,status})=>({status,escrow:record.escrow,hash:record.info.sent?.hash,
         amount:fmt(BigInt(record.spent.amount)),destination:account})),
-      payroll:j.payroll, feeBps: fee.feeBps, pending: j.operation?.kind ?? null, outbox: visibleLinks(j),
+      scenarios:j.scenarios, payroll:j.payroll, feeBps: fee.feeBps, pending: j.operation?.kind ?? null, outbox: visibleLinks(j),
     }
   })
 
@@ -779,7 +780,16 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     if(!active()) throw Error('Vault session changed.')
     await submitSwap(call.relay)
   })
-  return { swap, recoverSwap, funds, editPayroll, requestDeposit, refresh, run, syncClaims, checkClaim, reconcileHash, syncIncoming, sessionOnly: !wallet }
+  const saveScenario=(kind:Planner, draft:Scenario|null)=>exclusive(async()=>{
+    await ensureWallet()
+    const journal=await getJournal()
+    const scenarios=journal.scenarios??={}
+    if(draft) scenarios[kind]=draft
+    else delete scenarios[kind]
+    await storage.save(journal)
+    return scenarios
+  })
+  return { saveScenario, swap, recoverSwap, funds, editPayroll, requestDeposit, refresh, run, syncClaims, checkClaim, reconcileHash, syncIncoming, sessionOnly: !wallet }
 }
 
 export type HypeVault = ReturnType<typeof createHypeVault>

@@ -1,0 +1,13 @@
+.hype-vault .vm-market{gap:14px;grid-template-columns:minmax(0,1fr);font-size:14px;overflow-wrap:anywhere}
+.vm-row,.vm-options{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.vm-options button{flex:1;white-space:nowrap}
+.vm-market .vm-options button[aria-pressed=true]{background:var(--hv-primary);color:var(--hv-on-primary)}
+.vm-card{display:grid;gap:12px;background:var(--hv-panel);border:1px solid var(--hv-rule);border-radius:18px;padding:18px}
+.vm-market .vm-card strong{font-size:clamp(22px,3vw,34px);font-weight:500;letter-spacing:-.04em}
+.vm-card meter{width:100%;height:9px;accent-color:var(--hv-primary)}
+.vm-market .vm-row b{font-weight:550}
+.vm-market .vm-row a{color:inherit}
+.vm-market span{font-size:13px;color:var(--hv-muted)}
+.vm-market>.vm-row:first-child span{font-size:11px;letter-spacing:.09em}
+.vm-market .vm-row button{display:inline-flex;align-items:center;gap:6px}
+.vm-market input{font-size:16px}

@@ -1,3 +1,4 @@
+import type { Scenarios } from './vault-series'
 import { pageAsset } from './testnet-vault-route.ts'
 import type { VaultPaymentAsset } from './vault-payment-assets'
 import type { Book } from './payroll'
@@ -10,6 +11,7 @@ export type VaultJournal = {
   version: 1
   receive: ReceiveKey
   payroll?: Book
+  scenarios?: Scenarios
   swaps?: {record: SwapRecovery; status: SwapOutcome['state']}[]
   notes: NoteExport[]
   activity?: PaymentActivity[]
