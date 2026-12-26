@@ -1,9 +1,9 @@
 import { refundAmountFor, quoteSwap, relayStatus, SwapRefusedError, type SwapQuote, type SwapIntent, type SwapRecovery, type SwapOutcome } from '@gloamtrade/sdk'
 import { createPublicClient, formatUnits, type Address } from 'viem'
-import { HYPE_RPC, readHypeVaultConfig, ELYSIUM_MAINNET_CHAIN_ID as chainId } from './hype-vault-config'
-import { publicRpc } from './public-rpc'
-import { testnetVaultApi } from './testnet-vault-route'
-import { vaultPaymentAssets, parseVaultPaymentAmount } from './vault-payment-assets'
+import { HYPE_RPC, readHypeVaultConfig, ELYSIUM_MAINNET_CHAIN_ID as chainId } from './hype-vault-config.js'
+import { publicRpc } from './public-rpc.js'
+import { testnetVaultApi } from './testnet-vault-route.js'
+import { vaultPaymentAssets, parseVaultPaymentAmount } from './vault-payment-assets.js'
 
 export type SwapSide = 'USDC'|'HYPE'
 export const opposite=(from:SwapSide)=>from==='HYPE'?'USDC':'HYPE'
@@ -48,7 +48,7 @@ export function swapStatus(status:SwapOutcome['state']){
 export async function priceEntry(from:SwapSide,value:string){
   const amountIn=parseVaultPaymentAmount(value.trim(),from).units
   const client=createPublicClient({transport:publicRpc(HYPE_RPC,20000)})
-  const url=testnetVaultApi('hype-relay',from)
+  const url=(typeof window==='undefined'?'https://veyloramarket.xyz':'')+testnetVaultApi('hype-relay',from)
   const networks=await relayStatus({url,fetch:(input,init)=>fetch(input,{...init,credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)})})
   const status=networks.find(n=>n.chainId===chainId) as (typeof networks[number]&{asset?:string;pool?:Address})|undefined
   if(!status?.enabled||!status.relayer||status.gasHigh||status.lowBalance||status.asset!==from||status.pool?.toLowerCase()!==swapPool)

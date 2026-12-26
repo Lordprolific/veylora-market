@@ -1,5 +1,5 @@
-import { pageAsset, testnetVaultApi } from './testnet-vault-route'
-import type { VaultPaymentAsset } from './vault-payment-assets'
+import { pageAsset, testnetVaultApi } from './testnet-vault-route.js'
+import type { VaultPaymentAsset } from './vault-payment-assets.js'
 export const ELYSIUM_MAINNET_CHAIN_ID = 99901
 export const HYPE_RPC = 'https://rpc.elysium.kinetiq.xyz'
 export type HypeVaultConfig = {

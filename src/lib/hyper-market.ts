@@ -1,8 +1,8 @@
 import { createPublicClient,erc20Abi,fallback,type Address } from 'viem'
 import { hyperEvm } from 'viem/chains'
-import { publicRpc } from './public-rpc'
-import { abi,blue,manager,id,params,oracle,irm,usdc,khype,sharesValue,verifyMarket,plan, type Action,type Position } from './position-engine'
-import { wad } from './market-math'
+import { publicRpc } from './public-rpc.js'
+import { abi,blue,manager,id,params,oracle,irm,usdc,khype,sharesValue,verifyMarket,plan, type Action,type Position } from './position-engine.js'
+import { wad } from './market-math.js'
 
 export const rpc=createPublicClient({chain:hyperEvm,cacheTime:0,transport:fallback([
   publicRpc(hyperEvm.rpcUrls.default.http[0],5000),publicRpc('https://hyperliquid.drpc.org',5000)

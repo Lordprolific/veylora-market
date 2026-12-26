@@ -7,6 +7,7 @@ const linkGroups = [
   {
     title: 'Explore',
     links: [
+      { label: 'Agents', href: '/agents' },
       { label: 'Marketplace', href: '/marketplace' },
       { label: 'How it works', href: '/how-it-works' },
       { label: 'Roadmap', href: '/roadmap/' },

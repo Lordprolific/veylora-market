@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VeyLora Agents</title>
+<meta name="description" content="Connect your agent to VeyLora for live swap quotes, market data and Vault review links. You keep control of your wallet.">
+<link rel="icon" href="/veylora-mark.svg"><link href="/agents/style.css" rel="stylesheet"><script src="/agents/connect.js" defer></script></head>
+<body><header><a href="/" class="brand"><img src="/veylora-mark.svg" width="30" height="30" alt="">VeyLora</a><nav><a href="/skill.md">Skill file ↗</a><a class="pill" href="/vault">Open Vault</a></nav></header>
+<main>
+<section class="hero"><div><small>VEYLORA &nbsp; / &nbsp; AGENTS</small>
+<h1>Your agent checks.<br>You decide.</h1>
+<p>Get a swap quote, check lending rates or find the right Vault screen. Your wallet stays with you.</p></div>
+<canvas width="960" height="760" aria-hidden="true"></canvas></section>
+<section class="setup"><h2>Connect your agent</h2>
+<div id="options" aria-label="Setup format" role="group"><button aria-pressed="true">Prompt</button><button aria-pressed="false">Claude Code</button><button aria-pressed="false">Codex CLI</button><button aria-pressed="false">MCP URL</button></div>
+<div class="code"><pre id="snippet">Read https://veyloramarket.xyz/skill.md and use VeyLora to check current USDC lending and borrowing rates. Show the source block and the official Vault review link. Do not sign or submit anything.</pre><button id="copy">Copy prompt</button></div>
+<p id="hint" aria-live="polite">Paste into an agent that can read URLs and make HTTPS requests.</p>
+</section>
+<section class="lab"><div><small>TRY A LIVE REQUEST</small><h2>See what it returns</h2><p>Choose an example to query the same endpoint your agent uses. No wallet required.</p>
+<div id="samples"><button>Quote 0.01 HYPE</button><button>Check kHYPE supply</button><button>Compare USDC rates</button><button>Find payroll</button></div></div>
+<div class="result" role="status"><small id="tool">OUTPUT</small><p id="result">Choose a request to see the response.</p><a id="review" hidden>Review in Vault ↗</a></div></section>
+<section class="notes"><h2>What stays in your hands</h2><p>Agents can request public data and prepare links. Only you can open your Vault and approve an action. Never paste keys, recovery phrases, payment notes or claim links into an agent.</p><p>Quote amounts reach the service. Swap amounts and timing are public. Bridges and HyperEVM positions are publicly visible and may be linked.</p></section>
+</main><footer><a href="/">VeyLora</a><a href="/risk-disclosures">Risk disclosures ↗</a></footer></body></html>
