@@ -45,3 +45,48 @@ test('preview market reads never send user inputs or request a wallet signature'
   assert.match(src,/id!==ELYSIUM_MAINNET_CHAIN_ID/)
   assert.match(src,/getBlock\(/)
 })
+
+test('both markets validate the chain, same-block reads, liquidity and oracle scaling',async()=>{
+  const {build}=await import('esbuild')
+  const viem=await import('viem')
+  const bundle=await build({entryPoints:['src/lib/vault-markets.ts'],bundle:true,external:['viem'],platform:'node',format:'cjs',write:false})
+  const entry={exports:{}}
+  const sim={id:99901,age:0,stale:false}
+  const values={
+    slot0:1n<<96n,token0:'0x248888D396A546A69A188f3Deb476964e581E9d0',
+    token1:'0xbA876237B0F021A6c6D852d6c26E107997cC5E81',liquidity:1n,totalDeposits:100000000n,
+    totalBorrows:20000000n,baseRateBps:300n,slopeRateBps:500n,balanceOf:80000000n,borrowCap:50000000n,
+    maxLtvBps:6500n,liqThresholdBps:7700n,getBorrowPrice:68n*wad,getLiquidationPrice:70n*wad,
+    market:[100000000n,0n,20000000n,0n,1n,0n],price:70n*10n**24n,borrowRateView:1000000000n
+  }
+  const fake={
+    getChainId:async()=>sim.id,
+    getBlock:async()=>({number:451n,timestamp:BigInt(Math.floor(Date.now()/1000)-sim.age)}),
+    readContract:async p=>{
+      assert.equal(p.blockNumber,451n)
+      if(sim.stale&&['price','getBorrowPrice'].includes(p.functionName))throw Error('stale')
+      if(p.functionName==='borrowRateView'){
+        const id=viem.keccak256(viem.encodeAbiParameters(viem.parseAbiParameters('address,address,address,address,uint256'),p.args[0]))
+        assert.equal(id,'0x4bb7df1e48b6fe486059c262f7640866945d2357bc1e07515158e24be0771f97')
+      }
+      return values[p.functionName]
+    }
+  }
+  Function('module','exports','require',bundle.outputFiles[0].text)(entry,entry.exports,()=>({...viem,createPublicClient:()=>fake}))
+  const {readMarket}=entry.exports
+  assert.equal((await readMarket('stake')).hypeFirst,false)
+  assert.equal((await readMarket('lend')).supply,72n)
+  assert.equal((await readMarket('borrow')).room,30000000n)
+  const kin=await readMarket('borrow',true)
+  assert.equal(kin.prices[0],70n*wad)
+  assert.equal(kin.room,80000000n)
+  assert.equal(kin.borrow,315n)
+  sim.stale=true
+  for(const provider of [true,false])assert.equal((await readMarket('borrow',provider)).prices,null)
+  values.liquidity=0n
+  await assert.rejects(readMarket('stake'),/liquidity/)
+  sim.age=210
+  await assert.rejects(readMarket('lend'),/recent/)
+  sim.age=0;sim.id=999
+  await assert.rejects(readMarket('borrow'),/recent/)
+})

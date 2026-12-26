@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import type { VaultTools } from './Payroll'
 import type { Planner, Scenario } from './lib/vault-series'
-import { pair, chamber, readMarket, type Market } from './lib/vault-markets'
+import { pair, chamber, morpho, readMarket, type Market } from './lib/vault-markets'
 import { convert, interest, limit, show, units, wad } from './lib/market-math'
 import './vault-markets.css'
 
-const empty:Scenario={amount:'',debt:'',days:30,reverse:false}
+const empty:Scenario={amount:'',debt:'',days:30,reverse:false,kin:true}
 const pct=(n:bigint)=>show(n,2)+'%'
 const usd=(n:bigint)=>show(n,6)+' USDC'
 function Row({label,value}:{label:string;value:string}){
@@ -24,22 +24,23 @@ function Credit({data,amount,debt,days,lending}:{data:Extract<Market,{kind:'cred
       <strong>{pct(lending?data.supply:data.borrow)}</strong>
       <Row label="Utilisation" value={pct(data.utilization)}/>
       <meter min={0} max={10000} value={Number(data.utilization)} aria-label="Utilisation"/>
-      {lending?<><Row label="Total supplied" value={usd(data.deposits)}/><Row label="USDC held" value={usd(data.cash)}/></>:
-        <><Row label="Cash within cap" value={usd(data.room)}/><Row label="Max LTV" value={pct(ltv)}/><Row label="Liquidation threshold" value={pct(threshold)}/></>}
+      {lending?<><Row label="Total supplied" value={usd(data.deposits)}/><Row label={data.kin?'Unborrowed USDC':'USDC held'} value={usd(data.cash)}/></>:
+        <><Row label={data.kin?'Unborrowed USDC':'Cash within cap'} value={usd(data.room)}/>{!data.kin&&<Row label="Max LTV" value={pct(ltv)}/>}<Row label="Liquidation threshold" value={pct(threshold)}/></>}
     </div>
     {lending?<>
       {amount&&<Row label={'Estimated interest · '+days+' days'} value={usd(interest(amount,data.supply,days))}/>}
-      <p>Simple interest at current utilisation after the lender split. Rates change as funds enter or leave. Withdrawals depend on liquidity.</p>
+      <p>Simple interest at current utilisation after protocol fees. Rates change as funds enter or leave. Withdrawals depend on liquidity.</p>
     </>:<>
-      {valid?<><Row label="Borrow price · 11h floor" value={'$'+show(prices[0])}/><Row label="Liquidation price · 1h median" value={'$'+show(prices[1])}/>
-        {max!==null&&<Row label="Collateral limit" value={usd(max)}/>}
+      {valid?<> {data.kin?<Row label="Oracle price · 30m TWAP" value={'$'+show(prices[0])}/>:<><Row label="Borrow price · 11h floor"  value={'$'+show(prices[0])}/><Row label="Liquidation price · 1h median" value={'$'+show(prices[1])}/></>}
+        {!data.kin&&max!==null&&<Row label="Collateral limit" value={usd(max)}/>}
         {liq!==null&&<Row label="Liquidation above" value={usd(liq)}/>}
         {max!==null&&liq!==null&&debt&&due&&<p role="status">{debt>max?'Above the collateral limit.':debt>data.room?'Insufficient cash or remaining cap.':due>=liq?'Projected debt reaches the current liquidation threshold.':'Within the displayed limits. Prices and rates can change.'}</p>}
       </>:<p role="status">Oracle prices unavailable or stale. Borrowing limits are hidden.</p>}
       {due&&<Row label={'Estimated debt · '+days+' days'} value={usd(due)}/>}
       <p>Assumes constant rates, no repayments and no existing debt. Falling collateral prices can cause liquidation.</p>
     </>}
-    <p>Medusa Fi · kHYPE / USDC. The provider reports unaudited contracts.</p>
+    {data.room===0n&&<p role="status">No borrowing liquidity available.</p>}
+    {data.kin?<p>Kinlend · kHYPE / USDC. Estimates use recorded market balances before pending interest. Check available liquidity before relying on a rate.</p>:<p>Medusa Fi · kHYPE / USDC. The provider reports unaudited contracts.</p>}
   </>
 }
 export default function VaultMarkets({mode,tools}:{mode:Planner;tools:VaultTools|null}){
@@ -52,12 +53,12 @@ export default function VaultMarkets({mode,tools}:{mode:Planner;tools:VaultTools
   useEffect(()=>{
     let active=true
     update(undefined);fail('')
-    readMarket(mode).then(data=>{if(active){clock(Date.now());update(data)}}).catch(e=>{
+    readMarket(mode,draft.kin).then(data=>{if(active){clock(Date.now());update(data)}}).catch(e=>{
       if(active)fail(e instanceof Error&&/^(Cannot verify|HYPE pair|Market ratios)/.test(e.message)?e.message:'Market read unavailable. Refresh to retry.')
     })
     const timer=setInterval(()=>clock(Date.now()),5000)
     return ()=>{active=false;clearInterval(timer)}
-  },[revision,mode])
+  },[revision,mode,draft.kin])
   const stake=mode==='stake', lend=mode==='lend'
   const input=stake&&!draft.reverse?'HYPE':lend?'USDC':'kHYPE'
   const output=draft.reverse?'HYPE':'kHYPE'
@@ -75,6 +76,8 @@ export default function VaultMarkets({mode,tools}:{mode:Planner;tools:VaultTools
     <div className="vm-row"><span>ELYSIUM · READ ONLY</span>
       <button disabled={!market&&!error} onClick={()=>reload(n=>n+1)}><RefreshCw size={13}/> Refresh</button></div>
     <p>Plan privately in this browser. No funds move and no position opens.</p>
+    {!stake&&<div className="vm-options">{[true,false].map(kin=><button key={String(kin)} aria-pressed={draft.kin===kin}
+      onClick={()=>{if(kin!==draft.kin){update(undefined);fail('');set({...draft,kin})}}}>{kin?'Kinlend':'Medusa Fi'}</button>)}</div>}
     {stake&&<div className="vm-options">{[false,true].map(reverse=><button key={String(reverse)} aria-pressed={draft.reverse===reverse}
       onClick={()=>set({...empty,reverse})}>{reverse?'kHYPE → HYPE':'HYPE → kHYPE'}</button>)}</div>}
     <label>{mode==='borrow'?'Collateral':lend?'Supply amount':'Amount'} · {input}
@@ -91,7 +94,7 @@ export default function VaultMarkets({mode,tools}:{mode:Planner;tools:VaultTools
         </div>
         <p>kHYPE represents liquid-staked HYPE bridged to Elysium. This compares market prices, excluding fees and slippage. It does not mint or redeem a stake.</p>
       </>:<Credit data={market} amount={amount} debt={debt} days={draft.days} lending={lend}/>}
-      <div className="vm-row"><a href={'https://elysium.kinetiq.xyz/address/'+(stake?pair:chamber)} target="_blank" rel="noreferrer">Market contract ↗</a><span>Block {market.block}</span></div></>}
+      <div className="vm-row"><a href={'https://elysium.kinetiq.xyz/address/'+(stake?pair:draft.kin?morpho:chamber)} target="_blank" rel="noreferrer">Market contract ↗</a><span>Block {market.block}</span></div></>}
     {tools&&<><button className="hype-vault-button" disabled={tools.busy||!valid||JSON.stringify(saved)===JSON.stringify(draft)} onClick={()=>save(draft)}>
       {JSON.stringify(saved)===JSON.stringify(draft)?'Scenario saved':saved?'Update scenario':'Save scenario'}</button>
       <p>Inputs are encrypted in this browser’s {tools.asset} Vault. Rates refresh when you reopen.</p>

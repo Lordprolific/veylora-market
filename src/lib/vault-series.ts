@@ -1,7 +1,7 @@
 export const stages = ['swap', 'stake', 'lend', 'borrow'] as const
 export type Stage = typeof stages[number]
 export type Planner = Exclude<Stage, 'swap'>
-export type Scenario = { amount:string; debt:string; days:number; reverse:boolean }
+export type Scenario = { amount:string; debt:string; days:number; reverse:boolean; kin?:boolean }
 export type Scenarios = Partial<Record<Planner,Scenario>>
 
 // Set VITE_VAULT_SERIES on each environment, e.g. swap,stake. Empty disables all.
