@@ -6,11 +6,12 @@ import {LiFiWidget,widgetEvents} from '@lifi/widget'
 import {EthereumProvider} from '@lifi/widget-provider-ethereum'
 import {SolanaProvider} from '@lifi/widget-provider-solana'
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query'
-import {origins,config,vaultDestination} from './routes.mjs'
+import {origins,config,vaultDestination,positionBridge} from './routes.mjs'
 
 const client = new QueryClient()
+const position=positionBridge(new URLSearchParams(location.search).get('position'))
 const bridge = {
-  ...config,
+  ...(position??config),
   providers:[EthereumProvider(),SolanaProvider()],
   appearance:bridgeAppearance,
   theme:{
@@ -32,7 +33,7 @@ function PublicRoutes(){
   const [vault,setVault]=useState(null)
   useEffect(()=>{
     const reset=()=>setVault(null)
-    const complete=route=>setVault(vaultDestination(route))
+    const complete=route=>!position&&setVault(vaultDestination(route))
     widgetEvents.on('routeExecutionStarted',reset)
     widgetEvents.on('routeExecutionCompleted',complete)
     return ()=>{
@@ -43,8 +44,10 @@ function PublicRoutes(){
   return <main>
     <article>
       <h1>Public Bridge</h1>
-      <p>Receive HYPE or USDCe on Elysium from {origins.length} networks.</p>
-      <details><summary>Source networks</summary><ul>{origins.map(([id,name])=><li key={id}>{name}</li>)}</ul></details>
+      {position?<><p>{position.fromChain===999?'HyperEVM → Elysium':'Elysium → HyperEVM'} · HYPE or USDC</p>
+      <p>Use the same separate account on both sides. This bridge is public. Keep HYPE for gas. Do not proceed if the route or destination is wrong.</p>
+      <a href="https://elysium.kinetiq.xyz/bridge/" rel="noreferrer" target="_blank">Official bridge options ↗</a></>:<><p>Receive HYPE or USDCe on Elysium from {origins.length} networks.</p>
+      <details><summary>Source networks</summary><ul>{origins.map(([id,name])=><li key={id}>{name}</li>)}</ul></details></>}
       <p className="note">Review the recipient, fees and minimum received before signing with LI.FI. Routes depend on the token and amount.</p>
       <p className="note">Transfers are public. The Vault lists USDCe as USDC. Depositing there is a separate step and requires HYPE for gas.</p>
     </article>

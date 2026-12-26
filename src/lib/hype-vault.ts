@@ -789,7 +789,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     await storage.save(journal)
     return scenarios
   })
-  return { saveScenario, swap, recoverSwap, funds, editPayroll, requestDeposit, refresh, run, syncClaims, checkClaim, reconcileHash, syncIncoming, sessionOnly: !wallet }
+  return { owner:account, saveScenario, swap, recoverSwap, funds, editPayroll, requestDeposit, refresh, run, syncClaims, checkClaim, reconcileHash, syncIncoming, sessionOnly: !wallet }
 }
 
 export type HypeVault = ReturnType<typeof createHypeVault>

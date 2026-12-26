@@ -24,3 +24,13 @@ export const config = {
   hiddenUI:{reverseTokensButton:true,appearance:true},
   storageScopeKey:'veylora.public-bridge.v1',
 }
+
+// Deliberately separate from inbound Vault routes. Never inject a recipient or amount.
+export function positionBridge(direction){
+  if(direction!=='out'&&direction!=='back')return null
+  const out=direction==='out'
+  const fromChain=out?elysium:999,toChain=out?999:elysium
+  const assets=chainId=>[hype,chainId===elysium?usdc:'0xb88339cb7199b77e23db6e890353e22632ba630f'].map(address=>({chainId,address}))
+  return {...config,fromChain,toChain,chains:{from:{allow:[fromChain]},to:{allow:[toChain]}},
+    tokens:{from:{allow:assets(fromChain)},to:{allow:assets(toChain)}},storageScopeKey:'veylora.position.'+direction}
+}

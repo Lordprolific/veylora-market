@@ -1,0 +1,212 @@
+import { useEffect,useState,useRef } from 'react'
+import { formatUnits,isHash,keccak256,toHex,verifyMessage,type Address,type Hex } from 'viem'
+import { watchMarketWallets,type MarketWallet } from './lib/elysium-market-auth'
+import type { VaultTools } from './Payroll'
+import type { Planner } from './lib/vault-series'
+import { show } from './lib/market-math'
+import { market,rpc,simulate } from './lib/hyper-market'
+import { assertSigner,assetOf,cap,groups,isolated,labels,sendReviewed,whole,type Action } from './lib/position-engine'
+import './position-panel.css'
+
+const tag=(address:string)=>keccak256(toHex('veylora:defi:'+address.toLowerCase()))
+const primaryKey='vey.defi.primary'
+const usd=(n:bigint)=>show(n,6)+' USDC'
+const recovery=['claim','queue','repay','repayAll','withdraw','withdrawAll','release']
+const clean=(err:unknown)=>err instanceof Error&&err.message.length<135&&!/http|0x|rpc|fetch/i.test(err.message)?err.message:'Request failed. Check wallet activity, balances and network before retrying.'
+type Review=Awaited<ReturnType<typeof simulate>>
+type Data=Awaited<ReturnType<typeof market>>
+type Signer={owner:Address;wallet:MarketWallet}
+function Line({label,value}:{label:string;value:string}){
+  return <div className="vm-row"><span>{label}</span><b>{value}</b></div>
+}
+function Funding({tools,signer,disabled}:{tools:VaultTools;signer:Signer;disabled:boolean}){
+  const [note,setNote]=useState('')
+  const [agree,accept]=useState(false)
+  const {snapshot,asset,vault}=tools
+  const selected=snapshot.notes.find(n=>n.commitment===note)
+  if(asset==='VEYLORA')return <p>Use your HYPE or USDC Vault to fund this account.</p>
+  const amount=selected?.amount
+  function withdraw(){
+    if(!agree||!selected||disabled)return
+    accept(false)
+    tools.perform(async active=>{
+      if(!active()||tag(signer.owner)===tag(vault.owner))throw Error('Vault changed.')
+      try{
+        await vault.run({type:'withdraw',commitment:note,recipient:signer.owner})
+      }finally{
+        const refreshed=await vault.refresh()
+        if(active())tools.update(refreshed)
+      }
+    })
+  }
+  return <details><summary>Fund through the Vault relay</summary>
+    <p>First check an outbound bridge quote. This withdrawal sends one whole entry to your separate account on Elysium only. You need HYPE on both networks for fees.</p>
+    <select aria-label="Balance entry" disabled={disabled} value={note} onChange={e=>{setNote(e.target.value);accept(false)}}>
+      <option value="">Select {asset} entry</option>
+      {snapshot.notes.map((n,i)=><option key={n.commitment} value={n.commitment}>{i+1} · {n.amount} {asset}</option>)}
+    </select>
+    {selected&&<><p>{amount} {asset} before the current {snapshot.feeBps/100}% withdrawal fee. Destination on Elysium</p><code>{signer.owner}</code>
+      <label className="hype-vault-check"><input type="checkbox" checked={agree} onChange={e=>accept(e.target.checked)}/>I control this account and understand this withdrawal is public and irreversible.</label>
+      <button disabled={!agree||disabled} onClick={withdraw}>Confirm mainnet withdrawal</button></>}
+  </details>
+}
+export default function PositionPanel({mode,tools}:{mode:Planner;tools:VaultTools|null}){
+  const stake=mode==='stake', lend=mode==='lend'
+  const [wallets,list]=useState<MarketWallet[]>([])
+  const [choice,pick]=useState('')
+  const [signer,connect]=useState<Signer>()
+  const [action,change]=useState<Action>(groups[mode][0])
+  const [input,set]=useState('')
+  const [data,display]=useState<Data>()
+  const [revision,reload]=useState(0)
+  const [review,quote]=useState<Review>()
+  const [checked,accept]=useState(false)
+  const [busy,wait]=useState(false)
+  const [error,fail]=useState('')
+  const [message,say]=useState('')
+  const [hash,track]=useState<Hex>()
+  const [pending,hold]=useState(false)
+  const [now,tick]=useState(Date.now)
+  const [loaded,time]=useState(0)
+  const epoch=useRef(0)
+  const wallet=wallets.find(w=>w.id===choice)??wallets[0]
+  const disabled=busy||Boolean(tools?.busy)
+  const owner=signer?.owner
+  const primary=tools?.vault.owner
+  useEffect(()=>watchMarketWallets(list),[])
+  useEffect(()=>{
+    if(primary)try{sessionStorage.setItem(primaryKey,tag(primary))}catch{ /* Require a connected Vault instead. */ }
+    if(primary&&primary.toLowerCase()===owner?.toLowerCase()){connect(undefined);quote(undefined)}
+  },[primary,owner])
+  useEffect(()=>{
+    const timer=setInterval(()=>tick(Date.now()),3000)
+    return ()=>{clearInterval(timer);epoch.current++}
+  },[])
+  useEffect(()=>{
+    let active=true
+    display(undefined);fail('')
+    market(stake,owner).then(next=>{if(active){display(next);time(Date.now())}})
+      .catch(()=>{if(active)fail('Live HyperEVM data unavailable. Refresh before continuing.')})
+    return ()=>{active=false}
+  },[stake,owner,revision])
+  useEffect(()=>{
+    if(!signer)return
+    const provider=signer.wallet.provider
+    const reset=()=>{epoch.current++;connect(undefined);quote(undefined);accept(false);say('Account or network changed. Reconnect to review.')}
+    provider.on?.('accountsChanged',reset)
+    provider.on?.('chainChanged',reset)
+    return ()=>{provider.removeListener?.('accountsChanged',reset);provider.removeListener?.('chainChanged',reset)}
+  },[signer])
+  const check=(address:Address,a:Action)=>{
+    const main=primary?tag(primary):sessionStorage.getItem(primaryKey)
+    if(main===tag(address))throw Error('Use a separate account for this position.')
+    if(!main&&!recovery.includes(a))throw Error('Open your Elysium Vault first in this tab to separate your main account.')
+  }
+  async function run(task:()=>Promise<void>){
+    if(disabled)return
+    wait(true);say('')
+    try{await task()}catch(e){say(clean(e))}finally{wait(false)}
+  }
+  async function select(){
+    const provider=wallet.provider
+    const accounts=await provider.request({method:'eth_requestAccounts'})
+    const address=isolated(Array.isArray(accounts)?accounts[0]:null,primary)
+    if(sessionStorage.getItem(primaryKey)===tag(address))throw Error('Select a different account from your Vault.')
+    const proof='VeyLora position account verification only. No spending permission.\n'+location.origin+'\n'+address+'\n'+crypto.randomUUID()
+    const signature=await provider.request({method:'personal_sign',params:[toHex(proof),address]})
+    if(typeof signature!=='string'||!/^0x[a-fA-F0-9]{130}$/.test(signature)||
+      !await verifyMessage({address,message:proof,signature:signature as Hex}))throw Error('Could not verify account control.')
+    const pendingHash=localStorage.getItem('vey.pending.'+tag(address))
+    track(isHash(pendingHash??'')?pendingHash as Hex:undefined);hold(Boolean(pendingHash))
+    connect({wallet,owner:address});quote(undefined);accept(false)
+  }
+  async function prepare(){
+    if(!signer)return
+    const provider=signer.wallet.provider
+    check(signer.owner,action)
+    if(await provider.request({method:'eth_chainId'})!=='0x3e7'){
+      await provider.request({method:'wallet_switchEthereumChain',params:[{chainId:'0x3e7'}]})
+      connect(undefined);say('Reconnect the position account on HyperEVM.');return
+    }
+    await assertSigner(provider,signer.owner)
+    const version=epoch.current
+    const next=await simulate(action,input,signer.owner)
+    if(version===epoch.current){quote(next);accept(false)}
+  }
+  async function receipt(tx:Hex,address:Address){
+    try{
+      const r=await rpc.waitForTransactionReceipt({hash:tx,timeout:35000,confirmations:2})
+      if(r.from.toLowerCase()!==address.toLowerCase())throw Error()
+      localStorage.removeItem('vey.pending.'+tag(address))
+      hold(false);reload(n=>n+1)
+      say(r.status==='success'?'Confirmed. Review the updated position before continuing.':'Transaction reverted. No automatic retry.')
+    }catch{say('Confirmation pending. Check this hash before taking another action.')}
+  }
+  async function submit(){
+    if(!review||!signer||!checked||pending)return
+    const {owner:address,wallet:{provider}}=signer
+    const version=epoch.current
+    quote(undefined);accept(false)
+    const key='vey.pending.'+tag(address)
+    await navigator.locks.request(key,async()=>{
+      if(localStorage.getItem(key))throw Error('Another transaction is pending. Reconnect to check its receipt.')
+      const fresh=await simulate(action,input,address)
+      check(address,action)
+      if(version!==epoch.current)throw Error('Session changed.')
+      const tx=await sendReviewed(provider,address,review.step,fresh.step,review.until)
+      if(typeof tx!=='string'||!isHash(tx))throw Error('Unknown transaction status. Check your wallet before retrying.')
+      hold(true);track(tx);localStorage.setItem(key,tx)
+      await receipt(tx,address)
+    })
+  }
+  const p=data?.p
+  const stale=now-loaded>90000
+  return <div className="hype-vault-form vm-market vp">
+    <div className="vm-row"><span>HYPEREVM · MAINNET</span><button disabled={disabled} onClick={()=>{quote(undefined);reload(n=>n+1)}}>Refresh</button></div>
+    <div className="vm-card">
+      <span>{stake?'Kinetiq · liquid staking':'Morpho Blue · kHYPE / USDC'}</span>
+      {error?<p role="alert">{error}</p>:!data||!p?<p>Reading HyperEVM…</p>:stale?<p>Refresh for current figures.</p>:<>
+        <strong>{stake?show(data.total)+' kHYPE':usd(p.room)}</strong>
+        <span>{stake?'Total kHYPE supply':'Available liquidity'}</span>
+        {!stake&&<><Line label={lend?'Supply APR':'Borrow APR'} value={show(lend?data.supplyApr:data.apr,2)+'%'}/>
+          <Line label="kHYPE oracle" value={p.price?'$'+show(p.price,24):'Unavailable'}/></>}
+        <span>Block {String(data.blockNumber)}</span>
+      </>}
+    </div>
+    <p>Use a separate wallet account. Vault funding uses a relay. The bridge, account, balances and all provider actions are public and can be correlated.</p>
+    {!signer?<><p>Open your Vault in this tab first. Then select another account you control and sign a local verification message. Existing positions can be unwound without the Vault.</p>
+      {wallet&&<select aria-label="Position wallet" disabled={disabled} value={wallet.id} onChange={e=>pick(e.target.value)}>{wallets.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select>}
+      <button className="hype-vault-button" disabled={!wallet||disabled} onClick={()=>void run(select)}>{wallet?'Verify separate account':'Open in a wallet browser'}</button></>:<>
+      <code>{owner}</code>
+      <button disabled={disabled} onClick={()=>{connect(undefined);quote(undefined);track(undefined);hold(false)}}>Disconnect position account</button>
+      {tools&&primary?.toLowerCase()!==owner?.toLowerCase()&&<Funding key={owner} tools={tools} signer={signer} disabled={disabled||pending}/>}
+      {p&&p.account===owner&&!stale&&<>
+        <Line label="Wallet HYPE" value={show(p.hype)}/><Line label="Wallet kHYPE" value={show(p.receipt)}/><Line label="Wallet USDC" value={usd(p.stable)}/>
+        {!stake&&<><Line label="Supplied" value={usd(p.supplied)}/><Line label="Collateral" value={show(p.collateral)+' kHYPE'}/><Line label="Debt" value={usd(p.debt)}/>
+          {!lend&&<Line label="60% limit including debt" value={p.price?usd(cap(p.collateral,p.price)):'Unavailable'}/>}</>}
+      </>}
+      <label>Action<select disabled={disabled||pending} value={action} onChange={e=>{change(e.target.value as Action);set('');quote(undefined);say('')}}>
+        {groups[mode].map(a=><option key={a} value={a}>{labels[a]}</option>)}</select></label>
+      {!whole(action)&&<label>{action==='claim'?'Withdrawal ID from Kinetiq':'Amount · '+assetOf(action)}<input disabled={disabled||pending} inputMode="decimal" maxLength={31} value={input} onChange={e=>{set(e.target.value);quote(undefined)}}/></label>}
+      <p>{stake?'Unstaking requires a queue request and a later claim. Check the withdrawal ID and readiness on Kinetiq.':lend?'Rates vary. Withdrawals require liquidity. Bad debt can cause losses.':'Liquidation can occur at 77% LTV. Repay all uses shares and requests a 0.1% allowance buffer for interest. Unused approval may remain.'}</p>
+      {review&&now<review.until?<div className="vm-card">
+        <b>{review.step.title}</b><code>{review.step.to}</code>
+        <Line label={action==='claim'?'Request ID':'Amount'} value={action==='claim'?String(review.step.amount):formatUnits(review.step.amount,review.step.token==='USDC'?6:18)+' '+review.step.token}/>
+        <Line label="Estimated gas" value={formatUnits(review.fee,18)+' HYPE'}/>
+        {review.step.approval&&<p>Approval only. Review the action separately after confirmation.</p>}
+        <label className="hype-vault-check"><input type="checkbox" checked={checked} onChange={e=>accept(e.target.checked)}/>I understand this is a public mainnet transaction with real funds.</label>
+        <button className="hype-vault-button" disabled={disabled||pending||!checked} onClick={()=>void run(submit)}>Confirm in wallet</button>
+      </div>:<button className="hype-vault-button" disabled={disabled||pending||(!whole(action)&&!input)} onClick={()=>void run(prepare)}>Simulate and review</button>}
+      {hash&&<a href={'https://hyperevmscan.io/tx/'+hash} target="_blank" rel="noreferrer">View transaction ↗</a>}
+      {pending&&hash&&<button disabled={disabled} onClick={()=>void run(()=>receipt(hash,signer.owner))}>Check receipt</button>}
+    </>}
+    {busy&&<p role="status">Checking transaction or wallet…</p>}
+    {message&&<p role="status">{message}</p>}
+    <details><summary>Funding and recovery</summary>
+      <p>Use only the separate account for both bridge directions. Verify the destination and gas before transferring. Routes may be unavailable. Keep your wallet backup. The same account controls your positions on the provider site.</p>
+      <a href="/multichain/?position=out" target="_blank" rel="noreferrer">Elysium → HyperEVM ↗</a>
+      <a href="/multichain/?position=back" target="_blank" rel="noreferrer">HyperEVM → Elysium ↗</a>
+      <a href={stake?'https://kinetiq.xyz/':'https://app.morpho.org/hyperevm/variable/0x96c47d3797394dd25e33f814216793a89d2e6edcc54d1dac3ab4c2b2d82a73b9/usdc-khype'} target="_blank" rel="noreferrer">{stake?'Kinetiq':'Morpho'} ↗</a>
+    </details>
+  </div>
+}

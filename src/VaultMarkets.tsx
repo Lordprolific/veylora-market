@@ -1,3 +1,4 @@
+import PositionPanel from './PositionPanel'
 import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import type { VaultTools } from './Payroll'
@@ -45,7 +46,16 @@ function Credit({data,amount,debt,days,lending}:{data:Extract<Market,{kind:'cred
     {data.kin?<p>Kinlend · kHYPE / USDC. Estimates use recorded market balances before pending interest. Check available liquidity before relying on a rate.</p>:<p>Medusa Fi · kHYPE / USDC. The provider reports unaudited contracts.</p>}
   </>
 }
-export default function VaultMarkets({mode,tools}:{mode:Planner;tools:VaultTools|null}){
+export default function VaultMarkets(props:{mode:Planner;tools:VaultTools|null}){
+  const [compare,set]=useState(false)
+  if(import.meta.env.VITE_SUPABASE_URL!=='https://qslnhdirvwkeqwztptmp.supabase.co')return <PlannerPanel {...props}/>
+  return <>
+    <div className="vm-options"><button aria-pressed={!compare} onClick={()=>set(false)}>Manage position</button>
+      <button aria-pressed={compare} onClick={()=>set(true)}>Elysium estimates</button></div>
+    {compare?<PlannerPanel {...props}/>:<PositionPanel {...props}/>}
+  </>
+}
+function PlannerPanel({mode,tools}:{mode:Planner;tools:VaultTools|null}){
   const saved=tools?.snapshot.scenarios?.[mode]
   const [draft,set]=useState<Scenario>(saved??empty)
   const [market,update]=useState<Market>()

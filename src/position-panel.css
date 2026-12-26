@@ -1,0 +1,7 @@
+.vp code,.vp a{color:inherit;font-size:13px;overflow-wrap:anywhere}
+.vp details{border-top:1px solid var(--hv-rule);padding:14px 0}
+.vp summary{cursor:pointer;font-weight:550}
+.vp details>*:not(summary){display:block;margin-top:12px}
+.vp details label.hype-vault-check{display:flex}
+.vp .vm-card label.hype-vault-check input,.vp details label.hype-vault-check input{width:18px;min-height:18px;flex-shrink:0}
+.vp .vm-card strong{font-variant-numeric:tabular-nums;font-size:clamp(20px,2.6vw,30px)}
