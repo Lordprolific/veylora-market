@@ -1,3 +1,5 @@
+import { opposite, reviewQuote, checkSwapPlan, checkRecord, isFinal } from './private-swap'
+import { buildSwapIntent, sendSwap, readSwapOutcome, relaySwapCall, buildSwapRefund, buildSwapExit, parseSwapRecovery, type SwapQuote, type SwapOutcome, type SwapRelayCall } from '@gloamtrade/sdk'
 import { confirmPendingJournal, reviewedDeposit } from './vault-preflight'
 import { makeFunds, checkFunds, threshold } from './funds'
 import { nextRow, updateBook, canFund, type Change } from './payroll'
@@ -120,6 +122,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     if (state?.gasHigh) throw new Error('Mainnet gas is high right now. Try again shortly.')
     if (!state?.enabled || !state.relayer) throw new Error('The mainnet relay is busy or unavailable. Try again shortly.')
 
+    return state
   }
   const ensureWallet = async () => {
     if (!wallet) throw new Error('Connect your original Elysium Mainnet wallet for this action.')
@@ -229,7 +232,8 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     })
   }
   async function liveNotes(j: VaultJournal) {
-    const candidates = j.notes.filter(n => n.asset.toLowerCase() === asset && BigInt(n.amountWei) > 0n)
+    const reserved = new Set(j.swaps?.filter(x=>x.status==='pending').map(x=>x.record.spent.nullifier))
+    const candidates = j.notes.filter(n => !reserved.has(n.nullifier) && n.asset.toLowerCase() === asset && BigInt(n.amountWei) > 0n)
     if (!candidates.length) return []
     const blockNumber = await api.getBlockNumber({ cacheTime: 0 })
     const notes = []
@@ -328,6 +332,8 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     return {
       receiveTag: veyloraReceiveTag(j.receive.tag), balance: fmt(notes.reduce((total, n) => total + BigInt(n.amountWei), 0n)),
       notes: notes.map(n => ({ commitment: n.commitment, amount: fmt(BigInt(n.amountWei)) })),
+      swaps:j.swaps?.slice(0,5).map(({record,status})=>({status,escrow:record.escrow,hash:record.info.sent?.hash,
+        amount:fmt(BigInt(record.spent.amount)),destination:account})),
       payroll:j.payroll, feeBps: fee.feeBps, pending: j.operation?.kind ?? null, outbox: visibleLinks(j),
     }
   })
@@ -695,7 +701,85 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     }))
     return makeFunds(terms,notes,pinned,valid)
   })
-  return { funds, editPayroll, requestDeposit, refresh, run, syncClaims, checkClaim, reconcileHash, syncIncoming, sessionOnly: !wallet }
+  // Serialize opposite directions before locking either asset journal.
+  const swap = (commitment:Hex, quote:SwapQuote, active:()=>boolean) =>
+    navigator.locks.request('veylora-swap:'+pool+account.toLowerCase(),()=>exclusive(async()=>{
+      if(symbol==='VEYLORA') throw Error('This asset has no private swap route.')
+      await ensureWallet()
+      await check()
+      const journal=await getJournal()
+      if(journal.operation||journal.swaps?.some(x=>!isFinal(x.status))) throw Error('Check your outstanding Vault operation first.')
+      const input=(await liveNotes(journal)).find(n=>n.commitment===commitment)
+      if(!input) throw Error('This balance entry is no longer available.')
+      const amount=BigInt(input.amountWei)
+      reviewQuote(quote,symbol,amount)
+      const dest=opposite(symbol)
+      const path=await tree.pathForCommitment(commitment)
+      if(!path) throw Error('Balance entry not yet indexed. Refresh and try again.')
+      const status=await relayReady()
+      const intent=await buildSwapIntent({
+        client:api,chainId:chain.id,pool,via:'relay',relayStatus:status,quote,path,
+        note:{secretHex:input.secret,amountWei:amount,asset},assetOut:vaultPaymentAssets[dest].address,
+        shieldProver:await getProver('shield'),unshieldProver:await getProver('unshield')
+      })
+      checkSwapPlan(intent,quote,symbol)
+      const otherId=localVaultId(chain.id,pool,account,dest)
+      const other=vaultJournal(otherId)
+      // Write both possible outputs before sending. liveNotes only counts on-chain commitments.
+      await navigator.locks.request('veylora-hype:'+otherId,async()=>{
+        const destJournal:VaultJournal=await other.load()??{
+          version:1,notes:[],receive:await generateReceiveKey({postQuantum:true}),operation:null,outbox:[]
+        }
+        const output=intent.recovery.out
+        destJournal.notes.push(output)
+        await other.save(destJournal)
+        if(!(await other.load())?.notes.some(n=>n.commitment===output.commitment&&n.secret===output.secret))
+          throw Error('Could not save the receiving Vault entry. Nothing submitted.')
+      })
+      const row={record:intent.recovery,status:'pending' as SwapOutcome['state']}
+      journal.notes.push(row.record.refund)
+      ;(journal.swaps??=[]).unshift(row)
+      await sendSwap({intent,client:api,wait:false,save:async recovery=>{
+        row.record=recovery
+        await storage.save(journal)
+        const saved=(await storage.load())?.swaps?.[0]?.record
+        if(!saved||JSON.stringify(saved)!==JSON.stringify(recovery)) throw Error('Check your Vault storage and swap status.')
+      },submit:async call=>{
+        await ensureWallet()
+        if(!active()) throw Error('Vault session changed. Check swap status.')
+        return submitSwap(call)
+      }})
+    }))
+
+  async function submitSwap(call:SwapRelayCall){
+    try {
+      const hash=await relaySwapCall(call,relayOptions)
+      if(hashOk(hash)) return hash
+    } catch { /* A timeout may follow acceptance. Keep all recovery data. */ }
+    throw Error('No swap confirmation. Check swap status here before trying anything else.')
+  }
+  const recoverSwap=(escrow:Address,action:'check'|'refund'|'exit',active:()=>boolean)=>exclusive(async()=>{
+    if(symbol==='VEYLORA') throw Error('Unsupported Vault.')
+    await ensureWallet()
+    await check()
+    const j=await getJournal()
+    const row=j.swaps?.find(x=>x.record.escrow===escrow)
+    if(!row) throw Error('Open the original browser and wallet.')
+    const record=parseSwapRecovery(row.record)
+    checkRecord(record,symbol)
+    const outcome=await readSwapOutcome(api,record)
+    row.status=outcome.state
+    await storage.save(j)
+    if(action==='check')return
+    if(action==='refund'&&outcome.state!=='refund_ready'||action==='exit'&&outcome.state!=='exit_ready')
+      throw Error('Swap state changed. Review the new status.')
+    const call=action==='refund'?await buildSwapRefund(record,{client:api,shieldProver:await getProver('shield')})
+      :await buildSwapExit(record,{client:api,to:account})
+    await ensureWallet()
+    if(!active()) throw Error('Vault session changed.')
+    await submitSwap(call.relay)
+  })
+  return { swap, recoverSwap, funds, editPayroll, requestDeposit, refresh, run, syncClaims, checkClaim, reconcileHash, syncIncoming, sessionOnly: !wallet }
 }
 
 export type HypeVault = ReturnType<typeof createHypeVault>

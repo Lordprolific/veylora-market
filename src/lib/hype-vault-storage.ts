@@ -2,7 +2,7 @@ import { pageAsset } from './testnet-vault-route.ts'
 import type { VaultPaymentAsset } from './vault-payment-assets'
 import type { Book } from './payroll'
 import { readPaymentActivity, vaultActivityChanged, type PaymentActivity } from './vault-activity.ts'
-import type { NoteExport, ReceiveKey } from '@gloamtrade/sdk'
+import type { SwapRecovery, SwapOutcome, NoteExport, ReceiveKey } from '@gloamtrade/sdk'
 import type { Address, Hex } from 'viem'
 
 type Tracking = { nullifier: Hex; amount: string }
@@ -10,6 +10,7 @@ export type VaultJournal = {
   version: 1
   receive: ReceiveKey
   payroll?: Book
+  swaps?: {record: SwapRecovery; status: SwapOutcome['state']}[]
   notes: NoteExport[]
   activity?: PaymentActivity[]
   deliveryCursor?: number

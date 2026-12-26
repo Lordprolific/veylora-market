@@ -1,3 +1,4 @@
+import { privateSwapRequest } from '../server/private-swap.js'
 import { vaultPaymentAssets } from '../src/lib/vault-payment-assets.js'
 import { pool, preview } from '../server/preview-network.js'
 import { allowRequest, clientKey } from '../server/rate-limit.js'
@@ -12,6 +13,7 @@ export function relayRequest(raw:unknown, stable:boolean | 'veylora') {
   const meta = vaultPaymentAssets[stable === 'veylora' ? 'VEYLORA' : stable ? 'USDC' : 'HYPE']
   if (!raw || typeof raw!=='object') return
   const {action,chainId,pool:target,proof,root,nullifier,commitments,asset,to,amount}=raw as Record<string,unknown>
+  if((action==='swap'||action==='swapExit') && stable!=='veylora') return privateSwapRequest(raw as Record<string,unknown>,stable)
   if(chainId!==99901 || typeof target!=='string' || target.toLowerCase()!==pool ||
     !word(root)||!word(nullifier)||typeof proof!=='string'||proof.length<516||proof.length>524290||
     proof.length%2!==0||!/^0x[0-9a-f]+$/i.test(proof)||/^0x535455425051/i.test(proof)) return

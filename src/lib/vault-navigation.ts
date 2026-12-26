@@ -1,8 +1,9 @@
-import { Users, BadgeCheck, ArrowDownToLine, ArrowUpRight, FileText, Gift, LockKeyhole, QrCode } from 'lucide-react'
+import { ArrowLeftRight, Users, BadgeCheck, ArrowDownToLine, ArrowUpRight, FileText, Gift, LockKeyhole, QrCode } from 'lucide-react'
 
 export const vaultActions = [
   { key: 'pay', label: 'Pay privately', title: 'Pay privately', icon: ArrowUpRight },
   { key: 'receive', label: 'Receive', title: 'Receive a private payment', icon: QrCode },
+  { key: 'swap', label: 'Private swap', title: 'Private swap', icon: ArrowLeftRight },
   { key: 'invoice', label: 'Invoice', title: 'Create an invoice', icon: FileText },
   { key: 'giveaway', label: 'Giveaway', title: 'Create a private giveaway', icon: Gift },
   { key: 'payroll', label: 'Payroll', title: 'Private payroll', icon: Users },
