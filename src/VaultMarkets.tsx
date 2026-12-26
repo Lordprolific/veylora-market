@@ -48,7 +48,7 @@ function Credit({data,amount,debt,days,lending}:{data:Extract<Market,{kind:'cred
 }
 export default function VaultMarkets(props:{mode:Planner;tools:VaultTools|null}){
   const [compare,set]=useState(false)
-  if(import.meta.env.VITE_SUPABASE_URL!=='https://qslnhdirvwkeqwztptmp.supabase.co')return <PlannerPanel {...props}/>
+
   return <>
     <div className="vm-options"><button aria-pressed={!compare} onClick={()=>set(false)}>Manage position</button>
       <button aria-pressed={compare} onClick={()=>set(true)}>Elysium estimates</button></div>

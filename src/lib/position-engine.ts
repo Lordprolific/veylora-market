@@ -66,7 +66,7 @@ export function plan(a:Action,input:string,p:Position,allowance:bigint,reviewedA
     const ceiling=n+(n+999n)/1000n
     const approval=a==='repayAll'?(reviewedApproval&&reviewedApproval>=n&&reviewedApproval<=ceiling?reviewedApproval:ceiling):n
     if((allowance>=n?n:approval)>(stable?p.stable:p.receipt))throw Error('Insufficient balance, including any repayment buffer.')
-    if(allowance<n||a==='repayAll'&&allowance===n){
+    if(allowance<n||a==='repayAll'&&(allowance===n||allowance>ceiling)){
       const spender=a==='queue'?manager:blue
       const amount=allowance?0n:approval
       return {...step(stable?usdc:khype,encodeFunctionData({abi:erc20Abi,functionName:'approve',args:[spender,amount]})),amount,approval:true,title:allowance?'Reset allowance':'Approve '+token}
@@ -84,7 +84,7 @@ export function plan(a:Action,input:string,p:Position,allowance:bigint,reviewedA
       if(n>p.collateral||p.debt>cap(p.collateral-n,p.price))throw Error('Repay debt first or release less collateral.')
       return step(blue,encodeFunctionData({abi,functionName:'withdrawCollateral',args:[params,n,owner,owner]}))
     case 'borrow':
-      if(n>p.room||!p.price||p.debt+n>cap(p.collateral,p.price))throw Error('Insufficient market liquidity or above the 60% preview borrowing limit.')
+      if(n>p.room||!p.price||p.debt+n>cap(p.collateral,p.price))throw Error('Insufficient market liquidity or above the 60% borrowing limit.')
       return step(blue,encodeFunctionData({abi,functionName:'borrow',args:[params,n,0n,owner,owner]}))
     case 'repay':
     case 'repayAll':return step(blue,encodeFunctionData({abi,functionName:'repay',args:[params,a==='repay'?n:0n,a==='repay'?0n:p.debtShares,owner,'0x']}))
@@ -96,7 +96,7 @@ export async function assertSigner(provider:Provider,owner:Address){
   const network=await provider.request({method:'eth_chainId'})
   if(!Array.isArray(accounts)||isolated(accounts[0])!==getAddress(owner)||network!=='0x3e7')throw Error('Reconnect the selected position account on HyperEVM.')
 }
-export async function sendReviewed(provider:Provider,owner:Address,review:Step,fresh:Step,until:number){
+export async function sendReviewed(provider:Provider,owner:Address,review:Step,fresh:Step,until:number,beforeSend?:()=>void){
   await assertSigner(provider,owner)
   // Closing by shares has fixed calldata. Debt may accrue while the wallet is open.
   // Allow only the reviewed 0.1% repayment buffer and never accept a smaller withdrawal.
@@ -105,5 +105,6 @@ export async function sendReviewed(provider:Provider,owner:Address,review:Step,f
     (review.title===labels.withdrawAll&&fresh.amount>=review.amount)
   if(Date.now()>=until||review.to!==fresh.to||review.data!==fresh.data||review.value!==fresh.value||!sameAmount||review.title!==fresh.title)
     throw Error('Review expired or transaction changed. Review again.')
+  beforeSend?.()
   return provider.request({method:'eth_sendTransaction',params:[{from:owner,to:fresh.to,data:fresh.data,value:toHex(fresh.value),chainId:'0x3e7'}]})
 }

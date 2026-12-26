@@ -1,4 +1,4 @@
-import { quoteSwap, relayStatus, SwapRefusedError, type SwapQuote, type SwapIntent, type SwapRecovery, type SwapOutcome } from '@gloamtrade/sdk'
+import { refundAmountFor, quoteSwap, relayStatus, SwapRefusedError, type SwapQuote, type SwapIntent, type SwapRecovery, type SwapOutcome } from '@gloamtrade/sdk'
 import { createPublicClient, formatUnits, type Address } from 'viem'
 import { HYPE_RPC, readHypeVaultConfig, ELYSIUM_MAINNET_CHAIN_ID as chainId } from './hype-vault-config'
 import { publicRpc } from './public-rpc'
@@ -25,13 +25,13 @@ export function reviewQuote(q:SwapQuote,from:SwapSide,amount:bigint,now=Date.now
     !Number.isFinite(q.quotedAt)||now<q.quotedAt||now-q.quotedAt>=30000)
     throw Error('Refresh the quote for this Vault entry.')
   if(q.plan.amountOut>vaultPaymentAssets[opposite(from)].maxAmount) throw Error('Output exceeds the receiving Vault limit. Choose a smaller entry.')
-  if(q.plan.impactBps==null||q.plan.impactBps>200) throw Error('Price impact is unknown or above 2%.')
+  if(q.plan.impactBps==null||!Number.isSafeInteger(q.plan.impactBps)||q.plan.impactBps>200) throw Error('Price impact is unknown or above 2%.')
 }
 export function checkSwapPlan(intent:SwapIntent,q:SwapQuote,from:SwapSide){
   checkRecord(intent.recovery,from)
   if(intent.plan.amountIn!==q.amountIn||intent.plan.amountOut<q.plan.amountOut||intent.plan.feeBps!==q.feeBps||
     intent.plan.amountOut>vaultPaymentAssets[opposite(from)].maxAmount||
-    intent.plan.impactBps==null||intent.plan.impactBps>200) throw Error('The price or fee changed. Request another quote.')
+    intent.plan.impactBps==null||!Number.isSafeInteger(intent.plan.impactBps)||intent.plan.impactBps>200) throw Error('The price or fee changed. Request another quote.')
 }
 export function swapStatus(status:SwapOutcome['state']){
   return ({
@@ -57,4 +57,27 @@ export async function priceEntry(from:SwapSide,value:string){
     assetOut:vaultPaymentAssets[opposite(from)].address,amountIn,relayStatus:status})
   reviewQuote(q,from,amountIn)
   return q
+}
+
+// All fields are local SDK output. Validate the wire request against the selected
+// entry and both recoverable secrets before any proof leaves the browser.
+export function bindSwap(intent:SwapIntent,input:{nullifier:string;amountWei:string},from:SwapSide){
+  const rec=intent.recovery
+  checkRecord(rec,from)
+  const body=intent.relay.body
+  const matches=(raw:unknown,entry:typeof rec.out)=>{
+    const d=raw as {commitment:string;amount:bigint;asset:string}|undefined
+    return d?.commitment===entry.commitment&&d.asset.toLowerCase()===entry.asset.toLowerCase()&&d.amount===BigInt(entry.amountWei)
+  }
+  const spend=body.spend as {asset:string;amount:bigint;nullifier:string}
+  if(intent.relay.action!=='swap'||body.chainId!==chainId||String(body.router).toLowerCase()!==swapRouter||
+    rec.routerVersion!==3||!rec.info.exitKey||rec.info.exitKey!==body.exitKey||!rec.info.deadline||
+    rec.info.deadline!==String(body.deadline)||rec.spent.nullifier.toLowerCase()!==input.nullifier.toLowerCase()||
+    rec.spent.amount!==input.amountWei||rec.info.amountIn!==input.amountWei||
+    spend.nullifier!==rec.spent.nullifier||spend.amount!==BigInt(input.amountWei)||spend.asset.toLowerCase()!==rec.spent.asset.toLowerCase()||
+    rec.out.commitment===rec.refund.commitment||rec.out.commitment!==rec.info.out.commitment||
+    rec.out.amountWei!==rec.info.out.amount||BigInt(rec.out.amountWei)!==intent.plan.amountOut||
+    BigInt(rec.refund.amountWei)!==refundAmountFor(spend.amount,intent.plan.feeBps)||
+    !matches(body.deposit,rec.out)||!matches(body.refund,rec.refund))
+    throw Error('Swap recovery does not match this transaction. Nothing sent.')
 }

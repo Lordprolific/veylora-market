@@ -1,4 +1,4 @@
-import { released } from './vault-series'
+import { released, productionSeries } from './vault-series'
 import { Sprout, Landmark, Scale, ArrowLeftRight, Users, BadgeCheck, ArrowDownToLine, ArrowUpRight, FileText, Gift, LockKeyhole, QrCode } from 'lucide-react'
 
 const actions = [
@@ -16,7 +16,9 @@ const actions = [
   { key: 'withdraw', label: 'Withdraw', title: 'Withdraw HYPE', icon: ArrowDownToLine },
 ] as const
 const preview=import.meta.env?.VITE_SUPABASE_URL==='https://qslnhdirvwkeqwztptmp.supabase.co'
-export const vaultActions: ReadonlyArray<Omit<typeof actions[number],'label'> & {label:string}>=actions.filter(item=>released(item.key,preview,import.meta.env?.VITE_VAULT_SERIES))
+const production=import.meta.env?.VITE_SUPABASE_URL==='https://astlmmgjanedcixwsoqs.supabase.co'
+const series=import.meta.env?.VITE_VAULT_SERIES??(production?productionSeries:undefined)
+export const vaultActions: ReadonlyArray<Omit<typeof actions[number],'label'> & {label:string}>=actions.filter(item=>released(item.key,preview,series))
 export type VaultView = typeof vaultActions[number]['key']
 export const vaultViewHash = (view: VaultView) => '#vault-' + view
 export const vaultViewFromHash = (hash: string) => vaultActions.find(item => vaultViewHash(item.key) === hash)?.key

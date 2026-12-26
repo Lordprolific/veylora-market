@@ -1,5 +1,5 @@
 import type { Planner, Scenario } from './vault-series'
-import { opposite, reviewQuote, checkSwapPlan, checkRecord, isFinal } from './private-swap'
+import { bindSwap, opposite, reviewQuote, checkSwapPlan, checkRecord, isFinal } from './private-swap'
 import { buildSwapIntent, sendSwap, readSwapOutcome, relaySwapCall, buildSwapRefund, buildSwapExit, parseSwapRecovery, type SwapQuote, type SwapOutcome, type SwapRelayCall } from '@gloamtrade/sdk'
 import { confirmPendingJournal, reviewedDeposit } from './vault-preflight'
 import { makeFunds, checkFunds, threshold } from './funds'
@@ -38,7 +38,7 @@ export type VaultCommand =
   | { type: 'pay'; amount: string; recipient: string; invoice?: VaultInvoice }
   | { type: 'giveaway'; amount: string; lock?: { mode: ClaimLockMode; code: string } }
   | { type: 'receive'; ticket: string; code?: string }
-  | { type: 'withdraw'; commitment: string; recipient: string }
+  | { type: 'withdraw'; commitment: string; recipient: string; positionCheck?:()=>Promise<void>;feeBps?:number }
 
 const chain = defineChain({
   id: ELYSIUM_MAINNET_CHAIN_ID, name: 'Elysium Mainnet', testnet: false,
@@ -578,7 +578,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
           if (approved.status !== 'success' || await allowance() < amount) throw new Error(symbol + ' allowance was not confirmed. No deposit was sent.')
         }
       }
-      if (command.bridgeSource) {
+      if (command.bridgeSource||command.position) {
         const [gas, price, balance] = await Promise.all([
           api.estimateContractGas({ account:sender, address: pool, abi: shieldBound, functionName: 'shieldBound', args, value }),
           api.getGasPrice(), api.getBalance({address: sender}),
@@ -657,7 +657,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       return 'Payment received and secured in your private balance.'
     }
     await relayReady()
-    if (!isAddress(command.recipient)) throw new Error('Enter a valid Elysium mainnet withdrawal address.')
+    if (!isAddress(command.recipient)||BigInt(command.recipient)===0n||[asset,pool].some(v=>v.toLowerCase()===command.recipient.toLowerCase())) throw new Error('Enter a valid Elysium mainnet withdrawal address.')
     const note = (await liveNotes(j)).find(n => n.commitment === command.commitment)
     if (!note) throw new Error('Choose an available balance entry.')
     const path = await vaultRead('pool history', () => tree.pathForCommitment(note.commitment))
@@ -665,6 +665,9 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     const intent = await buildUnshieldIntent({ chainId: chain.id, poolAddress: pool, asset, path,
       secretHex: note.secret, amountWei: BigInt(note.amountWei), to: getAddress(command.recipient), prove: await getProver('unshield'), client: api })
     await ensureWallet()
+    await command.positionCheck?.()
+    if(command.feeBps!==undefined&&(await cashOutFeeLive(api,pool,BigInt(note.amountWei))).feeBps!==command.feeBps)
+      throw Error('Withdrawal fee changed. Refresh and review the amount again.')
     j.operation = { kind: 'withdraw', input: note.nullifier, amount: note.amountWei, recipient: getAddress(command.recipient) }
     await save()
     await finalize(await relayWithJournal(intent))
@@ -735,6 +738,10 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
         shieldProver:await getProver('shield'),unshieldProver:await getProver('unshield')
       })
       checkSwapPlan(intent,quote,symbol)
+      bindSwap(intent,input,symbol)
+      if(!await verifyPaymentNoteBinding(intent.recovery.out)||!await verifyPaymentNoteBinding(intent.recovery.refund))
+        throw Error('Could not verify swap recovery notes. Nothing submitted.')
+      if(!active())throw Error('Vault changed. Nothing submitted.')
       const otherId=localVaultId(chain.id,pool,account,dest)
       const other=vaultJournal(otherId)
       // Write both possible outputs before sending. liveNotes only counts on-chain commitments.
@@ -745,7 +752,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
         const output=intent.recovery.out
         destJournal.notes.push(output)
         await other.save(destJournal)
-        if(!(await other.load())?.notes.some(n=>n.commitment===output.commitment&&n.secret===output.secret))
+        if(!(await other.load())?.notes.some(n=>JSON.stringify(n)===JSON.stringify(output)))
           throw Error('Could not save the receiving Vault entry. Nothing submitted.')
       })
       const row={record:intent.recovery,status:'pending' as SwapOutcome['state']}
@@ -754,8 +761,8 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
       await sendSwap({intent,client:api,wait:false,save:async recovery=>{
         row.record=recovery
         await storage.save(journal)
-        const saved=(await storage.load())?.swaps?.[0]?.record
-        if(!saved||JSON.stringify(saved)!==JSON.stringify(recovery)) throw Error('Check your Vault storage and swap status.')
+        const saved=await storage.load()
+        if(!saved||JSON.stringify(saved)!==JSON.stringify(journal)) throw Error('Check your Vault storage and swap status.')
       },submit:async call=>{
         await ensureWallet()
         if(!active()) throw Error('Vault session changed. Check swap status.')

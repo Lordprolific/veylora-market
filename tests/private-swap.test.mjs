@@ -82,3 +82,21 @@ test('chain outcome keeps escrow and pending swaps open',async()=>{
 test('invalid inputs blocked before network access',async()=>{
   for(const amount of ['0','-1','0.101','1e-2'])await assert.rejects(priceEntry('HYPE',amount),/amount/)
 })
+test('proof fields, exact spent entry and both recovery notes must agree before relay',async()=>{
+  const {refundAmountFor}=await import('@gloamtrade/sdk')
+  const {bindSwap}=entry.exports
+  const input={amountWei:'10000000',nullifier:raw.spend.nullifier}
+  const refundAmount=refundAmountFor(10000000n,50)
+  const out={...raw.deposit,amountWei:raw.deposit.amount}
+  const refund={...raw.refund,amountWei:String(refundAmount)}
+  const rec={chainId,pool:swapPool,router,routerVersion:3,spent:raw.spend,out,refund,
+    info:{exitKey:raw.exitKey,deadline,amountIn:input.amountWei,out}}
+  const body={...raw,spend:{...raw.spend,amount:10000000n},deposit:{...raw.deposit,amount:1000000n},refund:{...raw.refund,amount:refundAmount}}
+  const intent={plan:{amountOut:1000000n,feeBps:50},recovery:rec,relay:{action:'swap',body}}
+  bindSwap(intent,input,'HYPE')
+  for(const bad of [{amountWei:'1'},{nullifier:hex(32,'f')}])assert.throws(()=>bindSwap(intent,{...input,...bad},'HYPE'))
+  for(const bad of [{exitKey:hex(20,'7')},{spend:{...body.spend,amount:1n}},{deposit:{...body.deposit,commitment:hex(32,'f')}},{refund:{...body.refund,amount:2n}}])
+    assert.throws(()=>bindSwap({...intent,relay:{action:'swap',body:{...body,...bad}}},input,'HYPE'))
+  for(const bad of [{refund:{...raw.refund,amount:'10000001'}},{deposit:{...raw.deposit,proof:hex(258)}}])
+    assert.equal(relayRequest({...raw,...bad},false),undefined)
+})

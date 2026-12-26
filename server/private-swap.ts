@@ -6,7 +6,7 @@ const hex = (v:unknown, bytes:number) => typeof v==='string' && v.length===2+byt
 const addr = (v:unknown) => hex(v,20) && String(v).toLowerCase()!==zeroAddress
 const word = (v:unknown) => hex(v,32)
 const qty = (v:unknown, cap=10n**27n) => typeof v==='string' && /^[1-9]\d{0,27}$/.test(v) && BigInt(v)<=cap
-const proof = (v:unknown) => typeof v==='string' && v.length>=514 && v.length<=524290 &&
+const proof = (v:unknown) => typeof v==='string' && v.length>=16386 && v.length<=524290 &&
   v.length%2===0 && /^0x[0-9a-f]+$/i.test(v) && !/^0x535455425051/i.test(v)
 const empty='0x'+'00'.repeat(64)
 function fields(value:unknown, names:string):value is Record<string,unknown> {
@@ -26,7 +26,7 @@ export function privateSwapRequest(raw:Record<string,unknown>, stable:boolean){
        !fields(key,'nullifier amountIn outCommitment assetOut amountOut refundCommitment refundAmount routeHash exitKey deadline') ||
        !matches(raw.asset,input.address)||!matches(key.assetOut,output.address)||!addr(raw.to)||!hex(raw.signature,65)||
        !word(unshieldTx)||!word(key.nullifier)||!word(key.outCommitment)||!word(key.refundCommitment)||!word(key.routeHash)||
-       ![key.amountIn,key.amountOut,key.refundAmount,key.deadline].every(v=>qty(v))||!addr(key.exitKey)) return
+       !qty(key.amountIn,input.maxAmount)||!qty(key.amountOut,output.maxAmount)||!qty(key.refundAmount,input.maxAmount)||!qty(key.deadline)||BigInt(String(key.refundAmount))>BigInt(String(key.amountIn))||!addr(key.exitKey)) return
     return raw
   }
   const recover=unshieldTx!==undefined
@@ -36,7 +36,7 @@ export function privateSwapRequest(raw:Record<string,unknown>, stable:boolean){
     !matches(spend.asset,input.address)||!matches(refund.asset,input.address)||!matches(deposit.asset,output.address)||
     !word(spend.root)||!word(spend.nullifier)||!word(deposit.commitment)||!word(refund.commitment)||
     !qty(spend.amount,input.maxAmount)||!qty(deposit.amount,output.maxAmount)||!qty(refund.amount,input.maxAmount)||
-    !Array.isArray(route)||route.length!==1) return
+    BigInt(String(refund.amount))>BigInt(String(spend.amount))||deposit.commitment===refund.commitment||!Array.isArray(route)||route.length!==1) return
   const p=route[0]
   if(!fields(p,'currency0 currency1 fee tickSpacing hooks')||p.currency0!==zeroAddress||p.hooks!==zeroAddress||
     !matches(p.currency1,vaultPaymentAssets.USDC.address)||

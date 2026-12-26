@@ -87,7 +87,7 @@ export default function PrivateSwap({from,tools,busy}:{from:SwapSide;tools:Vault
         <span>Review window</span><b>{until?until+'s':'Expired'}</b>
       </div>}
       {quote&&<p>The output shown is the minimum for a successful swap. Any unused input goes to the router treasury. A refund may still incur the Vault fee.</p>}
-      <p>The relay submits the trade without your wallet address. Tokens, amounts and timing are public. Keep this browser and preview URL for recovery.</p>
+      <p>The relay submits the trade without your wallet address. Tokens, amounts and timing are public. Keep this browser and site address for recovery.</p>
       {tools&&quote&&until>0&&entry?<><label className="hype-vault-check"><input type="checkbox" checked={accepted} disabled={disabled} onChange={e=>setAccepted(e.target.checked)}/>I understand this spends real mainnet funds.</label>
         <button className="hype-vault-button" disabled={!accepted||disabled} onClick={()=>execute('swap')}>Confirm private swap</button></>:
         <button className="hype-vault-button" disabled={disabled||!amount} onClick={()=>void price()}>{loading?'Checking route…':quote?'Refresh quote':'Get quote'}</button>}

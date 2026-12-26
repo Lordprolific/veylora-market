@@ -1,3 +1,4 @@
+import { confirmPosition, fingerprint, loadPending, savePending } from './lib/position-journal'
 import { useEffect,useState,useRef } from 'react'
 import { formatUnits,isHash,keccak256,toHex,verifyMessage,type Address,type Hex,type EIP1193Provider } from 'viem'
 import { watchMarketWallets,type MarketWallet } from './lib/elysium-market-auth'
@@ -23,18 +24,24 @@ function Funding({tools,signer,disabled}:{tools:VaultTools;signer:Signer;disable
   const [note,setNote]=useState('')
   const [value,amountIn]=useState('')
   const [ready,allow]=useState(false)
+  const [destination,verify]=useState('')
   const [agree,accept]=useState(false)
   const {snapshot,asset,vault}=tools
   const selected=snapshot.notes.find(n=>n.commitment===note)
   if(asset==='VEYLORA')return <p>Use your HYPE or USDC Vault to fund this account.</p>
   const amount=selected?.amount
   function withdraw(){
-    if(!agree||!selected||disabled)return
+    if(!agree||!selected||disabled||destination.toLowerCase()!==signer.owner.toLowerCase())return
     accept(false)
     tools.perform(async active=>{
       if(!active()||tag(signer.owner)===tag(vault.owner))throw Error('Vault changed.')
       try{
-        await vault.run({type:'withdraw',commitment:note,recipient:signer.owner})
+        const check=async()=>{
+          const accounts=await signer.wallet.provider.request({method:'eth_accounts'})
+          if(!active()||!Array.isArray(accounts)||isolated(accounts[0],vault.owner)!==signer.owner)throw Error('Position account changed.')
+        }
+        await check()
+        await vault.run({type:'withdraw',commitment:note,recipient:signer.owner,positionCheck:check,feeBps:snapshot.feeBps})
       }finally{
         const refreshed=await vault.refresh()
         if(active())tools.update(refreshed)
@@ -61,8 +68,9 @@ function Funding({tools,signer,disabled}:{tools:VaultTools;signer:Signer;disable
       {snapshot.notes.map((n,i)=><option key={n.commitment} value={n.commitment}>{i+1} · {n.amount} {asset}</option>)}
     </select>
     {selected&&<><p>{amount} {asset} before the current {snapshot.feeBps/100}% withdrawal fee. Destination on Elysium</p><code>{signer.owner}</code>
+      <label>Confirm the receiving address from your separate wallet<input disabled={disabled} value={destination} autoComplete="off" onChange={e=>{verify(e.target.value.trim());accept(false)}}/></label>
       <label className="hype-vault-check"><input type="checkbox" checked={agree} onChange={e=>accept(e.target.checked)}/>I control this account and understand this withdrawal is public and irreversible.</label>
-      <button disabled={!agree||disabled} onClick={withdraw}>Confirm mainnet withdrawal</button></>}
+      <button disabled={!agree||disabled||destination.toLowerCase()!==signer.owner.toLowerCase()} onClick={withdraw}>Confirm mainnet withdrawal</button></>}
   </details>
   <details><summary>Return {asset} to your private Vault</summary>
     <p>Bridge back first. Connect both accounts on Elysium using separate wallet providers. The position account signs a public deposit. The receiving Vault address stays out of the transaction.</p>
@@ -83,9 +91,11 @@ export default function PositionPanel({mode,tools}:{mode:Planner;tools:VaultTool
   const [review,quote]=useState<Review>()
   const [checked,accept]=useState(false)
   const [busy,wait]=useState(false)
+  const running=useRef(false)
   const [error,fail]=useState('')
   const [message,say]=useState('')
   const [hash,track]=useState<Hex>()
+  const [recoveryHash,restore]=useState('')
   const [pending,hold]=useState(false)
   const [now,tick]=useState(Date.now)
   const [loaded,time]=useState(0)
@@ -124,9 +134,9 @@ export default function PositionPanel({mode,tools}:{mode:Planner;tools:VaultTool
     if(!main&&!recovery.includes(a))throw Error('Open your Elysium Vault first in this tab to separate your main account.')
   }
   async function run(task:()=>Promise<void>){
-    if(disabled)return
-    wait(true);say('')
-    try{await task()}catch(e){say(clean(e))}finally{wait(false)}
+    if(disabled||running.current)return
+    running.current=true;wait(true);say('')
+    try{await task()}catch(e){say(clean(e))}finally{running.current=false;wait(false)}
   }
   async function select(){
     const provider=wallet.provider
@@ -137,8 +147,8 @@ export default function PositionPanel({mode,tools}:{mode:Planner;tools:VaultTool
     const signature=await provider.request({method:'personal_sign',params:[toHex(proof),address]})
     if(typeof signature!=='string'||!/^0x[a-fA-F0-9]{130}$/.test(signature)||
       !await verifyMessage({address,message:proof,signature:signature as Hex}))throw Error('Could not verify account control.')
-    const pendingHash=localStorage.getItem('vey.pending.'+tag(address))
-    track(isHash(pendingHash??'')?pendingHash as Hex:undefined);hold(Boolean(pendingHash))
+    const row=loadPending(localStorage,'vey.pending.'+tag(address))
+    track(row?.hash);hold(!!row);restore('')
     connect({wallet,owner:address});quote(undefined);accept(false)
   }
   async function prepare(){
@@ -155,13 +165,14 @@ export default function PositionPanel({mode,tools}:{mode:Planner;tools:VaultTool
     if(version===epoch.current){quote(next);accept(false)}
   }
   async function receipt(tx:Hex,address:Address){
+    const key='vey.pending.'+tag(address)
     try{
       const r=await rpc.waitForTransactionReceipt({hash:tx,timeout:35000,confirmations:2})
-      if(r.from.toLowerCase()!==address.toLowerCase())throw Error()
-      localStorage.removeItem('vey.pending.'+tag(address))
-      hold(false);reload(n=>n+1)
-      say(r.status==='success'?'Confirmed. Review the updated position before continuing.':'Transaction reverted. No automatic retry.')
-    }catch{say('Confirmation pending. Check this hash before taking another action.')}
+      const actual=await rpc.getTransaction({hash:r.transactionHash})
+      const status=confirmPosition(localStorage,key,address,r.transactionHash,actual,r)
+      track(r.transactionHash);hold(false);restore('');reload(n=>n+1)
+      say(status==='legacy'?'Earlier receipt found. Check the action in your wallet.':status==='success'?'Transaction confirmed. Check the updated position.':'Transaction reverted. No automatic retry.')
+    }catch{say('Receipt pending or unmatched. Check wallet history. Do not resubmit.')}
   }
   async function submit(){
     if(!review||!signer||!checked||pending)return
@@ -169,15 +180,28 @@ export default function PositionPanel({mode,tools}:{mode:Planner;tools:VaultTool
     const version=epoch.current
     quote(undefined);accept(false)
     const key='vey.pending.'+tag(address)
-    await navigator.locks.request(key,async()=>{
-      if(localStorage.getItem(key))throw Error('Another transaction is pending. Reconnect to check its receipt.')
+    await navigator.locks.request(key,{ifAvailable:true},async lock=>{
+      if(!lock||loadPending(localStorage,key))throw Error('Another transaction is pending. Reconnect to check its receipt.')
       const fresh=await simulate(action,input,address,review.step.approval?review.step.amount:undefined)
-      check(address,action)
-      if(version!==epoch.current)throw Error('Session changed.')
-      const tx=await sendReviewed(provider,address,review.step,fresh.step,review.until)
-      if(typeof tx!=='string'||!isHash(tx))throw Error('Unknown transaction status. Check your wallet before retrying.')
-      hold(true);track(tx);localStorage.setItem(key,tx)
-      await receipt(tx,address)
+      const row={digest:fingerprint(address,fresh.step),after:String(await rpc.getBlockNumber({cacheTime:0}))}
+      let started=false
+      try{
+        const tx=await sendReviewed(provider,address,review.step,fresh.step,review.until,()=>{
+          check(address,action)
+          if(version!==epoch.current)throw Error('Session changed.')
+          savePending(localStorage,key,row)
+          started=true;hold(true);track(undefined)
+        })
+        if(typeof tx!=='string'||!isHash(tx))throw Error('Unknown transaction status.')
+        track(tx);savePending(localStorage,key,{...row,hash:tx})
+        await receipt(tx,address)
+      }catch(e){
+        if(started&&(e as {code?:number})?.code===4001){
+          localStorage.removeItem(key);hold(false);throw Error('Wallet request declined.')
+        }
+        if(started)throw Error('Uncertain submission. Check wallet history and enter the transaction hash before continuing.')
+        throw e
+      }
     })
   }
   const p=data?.p
@@ -200,7 +224,7 @@ export default function PositionPanel({mode,tools}:{mode:Planner;tools:VaultTool
       <button className="hype-vault-button" disabled={!wallet||disabled} onClick={()=>void run(select)}>{wallet?'Verify separate account':'Open in a wallet browser'}</button></>:<>
       <code>{owner}</code>
       <button disabled={disabled} onClick={()=>{connect(undefined);quote(undefined);track(undefined);hold(false)}}>Disconnect position account</button>
-      {tools&&primary?.toLowerCase()!==owner?.toLowerCase()&&<Funding key={owner} tools={tools} signer={signer} disabled={disabled||pending}/>}
+      {tools&&primary?.toLowerCase()!==owner?.toLowerCase()&&<Funding key={owner+':'+primary+':'+tools.snapshot.feeBps} tools={tools} signer={signer} disabled={disabled||pending}/>}
       {p&&p.account===owner&&!stale&&<>
         <Line label="Wallet HYPE" value={show(p.hype)}/><Line label="Wallet kHYPE" value={show(p.receipt)}/><Line label="Wallet USDC" value={usd(p.stable)}/>
         {!stake&&<><Line label="Supplied" value={usd(p.supplied)}/><Line label="Collateral" value={show(p.collateral)+' kHYPE'}/><Line label="Debt" value={usd(p.debt)}/>
@@ -219,7 +243,11 @@ export default function PositionPanel({mode,tools}:{mode:Planner;tools:VaultTool
         <button className="hype-vault-button" disabled={disabled||pending||!checked} onClick={()=>void run(submit)}>Confirm in wallet</button>
       </div>:<button className="hype-vault-button" disabled={disabled||pending||(!whole(action)&&!input)} onClick={()=>void run(prepare)}>Simulate and review</button>}
       {hash&&<a href={'https://hyperevmscan.io/tx/'+hash} target="_blank" rel="noreferrer">View transaction ↗</a>}
-      {pending&&hash&&<button disabled={disabled} onClick={()=>void run(()=>receipt(hash,signer.owner))}>Check receipt</button>}
+      {pending&&<>
+        <label>Pending or replacement transaction hash<input disabled={disabled} value={recoveryHash} placeholder={hash??'0x…'} onChange={e=>restore(e.target.value.trim())}/></label>
+        <button disabled={disabled||!isHash(recoveryHash||hash||'')} onClick={()=>void run(async()=>{await navigator.locks.request('vey.pending.'+tag(signer.owner),()=>receipt((recoveryHash||hash) as Hex,signer.owner))})}>Check receipt</button>
+        <p>Do not retry a pending action. If the wallet lost the response, retrieve the hash from its history. You can still manage your position on the provider site.</p>
+      </>}
     </>}
     {busy&&<p role="status">Checking transaction or wallet…</p>}
     {message&&<p role="status">{message}</p>}

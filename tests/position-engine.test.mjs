@@ -40,7 +40,7 @@ test('Morpho recipients, individual assets and share-based exits',()=>{
     assert.equal(s.to,blue);assert.equal(s.value,0n)
     if(['withdraw','borrow','release'].includes(a))assert.equal(args.at(-1),account)
   }
-  assert.equal(decode(plan('repayAll','',p,11n*m)).args[2],p.debtShares)
+  assert.equal(decode(plan('repayAll','',p,10010000n)).args[2],p.debtShares)
   assert.equal(decode(plan('withdrawAll','',p,0n)).args[2],p.supplyShares)
   assert.equal(sharesValue(10n,100n,1000000n,true),1n)
   assert.equal(sharesValue(10n,100n,1000000n,false),0n)
@@ -81,7 +81,7 @@ test('interest during review cannot change shares or exceed the repayment buffer
   const reviewed=plan('repayAll','',p,approved.amount)
   let writes=0
   const provider={request:async({method})=>method==='eth_accounts'?[account]:method==='eth_chainId'?'0x3e7':++writes}
-  const send=state=>sendReviewed(provider,account,reviewed,plan('repayAll','',state,20n*m),Date.now()+10000)
+  const send=state=>sendReviewed(provider,account,reviewed,plan('repayAll','',state,approved.amount),Date.now()+10000)
   await send(next)
   await assert.rejects(send({...next,debtShares:124n}))
   await assert.rejects(send({...next,debt:11n*m}))
