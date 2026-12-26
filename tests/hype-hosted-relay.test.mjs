@@ -26,9 +26,31 @@ test('withdrawals bind the asset, destination and Vault cap',()=>{
     for(const bad of [{amount:String(max+1n)},{amount:'0'},{to:hex(20,'0')}])assert.equal(relayRequest({...exit,...bad},stable),undefined)
   }
 })
-test('relay is closed outside the isolated preview',async()=>{
+test('relay permits only the configured branch and database for each environment',async()=>{
   const res={setHeader(){},status(n){return {json:()=>n}}}
-  assert.equal(await handler({method:'GET',headers:{}},res),404)
+  const prod='https://astlmmgjanedcixwsoqs.supabase.co'
+  const preview='https://qslnhdirvwkeqwztptmp.supabase.co'
+  const branch='dot/usdc-dual-vault-candidate'
+  const original=process.env
+  try {
+    for(const [env,ref,url,expected] of [
+      ['development','main',prod,404],['production',branch,prod,404],
+      ['production','main',preview,404],['preview',branch,prod,404],
+      ['preview','main',preview,404],['production','main',prod,405],['preview',branch,preview,405]
+    ]){
+      process.env={...original,VERCEL_ENV:env,VERCEL_GIT_COMMIT_REF:ref,SUPABASE_URL:url}
+      // Unsupported method reaches method validation only after passing the environment guard.
+      assert.equal(await handler({method:'OPTIONS',headers:{}},res),expected)
+      if(expected===404)assert.equal(await handler({method:'GET',headers:{}},res),404)
+    }
+    process.env={...original,VERCEL_ENV:'production',VERCEL_GIT_COMMIT_REF:'main',SUPABASE_URL:prod}
+    delete process.env.VITE_VAULT_SERIES
+    const request={method:'POST',headers:{},body:{action:'swap'}}
+    assert.equal(await handler(request,res),400)
+    process.env.VITE_VAULT_SERIES=''
+    assert.equal(await handler(request,res),403)
+    assert.equal(await handler({...request,body:{action:'swapExit'}},res),400)
+  } finally { process.env=original }
 })
 
 test('VEYLORA withdrawals require the token route and support 18-decimal amounts above one token',()=>{
