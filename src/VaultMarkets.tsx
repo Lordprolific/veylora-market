@@ -3,7 +3,7 @@ import { RefreshCw } from 'lucide-react'
 import type { VaultTools } from './Payroll'
 import type { Planner, Scenario } from './lib/vault-series'
 import { pair, chamber, morpho, readMarket, type Market } from './lib/vault-markets'
-import { convert, interest, limit, show, units, wad } from './lib/market-math'
+import { convert, projected, interest, limit, show, units, wad } from './lib/market-math'
 import './vault-markets.css'
 
 const empty:Scenario={amount:'',debt:'',days:30,reverse:false,kin:true}
@@ -17,7 +17,9 @@ function Credit({data,amount,debt,days,lending}:{data:Extract<Market,{kind:'cred
   const valid=prices&&prices[0]>0n&&prices[1]>0n
   const max=amount&&valid?limit(amount,prices[0],ltv):null
   const liq=amount&&valid?limit(amount,prices[1],threshold):null
-  const due=debt?debt+interest(debt,data.borrow,days):null
+  const estimate=(principal:bigint)=>data.kin?projected(principal,lending?data.lender:data.annual,days)
+    :interest(principal,lending?data.supply:data.borrow,days)
+  const due=debt?debt+estimate(debt):null
   return <>
     <div className="vm-card">
       <span>{lending?'Supply':'Borrow'} APR · current utilisation</span>
@@ -28,7 +30,7 @@ function Credit({data,amount,debt,days,lending}:{data:Extract<Market,{kind:'cred
         <><Row label={data.kin?'Unborrowed USDC':'Cash within cap'} value={usd(data.room)}/>{!data.kin&&<Row label="Max LTV" value={pct(ltv)}/>}<Row label="Liquidation threshold" value={pct(threshold)}/></>}
     </div>
     {lending?<>
-      {amount&&<Row label={'Estimated interest · '+days+' days'} value={usd(interest(amount,data.supply,days))}/>}
+      {amount&&<Row label={'Estimated interest · '+days+' days'} value={usd(estimate(amount))}/>}
       <p>Simple interest at current utilisation after protocol fees. Rates change as funds enter or leave. Withdrawals depend on liquidity.</p>
     </>:<>
       {valid?<> {data.kin?<Row label="Oracle price · 30m TWAP" value={'$'+show(prices[0])}/>:<><Row label="Borrow price · 11h floor"  value={'$'+show(prices[0])}/><Row label="Liquidation price · 1h median" value={'$'+show(prices[1])}/></>}

@@ -2,7 +2,7 @@ import { createPublicClient, parseAbi, type Address } from 'viem'
 import { HYPE_RPC, ELYSIUM_MAINNET_CHAIN_ID } from './hype-vault-config'
 import { publicRpc } from './public-rpc'
 import { vaultPaymentAssets } from './vault-payment-assets'
-import { rates, wad } from './market-math'
+import { rates, wad, kinRates } from './market-math'
 import type { Planner } from './vault-series'
 
 // Public reads only. No addresses, scenario values or balances from the user's Vault.
@@ -61,12 +61,11 @@ export async function readMarket(mode:Planner,kin=false){
       mode==='borrow'?client.readContract({...base,address:kinOracle,functionName:'price'}).catch(()=>null):null
     ])
     const utilization=deposits?borrows*10000n/deposits:0n
-    const borrow=perSecond*31536000n*10000n/wad
-    const supply=perSecond*31536000n*utilization*(wad-fee)/(wad*wad)
+    const apr=kinRates(perSecond,deposits,borrows,fee)
     // Oracle scale = 36 + loan decimals (6) - collateral decimals (18).
     const prices=price?[price/1000000n,price/1000000n]:null
-    return {...common,kind:'credit' as const,kin:true,prices,deposits,borrows,cash:deposits-borrows,
-      ltv:7700n,threshold:7700n,room:deposits-borrows,utilization,borrow,supply}
+    return {...common,kind:'credit' as const,kin:true as const,prices,deposits,borrows,cash:deposits-borrows,
+      ltv:7700n,threshold:7700n,room:deposits-borrows,utilization,...apr}
   }
   const read=(functionName:'totalDeposits'|'totalBorrows'|'baseRateBps'|'slopeRateBps'|'maxLtvBps'|'liqThresholdBps'|'borrowCap')=>
     client.readContract({...base,address:chamber,functionName})
@@ -79,6 +78,6 @@ export async function readMarket(mode:Planner,kin=false){
     client.readContract({...base,address:oracle,functionName:'getBorrowPrice',args:[receipt]}),
     client.readContract({...base,address:oracle,functionName:'getLiquidationPrice',args:[receipt]})
   ]).catch(()=>null):null
-  return {...common,kind:'credit' as const,kin:false,prices,deposits,borrows,cash,ltv,threshold,room:cash<room?cash:room,...rates(deposits,borrows,rate,slope)}
+  return {...common,kind:'credit' as const,kin:false as const,prices,deposits,borrows,cash,ltv,threshold,room:cash<room?cash:room,...rates(deposits,borrows,rate,slope)}
 }
 export type Market=Awaited<ReturnType<typeof readMarket>>

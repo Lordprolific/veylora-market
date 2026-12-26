@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { released, stages } from '../src/lib/vault-series.ts'
-import { convert, limit, interest, rates, units, show, wad } from '../src/lib/market-math.ts'
+import { convert, limit, interest, kinRates, projected, rates, units, show, wad } from '../src/lib/market-math.ts'
 import { readFileSync } from 'node:fs'
 
 test('series default to preview only and ship independently',()=>{
@@ -89,4 +89,11 @@ test('both markets validate the chain, same-block reads, liquidity and oracle sc
   await assert.rejects(readMarket('lend'),/recent/)
   sim.age=0;sim.id=999
   await assert.rejects(readMarket('borrow'),/recent/)
+})
+
+test('Kinlend rounds APR only for display, keeping precision for interest',()=>{
+  const apr=kinRates(79000000n,100n,50n,0n)
+  assert.equal(apr.borrow,25n)
+  assert.equal(projected(100000000n,apr.annual,365),249134n)
+  assert.equal(projected(100000000n,apr.lender,365),124567n)
 })

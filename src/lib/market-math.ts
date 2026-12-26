@@ -20,6 +20,13 @@ export function rates(deposits:bigint,debt:bigint,base:bigint,slope:bigint){
   const borrow=base+utilization*slope/10000n
   return {utilization,borrow,supply:borrow*utilization*9000n/100000000n}
 }
+export function kinRates(perSecond:bigint,supplied:bigint,borrowed:bigint,fee:bigint){
+  const annual=perSecond*31536000n
+  const lender=supplied?annual*borrowed*(wad-fee)/(supplied*wad):0n
+  const display=(rate:bigint)=>(rate*10000n+wad/2n)/wad
+  return {borrow:display(annual),supply:display(lender),annual,lender}
+}
+export const projected=(amount:bigint,annual:bigint,days:number)=>amount*annual*BigInt(days)/(365n*wad)
 export const interest=(amount:bigint,bps:bigint,days:number)=>amount*bps*BigInt(days)/3650000n
 export function limit(collateral:bigint,price:bigint,bps:bigint){
   if(price<=0n||bps<=0n||bps>10000n)throw Error('Invalid price or ratio')
