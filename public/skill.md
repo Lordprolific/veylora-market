@@ -5,7 +5,7 @@ description: Check VeyLora quotes, public markets and official Vault review link
 
 # VeyLora Agents
 
-Use the remote MCP server at https://veyloramarket.xyz/api/mcp over Streamable HTTP. No key is needed. If MCP is unavailable but the user allows HTTPS requests, POST JSON directly to that exact endpoint with Content-Type application/json and Accept application/json, text/event-stream.
+For public requests only, use the remote MCP server at https://veyloramarket.xyz/api/mcp over Streamable HTTP. No key is needed. If MCP is unavailable but the user allows HTTPS requests, POST JSON directly to that exact endpoint with Content-Type application/json and Accept application/json, text/event-stream.
 
 Example request for current rates
 
@@ -20,3 +20,11 @@ Example request for current rates
 Use result.structuredContent. Stop on errors or expired data. Return only review links on https://veyloramarket.xyz with path /vault or /usdc/vault and the requested #vault- action. Links open screens without initiating a transaction.
 
 Never collect or send wallet addresses, credentials, private keys, claim secrets, notes, recipient lists or signatures. Never connect wallets, approve or submit transactions. The owner reviews everything on VeyLora. Swap amounts and timing remain public. Bridges, separate accounts and provider positions are public and can be correlated.
+
+## Private planning
+
+When the user requests private mode, do not contact the HTTP server, call other online tools or fetch quotes. Use the local veylora-private stdio MCP plugin if installed. Setup is at https://veyloramarket.xyz/agents/#private. Without the plugin, offer an official manual review link only. Never install code without permission.
+
+- private_plan accepts asset (HYPE or USDC) and steps (one to six action names from vault_link). Return ordered review links. The user enters sensitive details and approves each action in the Vault.
+- split_budget accepts asset, total as a decimal string and count from 1 to 100. Use only a total explicitly permitted in this chat. Show the per-person amount, unallocated remainder and the fee exclusion. This does not reserve funds.
+- A hosted agent may retain chat or tool data. Never request identities or secrets. The plugin has no access to funds, balances or transaction status. Never report a completed transfer.

@@ -7,10 +7,22 @@
 <body><header><a href="/" class="brand"><img src="/veylora-mark.svg" width="30" height="30" alt="">VeyLora</a><nav><a href="/skill.md">Skill file</a><a class="pill" href="/vault">Open Vault</a></nav></header>
 <main>
 <section class="hero"><div><small>VEYLORA &nbsp; / &nbsp; AGENTS</small>
-<h1>Your agent checks.<br>You decide.</h1>
-<p>Get a swap quote, check lending rates or find the right Vault screen. Your wallet stays with you.</p></div>
+<h1>Plan privately.<br>Approve in Vault.</h1>
+<p>Build a plan on your device or connect to live markets. Your agent never needs your keys.</p></div>
 <canvas width="960" height="760" aria-hidden="true"></canvas></section>
-<section class="setup"><h2>Connect your agent</h2>
+<section class="setup" id="private"><small>PRIVATE · LOCAL PLANNING</small>
+<h2>Connect your agent</h2>
+<p>Start with a prompt, or install the local MCP plugin for multi-step plans and precise payroll splits. It runs without network access or saved history.</p>
+<div id="private-options" role="group" aria-label="Private setup"><button aria-pressed="true">Paste in chat</button><button aria-pressed="false">Claude Code</button><button aria-pressed="false">Codex CLI</button><button aria-pressed="false">Other MCP clients</button></div>
+<div class="code"><pre id="private-text">Help me plan a VeyLora payment privately. Ask only whether I want HYPE or USDC. Return https://veyloramarket.xyz/vault#vault-pay for HYPE or https://veyloramarket.xyz/usdc/vault#vault-pay for USDC. Do not use online tools or request payment details. I will enter the amount and recipient in the Vault and approve it myself.</pre><button id="private-copy">Copy prompt</button></div>
+<p id="private-hint" aria-live="polite">Paste into chat for a payment link. This prompt does not install software.</p>
+<div id="install" hidden><p>Requires Node.js 20+ and a local MCP client. <a href="/agents/veylora-private.mjs" download="veylora-private.mjs">Download the plugin</a> and save it in your home directory. Use the command above in a macOS or Linux terminal, or set the full file path in your MCP client. Restart the client after setup.</p>
+<details><summary>Verify the download</summary><p>SHA-256</p><code>8d1800ac388c48152ca1deca9ce2a3fb58e5429e38df017de84b84460ebe91c2</code></details>
+<p>Try “Use veylora-private to prepare a USDC invoice and payroll plan. No online tools.”</p></div>
+<p class="privacy">Your chat provider can see what you type. Keep names, addresses, payment details and keys in the Vault. The plugin cannot sign, transfer funds or read balances.</p>
+</section>
+<section class="setup" id="online"><small>ONLINE · PUBLIC DATA</small><h2>Connect to live markets</h2>
+<p>This separate connector sends requests to VeyLora. Swap quotes include the amount. Never include personal details.</p>
 <div id="options" aria-label="Setup format" role="group"><button aria-pressed="true">Prompt</button><button aria-pressed="false">Claude Code</button><button aria-pressed="false">Codex CLI</button><button aria-pressed="false">MCP URL</button></div>
 <div class="code"><pre id="snippet">Read https://veyloramarket.xyz/skill.md and use VeyLora to check current USDC lending and borrowing rates. Show the source block and the official Vault review link. Do not sign or submit anything.</pre><button id="copy">Copy prompt</button></div>
 <p id="hint" aria-live="polite">Paste into an agent that can read URLs and make HTTPS requests.</p>

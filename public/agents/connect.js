@@ -5,18 +5,38 @@ const formats=[
  ['claude mcp add --transport http veylora '+endpoint,'Copy command','Run in your project terminal. Use /mcp in Claude Code to check the connection.'],
  ['codex mcp add veylora --url '+endpoint,'Copy command','Run in your terminal, then check with codex mcp list.'],
  [endpoint,'Copy URL','Add this remote server to a client that supports Streamable HTTP. No API key needed.']]
-let selected=0
-const buttons=[...document.querySelectorAll('#options button')]
-buttons.forEach((b,i)=>b.onclick=()=>{
- selected=i
- buttons.forEach(el=>el.setAttribute('aria-pressed',String(b===el)))
- ;[$('#snippet').textContent,$('#copy').textContent,$('#hint').textContent]=formats[i]
-})
-$('#copy').onclick=async()=>{
- const n=selected
- try{await navigator.clipboard.writeText(formats[n][0]);if(selected===n)$('#hint').textContent='Copied. '+formats[n][2]}
- catch{const r=document.createRange();r.selectNodeContents($('#snippet'));const s=getSelection();s.removeAllRanges();s.addRange(r);$('#hint').textContent='Text selected. Use Copy on your device.'}
+function setup(group,snippet,copy,hint,choices,change=()=>{}){
+ let selected=0
+ const buttons=[...document.querySelectorAll(group+' button')]
+ const output=$(snippet),control=$(copy),help=$(hint)
+ buttons.forEach((b,i)=>b.onclick=()=>{
+   selected=i
+   buttons.forEach(el=>el.setAttribute('aria-pressed',String(b===el)))
+   ;[output.textContent,control.textContent,help.textContent]=choices[i]
+   change(i)
+ })
+ control.onclick=async()=>{
+   const n=selected
+   try{
+     await navigator.clipboard.writeText(choices[n][0])
+     if(selected===n)help.textContent='Copied. '+choices[n][2]
+   }catch{
+     if(selected!==n)return
+     const r=document.createRange();r.selectNodeContents(output)
+     const s=getSelection();s.removeAllRanges();s.addRange(r)
+     help.textContent='Text selected. Use Copy on your device.'
+   }
+ }
 }
+setup('#options','#snippet','#copy','#hint',formats)
+const local='veylora-private -- node "$HOME/veylora-private.mjs"'
+const installHint='Save the plugin first. Run this command once to connect it.'
+setup('#private-options','#private-text','#private-copy','#private-hint',[
+ [$('#private-text').textContent,'Copy prompt',$('#private-hint').textContent],
+ ['claude mcp add --transport stdio '+local,'Copy command',installHint],
+ ['codex mcp add '+local,'Copy command',installHint],
+ [JSON.stringify({mcpServers:{'veylora-private':{command:'node',args:['/absolute/path/to/veylora-private.mjs']}}},null,2),'Copy JSON','Replace the example path with the full path to the downloaded plugin.']
+],i=>{$('#install').hidden=i===0})
 const samples=[['swap_quote',{from:'HYPE',amount:'0.01'}],['market_snapshot',{market:'stake'}],['market_snapshot',{market:'lend'}],['vault_link',{action:'payroll'}]]
 let serial=0
 document.querySelectorAll('#samples button').forEach((b,i)=>b.onclick=async()=>{
@@ -39,8 +59,8 @@ function paint(ms){
  ctx.save();ctx.translate(480,380)
  for(let k=0;k<4;k++){
  ctx.rotate(Math.PI/2)
- for(let i=0;i<86;i++){
- const r=i/86,a=.24*Math.sin(t+r*3.4),s=1-r*.68
+ for(let i=0;i<48;i++){
+ const r=i/48,a=.24*Math.sin(t+r*3.4),s=1-r*.68
  ctx.save();ctx.rotate(a);ctx.scale(s,s);ctx.beginPath();ctx.moveTo(0,0)
  ctx.bezierCurveTo(16,-214,99,-290,290,-290);ctx.bezierCurveTo(290,-99,214,-16,0,0)
  ctx.strokeStyle='rgba(9,10,12,'+(.54+.45*Math.cos(5*r+t))+')';ctx.lineWidth=1.7/s;ctx.stroke();ctx.restore()
