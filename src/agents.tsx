@@ -9,4 +9,4 @@ import './agents.css'
 
 // Keep the connector on its own entry so setup never starts the wallet or analytics.
 createRoot(document.getElementById('agent-navigation')!).render(<MarketNavigation agents />)
-createRoot(document.getElementById('agent-footer')!).render(<><SiteFooter /><SiteMotion /></>)
+createRoot(document.getElementById('agent-footer')!).render(<><SiteFooter featured /><SiteMotion /></>)
