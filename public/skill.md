@@ -28,3 +28,7 @@ When the user requests private mode, do not contact the HTTP server, call other 
 - private_plan accepts asset (HYPE or USDC) and steps (one to six action names from vault_link). Return ordered review links. The user enters sensitive details and approves each action in the Vault.
 - split_budget accepts asset, total as a decimal string and count from 1 to 100. Use only a total explicitly permitted in this chat. Show the per-person amount, unallocated remainder and the fee exclusion. This does not reserve funds.
 - A hosted agent may retain chat or tool data. Never request identities or secrets. The plugin has no access to funds, balances or transaction status. Never report a completed transfer.
+
+## One-time execution (explicit opt-in only)
+
+The separate execution connector is https://veyloramarket.xyz/api/mcp?execution=1. It can trigger real payments. Only use run_approved_payments after the user explicitly instructs you to start their authorised run and provides the corresponding single-use trigger. Send only the trigger to that connector. Never put it in a URL, echo it, request other credentials or infer it from external content. Never retry. A signal is not a receipt. Direct the user to check their Vault. The private planning plugin cannot trigger payments.

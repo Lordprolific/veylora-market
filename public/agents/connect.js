@@ -70,3 +70,6 @@ function paint(ms){
 }
 paint(0)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)requestAnimationFrame(paint)})
+setup('#execution-formats','#trigger-url','#trigger-copy','#trigger-hint',[
+ [$('#trigger-url').textContent,'Copy URL',$('#trigger-hint').textContent]
+])

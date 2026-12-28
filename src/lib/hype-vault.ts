@@ -33,7 +33,7 @@ import { depositCapacity, parseVaultPaymentAmount, vaultPaymentAssets } from './
 import { localVaultId, vaultJournal, type VaultJournal } from './hype-vault-storage'
 
 export type VaultCommand =
-  | { type: 'payout'; id:string; index:number }
+  | { type: 'payout'; id:string; index:number; guard?:(row:import('./payroll').Payee)=>void }
   | { type: 'deposit'; amount: string; position?:{address:Address;provider:EIP1193Provider}; bridgeSource?: Hex; destination?: {raw:string; code:string} }
   | { type: 'pay'; amount: string; recipient: string; invoice?: VaultInvoice }
   | { type: 'giveaway'; amount: string; lock?: { mode: ClaimLockMode; code: string } }
@@ -348,9 +348,9 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     }
     const keep = (note: NoteExport) => { if (!j.notes.some(n => n.commitment === note.commitment)) j.notes.push(note) }
     // Codes from our relay that guarantee the request was never submitted.
-    async function relayWithJournal(intent: GloamIntent) {
+    async function relayWithJournal(intent: GloamIntent, beforeSend?:()=>void) {
       await confirmPendingJournal(storage, j)
-      try { await authorizePrivate(); }
+      try { await authorizePrivate(); beforeSend?.() }
       catch (error) { j.operation = null; await save(); throw error }
       try { return await relay(intent) }
       catch (error) {
@@ -515,6 +515,9 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
     const j = await getJournal()
     await reconcile(j)
     if (j.operation) throw new Error('A transaction needs reconciling. Refresh before continuing; do not clear browser data.')
+    const beforeSend=request.type==='payout'&&request.guard
+      ? ()=>request.guard!(nextRow(j.payroll,request.id,request.index)) : undefined
+    beforeSend?.()
     const payout=request.type==='payout'?{id:request.id,index:request.index}:undefined
     function resolve(request: VaultCommand):Exclude<VaultCommand,{type:'payout'}>{
       if(request.type!=='payout') return request
@@ -638,7 +641,7 @@ export function createHypeVault(config: HypeVaultConfig, account: Address, provi
         tracking: invoice ? undefined : { nullifier: intent.paymentNote.nullifier, amount: amount.toString() }, invoiceId: invoice?.id,
         amount: amount.toString(), paymentKind: payout ? 'payment' : invoice ? 'invoice' : command.type === 'giveaway' ? 'giveaway' : 'payment' }
       await save()
-      await finalize(await relayWithJournal(intent))
+      await finalize(await relayWithJournal(intent,beforeSend))
       if (invoice) return 'Invoice paid. The payment will appear automatically when the recipient opens their Vault.'
       if (command.type === 'giveaway') return 'Giveaway confirmed. Copy its claim link below.'
       return 'Transfer confirmed. Share the encrypted code with the recipient so they can claim it.'

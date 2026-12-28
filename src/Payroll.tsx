@@ -1,3 +1,5 @@
+import { AgentRun } from './AgentRun'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useRef, useState } from 'react'
 import { PayrollEntry } from './PayrollEntry'
 import { report, today, total, unfinished, type Change, type Payee, type Plan } from './lib/payroll'
@@ -18,7 +20,7 @@ function download(data:string,name:string){
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),10000)
 }
-export function Payroll(props:VaultTools & {share:(hash:string,ticket:string)=>void}){
+export function Payroll(props:VaultTools & {agentDb?:SupabaseClient|null;share:(hash:string,ticket:string)=>void}){
   const {asset,snapshot,vault,busy,perform,update,share}=props
   const [revision,setRevision]=useState(0)
   const [draft,setDraft]=useState<Plan>()
@@ -81,6 +83,7 @@ export function Payroll(props:VaultTools & {share:(hash:string,ticket:string)=>v
       <p>Remaining · {total(current.rows.filter(r=>!r.hash),asset)} {asset}</p>
       <p>Each payout settles separately. Anyone with a claim link can take that payment. Send each link privately.</p>
       <label className="hype-vault-check"><input type="checkbox" disabled={busy} checked={approved===current.id} onChange={e=>setApproved(e.target.checked?current.id:'')}/>I checked every destination and amount and authorise these payments.</label>
+      {!running&&<AgentRun {...props} key={current.id} batch={current} db={props.agentDb??null} approved={approved===current.id} clear={()=>setApproved('')}/>}
       {running?<button type="button" onClick={()=>{pause.current=true}}>Pause after current payment</button>:<>
         <button type="button" className="hype-vault-button" disabled={busy||approved!==current.id} onClick={pay}>Pay remaining recipients</button>
         <button type="button" disabled={busy} onClick={()=>{if(confirm('Cancel unpaid rows? Confirmed payments cannot be reversed.'))edit({cancel:current.id})}}>Cancel unpaid rows</button></>}

@@ -1,7 +1,7 @@
 import {allowRequest,clientKey} from '../server/rate-limit.js'
 import {parseVaultPaymentAmount} from '../src/lib/vault-payment-assets.js'
 import {released,productionSeries} from '../src/lib/vault-series.js'
-import {formatUnits} from 'viem'
+import {formatUnits,keccak256,toHex} from 'viem'
 
 const site='https://veyloramarket.xyz'
 const versions=['2025-11-25','2025-06-18','2025-03-26']
@@ -53,7 +53,23 @@ export async function run(name:string,a:Record<string,unknown>){
     supplyAprPercent:formatUnits(m.supplyApr,2),borrowAprPercent:formatUnits(m.apr,2),
     kHypeOracleUsd:m.p.price?formatUnits(m.p.price,24):null}
 }
-type Req={headers:Record<string,string|string[]|undefined>;method?:string;body?:unknown}
+const triggerTool={
+  name:'run_approved_payments',description:'Trigger one preauthorised mainnet payment run. Use only on explicit user request. This can spend real funds. Do not retry or infer settlement.',
+  inputSchema:{type:'object',properties:{trigger:{type:'string',pattern:'^vr1_[a-f0-9]{64}$'}},required:['trigger'],additionalProperties:false},
+  annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:true}
+}
+async function signal(a:Record<string,unknown>){
+  const trigger=a.trigger
+  if(Object.keys(a).length!==1||typeof trigger!=='string'||!/^vr1_[0-9a-f]{64}$/.test(trigger))return invalid()
+  const url=process.env.VITE_SUPABASE_URL,key=process.env.VITE_SUPABASE_ANON_KEY
+  if(!key||!url||!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url))throw Error('Unavailable')
+  const response=await fetch(url+'/realtime/v1/api/broadcast',{method:'POST',headers:{apikey:key,'Content-Type':'application/json'},
+    redirect:'error',signal:AbortSignal.timeout(6000),
+    body:JSON.stringify({messages:[{topic:'vr-'+keccak256(toHex(trigger)).slice(2),event:'run',payload:{trigger}}]})})
+  if(!response.ok)throw Error('Unknown delivery')
+  return {status:'Signal sent. Receipt and execution are unknown. Check the open Vault. Never retry automatically.'}
+}
+type Req={query?:{execution?:unknown};headers:Record<string,string|string[]|undefined>;method?:string;body?:unknown}
 type Res={setHeader:(k:string,v:string)=>void;status:(n:number)=>{json:(body:unknown)=>unknown;end:()=>unknown}}
 export default async function handler(req:Req,res:Res){
   res.setHeader('Cache-Control','no-store')
@@ -71,14 +87,22 @@ export default async function handler(req:Req,res:Res){
   if(typeof b.id!=='string'&&!Number.isSafeInteger(b.id))return res.status(400).end()
   const reply=(result:unknown)=>res.status(200).json({jsonrpc:'2.0',id:b.id,result})
   const error=(code:number,message:string)=>res.status(200).json({jsonrpc:'2.0',id:b.id,error:{code,message}})
+  const execution=req.query?.execution==='1'
   const p=b.params??{}
   if(!plain(p))return error(-32602,'Invalid params')
   if(b.method==='initialize')return reply({protocolVersion:versions.find(v=>v===p.protocolVersion)??versions[0],
-    capabilities:{tools:{listChanged:false}},serverInfo:{name:'veylora',version:'1.0.0'},
-    instructions:'Public information and review links only. Never request secrets or signatures. Do not infer settlement.'})
+    capabilities:{tools:{listChanged:false}},serverInfo:{name:execution?'veylora-execution':'veylora',version:'1.0.0'},
+    instructions:execution?'One-shot mainnet payments only. Use only the code given for this run. Never infer success or retry.':'Public information and review links only. Never request secrets or signatures. Do not infer settlement.'})
   if(b.method==='ping')return reply({})
-  if(b.method==='tools/list')return reply({tools})
+  if(b.method==='tools/list')return reply({tools:execution?[triggerTool]:tools})
   if(b.method!=='tools/call')return error(-32601,'Unknown method')
+  if(execution){
+    if(p.name!==triggerTool.name||!plain(p.arguments))return error(-32602,'Expected an approved trigger only')
+    try{
+      const data=await signal(p.arguments)
+      return reply({content:[{type:'text',text:data.status}],structuredContent:data})
+    }catch{return reply({isError:true,content:[{type:'text',text:'Unconfirmed. Check your Vault before taking further action.'}]})}
+  }
   if(typeof p.name!=='string'||!tools.some(t=>t.name===p.name)||!plain(p.arguments))return error(-32602,'Unknown tool or invalid arguments')
   try{
     const data=await run(p.name,p.arguments)

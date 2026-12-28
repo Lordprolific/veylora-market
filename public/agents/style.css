@@ -10,3 +10,6 @@
 summary{cursor:pointer}
 #private .privacy{padding-left:15px;border-left:2px solid #161616}
 @media(max-width:730px){#private-options button{font-size:12px;padding:9px 10px}pre{width:100%;min-width:0}.hero>div,.lab>div{min-width:0}}
+#execution p{max-width:780px}
+#execution .pill{display:inline-block;margin:6px 0}
+#trigger-hint{font-size:15px}

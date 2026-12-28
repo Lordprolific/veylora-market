@@ -660,7 +660,7 @@ export default function DashboardVault({ wallet, db, visible, verifiedAddress, h
           {!vault && <button type="button" className="hype-vault-button hype-vault-connect" disabled={busy} onClick={()=>void connect()}>{busy ? 'Opening Vault…' : 'Connect wallet to Vault'}</button>}
         </div> : <>
           {tools && mode==='payroll' && (vault?.sessionOnly?<button onClick={()=>void connect()}>Connect wallet for payroll</button>:<>
-            <Payroll key={snapshot.receiveTag} {...tools} share={(hash,ticket)=>preparedClaimShare?.hash===hash?copy(preparedClaimShare.url,'Claim link copied.'):copyClaimShare(hash,ticket,'giveaway')}/>
+            <Payroll agentDb={db} key={snapshot.receiveTag} {...tools} share={(hash,ticket)=>preparedClaimShare?.hash===hash?copy(preparedClaimShare.url,'Claim link copied.'):copyClaimShare(hash,ticket,'giveaway')}/>
             {preparedClaimShare && snapshot.outbox.some(e=>e.payroll&&e.hash===preparedClaimShare.hash)&&<label>Private link · {preparedClaimShare.hash.slice(-8)}<input readOnly value={preparedClaimShare.url} onFocus={e=>e.target.select()}/></label>}
           </>)}
           {tools && mode==='funds' && <Funds key={snapshot.receiveTag} {...tools}/>}

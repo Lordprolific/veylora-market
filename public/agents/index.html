@@ -21,6 +21,17 @@
 <p>Try “Use veylora-private to prepare a USDC invoice and payroll plan. No online tools.”</p></div>
 <p class="privacy">Your chat provider can see what you type. Keep names, addresses, payment details and keys in the Vault. The plugin cannot sign, transfer funds or read balances.</p>
 </section>
+<section class="setup" id="execution"><small>OPTIONAL · REAL PAYMENTS</small>
+<h2>Set a limit. Delegate one run.</h2>
+<p>Choose a single recipient or a team in Payroll. Use private inboxes only. Set your amounts, save, then review the run in your Vault.</p>
+<p>Check every destination. Under Agent payments, set a cap and expiry. Choose a timer or let a trusted agent start this run once. Keep the tab open and visible. Closing the tab ends permission.</p>
+<p><a class="pill" href="/vault#vault-payroll">HYPE payroll</a> <a class="pill" href="/usdc/vault#vault-payroll">USDC payroll</a></p>
+<h3>Connect an agent to execute</h3>
+<p>Add this separate MCP URL to a Streamable HTTP client. A timer works without a plugin.</p>
+<div class="code"><pre id="trigger-url">https://veyloramarket.xyz/api/mcp?execution=1</pre><button id="trigger-copy">Copy URL</button></div>
+<p id="trigger-hint" aria-live="polite">Tell your agent to call run_approved_payments once with the code from your Vault. Anyone holding it can start this exact run. Your agent provider and the delivery service can see the code. Never share it publicly.</p>
+<p>Check confirmations in the Vault. A signal can be missed. Revoking stops unsent payments only. Never repeat a payment with an uncertain outcome.</p>
+</section>
 <section class="setup" id="online"><small>ONLINE · PUBLIC DATA</small><h2>Connect to live markets</h2>
 <p>This separate connector sends requests to VeyLora. Swap quotes include the amount. Never include personal details.</p>
 <div id="options" aria-label="Setup format" role="group"><button aria-pressed="true">Prompt</button><button aria-pressed="false">Claude Code</button><button aria-pressed="false">Codex CLI</button><button aria-pressed="false">MCP URL</button></div>

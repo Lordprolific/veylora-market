@@ -44,3 +44,31 @@ test('agent server rejects wrong origin, type, protocol and oversized requests',
  assert.equal((await call('ping',{}, {headers:{'content-type':'application/json','mcp-protocol-version':'bad'}})).status,400)
  assert.equal((await call('ping',{big:'a'.repeat(16500)})).status,400)
 })
+test('execution is isolated, signals only the fixed channel and never confirms settlement',async t=>{
+ const opts={query:{execution:'1'}}
+ const tools=(await call('tools/list',{},opts)).result.tools
+ assert.equal(tools.length,1)
+ assert.equal(tools[0].annotations.destructiveHint,true)
+ const name='run_approved_payments',trigger='vr1_'+'a'.repeat(64)
+ assert.equal((await call('tools/call',{name,arguments:{trigger}})).error.code,-32602)
+ const send=args=>call('tools/call',{name,arguments:args},opts)
+ for(const args of [{trigger:'bad'},{trigger,amount:'100'},{trigger,recipient:'x'}])assert.ok((await send(args)).result.isError)
+ const old={...process.env}
+ t.after(()=>{process.env=old})
+ process.env.VITE_SUPABASE_ANON_KEY='test'
+ process.env.VITE_SUPABASE_URL='https://example.supabase.co'
+ let count=0
+ t.mock.method(globalThis,'fetch',async(url,config)=>{
+   assert.equal(url,'https://example.supabase.co/realtime/v1/api/broadcast')
+   const {messages:[message]}=JSON.parse(config.body)
+   assert.equal(message.event,'run')
+   assert.deepEqual(message.payload,{trigger})
+   assert.match(message.topic,/^vr-[0-9a-f]{64}$/)
+   return {ok:++count===1}
+ })
+ const r=await send({trigger})
+ assert.match(r.result.structuredContent.status,/unknown/)
+ assert.ok(!JSON.stringify(r).includes(trigger))
+ assert.ok((await send({trigger})).result.isError)
+ assert.equal(count,2)
+})
