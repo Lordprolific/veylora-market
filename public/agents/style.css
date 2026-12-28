@@ -13,3 +13,6 @@ summary{cursor:pointer}
 #execution p{max-width:780px}
 #execution .pill{display:inline-block;margin:6px 0}
 #trigger-hint{font-size:15px}
+@media(prefers-reduced-motion:no-preference){.hero canvas{animation:petals 14s ease-in-out infinite alternate}}
+@keyframes petals{from{transform:scale(.91) rotate(-4deg)}to{transform:scale(.94) rotate(4deg)}}
+.hero{overflow:hidden}

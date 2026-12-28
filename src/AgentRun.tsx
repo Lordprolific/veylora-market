@@ -21,7 +21,9 @@ export function AgentRun({batch,db,asset,vault,perform,update,busy,approved,clea
   if(!armed&&batch.rows.some(r=>r.hash))return null
   function arm(){
     if(!approved||cancel.current||busy)return
+    if(window.top!==window.self){say('Open your Vault directly to authorise payments.');return}
     if(!delay&&!db){say('Agent connection unavailable. Choose a timer.');return}
+    grant(batch,asset,cap,minutes) // Validate before the confirmation dialog.
     const value=total(batch.rows,asset)
     if(!window.confirm('Authorise one automatic mainnet run of '+value+' '+asset+' to '+batch.rows.length+' reviewed inboxes? Limit '+cap+' '+asset+'. '+(delay?'Starts in '+delay+' minute(s).':'Anyone with the one-time code can trigger it.')+' No further approval.'))return
     const auth=grant(batch,asset,cap,minutes)

@@ -66,10 +66,12 @@ function paint(ms){
  ctx.strokeStyle='rgba(9,10,12,'+(.54+.45*Math.cos(5*r+t))+')';ctx.lineWidth=1.7/s;ctx.stroke();ctx.restore()
  }}
  ctx.restore()
- if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&!document.hidden)requestAnimationFrame(paint)
 }
 paint(0)
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)requestAnimationFrame(paint)})
+const execUrl=$('#trigger-url').textContent
+const execHint=$('#trigger-hint').textContent
 setup('#execution-formats','#trigger-url','#trigger-copy','#trigger-hint',[
- [$('#trigger-url').textContent,'Copy URL',$('#trigger-hint').textContent]
+ [execUrl,'Copy URL',execHint],
+ ['claude mcp add --transport http veylora-execution "'+execUrl+'"','Copy command',execHint],
+ ['codex mcp add veylora-execution --url "'+execUrl+'"','Copy command',execHint]
 ])
