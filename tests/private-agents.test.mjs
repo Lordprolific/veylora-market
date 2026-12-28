@@ -16,7 +16,7 @@ function run(...requests){
 }
 test('setup checksum and private-only capabilities',()=>{
  const hash=createHash('sha256').update(readFileSync(file)).digest('hex')
- assert.ok(readFileSync('public/agents/index.html','utf8').includes(hash))
+ assert.ok(readFileSync('agents/index.html','utf8').includes(hash))
  const [init,list]=run({method:'initialize',params:{protocolVersion:'2025-06-18'}},{id:undefined,method:'notifications/initialized'},{method:'tools/list'})
  assert.equal(init.result.protocolVersion,'2025-06-18')
  assert.deepEqual(list.result.tools.map(t=>t.name),['private_plan','split_budget'])

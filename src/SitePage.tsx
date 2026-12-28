@@ -93,6 +93,7 @@ const pages: Record<string, Page> = {
   },
 }
 const nav = [
+  { href: '/agents', label: 'Agents' },
   { href: '/how-it-works', label: 'How it works' },
   { href: '/about', label: 'About' },
   { href: '/faq', label: 'FAQ' },

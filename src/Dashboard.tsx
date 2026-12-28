@@ -4,7 +4,7 @@ import LaunchCountdown from './LaunchCountdown'
 import { pageAsset, usdcVaultNavigationEnabled } from './lib/testnet-vault-route'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { Activity, ArrowLeftRight, ArrowUpRight, ChevronRight, CircleAlert, FileText, LayoutGrid, LockKeyhole, Menu, RefreshCw, Search, Wallet, X } from 'lucide-react'
+import { Activity, Bot, ArrowLeftRight, ArrowUpRight, ChevronRight, CircleAlert, FileText, LayoutGrid, LockKeyhole, Menu, RefreshCw, Search, Wallet, X } from 'lucide-react'
 import DashboardVault from './DashboardVault'
 import PaymentNotifications from './PaymentNotifications'
 import WorkspaceProfileEditor, { WorkspaceAvatar } from './WorkspaceProfile'
@@ -375,6 +375,7 @@ export default function Dashboard() {
             </a>)}
           </div>}
         </Fragment>)}
+        <a href="/agents"><Bot size={17} aria-hidden="true"/><span>Agents</span></a>
         {bridgeEnabled && <a href={bridgePath}><ArrowLeftRight size={17} aria-hidden="true"/><span>Bridge</span></a>}
       </nav>
       <div className="vy-profile-sidebar-group">
@@ -482,6 +483,7 @@ export default function Dashboard() {
             <a key={id} href={id === 'overview' ? '/dashboard' : '/dashboard#' + id} onClick={followMobileMenu}
               aria-current={section === id ? 'page' : undefined}><Icon size={18} aria-hidden="true"/>{name}</a>)}
           {bridgeEnabled && <a href={bridgePath}><ArrowLeftRight size={18} aria-hidden="true"/>Bridge</a>}
+          <a href="/agents"><Bot size={18} aria-hidden="true"/>Agents</a>
           <a href="/marketplace"><ArrowUpRight size={18} aria-hidden="true"/>Markets</a>
           <div className="vy-dash-mobile-sheet-rule" aria-hidden="true"/>
           {secondaryVaultActions.map(({ key, label, icon: Icon }) =>

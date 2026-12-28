@@ -3,44 +3,48 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>VeyLora Agents</title>
 <meta name="description" content="Connect your agent to VeyLora for live swap quotes, market data and Vault review links. You keep control of your wallet.">
-<link rel="icon" href="/veylora-mark.svg"><link href="/agents/style.css" rel="stylesheet"><script src="/agents/connect.js" defer></script></head>
-<body><header><a href="/" class="brand"><img src="/veylora-mark.svg" width="30" height="30" alt="">VeyLora</a><nav><a href="/skill.md">Skill file</a><a class="pill" href="/vault">Open Vault</a></nav></header>
-<main>
-<section class="hero"><div><small>VEYLORA &nbsp; / &nbsp; AGENTS</small>
+<link rel="icon" href="/veylora-mark.svg"><script type="module" src="/src/agents.tsx"></script><script src="/agents/connect.js" defer></script></head>
+<body><div class="shell editorial-shell">
+<header class="vey-launch-header" id="agent-navigation"></header>
+<main class="vey-home va-page">
+<section class="vey-intro"><div><small>VEYLORA AGENTS</small>
 <h1>Plan privately.<br>Approve in Vault.</h1>
-<p>Build a plan on your device or connect to live markets. Your agent never needs your keys.</p></div>
+<p>Prepare payments locally, connect to live markets or authorise a single payment run with a spending limit.</p>
+<div class="vey-actions"><a class="vey-solid" href="#private">Connect your agent</a><a href="/vault">Open Vault</a><a href="/skill.md">Skill file</a></div></div>
 <canvas width="960" height="760" aria-hidden="true"></canvas></section>
-<section class="setup" id="private"><small>PRIVATE · LOCAL PLANNING</small>
+<section class="va-setup" id="private"><small>PRIVATE · LOCAL PLANNING</small>
 <h2>Connect your agent</h2>
 <p>Start with a prompt, or install the local MCP plugin for multi-step plans and precise payroll splits. It runs without network access or saved history.</p>
 <div id="private-options" role="group" aria-label="Private setup"><button aria-pressed="true">Paste in chat</button><button aria-pressed="false">Claude Code</button><button aria-pressed="false">Codex CLI</button><button aria-pressed="false">Other MCP clients</button></div>
-<div class="code"><pre id="private-text">Help me plan a VeyLora payment privately. Ask only whether I want HYPE or USDC. Return https://veyloramarket.xyz/vault#vault-pay for HYPE or https://veyloramarket.xyz/usdc/vault#vault-pay for USDC. Do not use online tools or request payment details. I will enter the amount and recipient in the Vault and approve it myself.</pre><button id="private-copy">Copy prompt</button></div>
+<div class="va-code"><pre id="private-text">Help me plan a VeyLora payment privately. Ask only whether I want HYPE or USDC. Return https://veyloramarket.xyz/vault#vault-pay for HYPE or https://veyloramarket.xyz/usdc/vault#vault-pay for USDC. Do not use online tools or request payment details. I will enter the amount and recipient in the Vault and approve it myself.</pre><button id="private-copy">Copy prompt</button></div>
 <p id="private-hint" aria-live="polite">Paste into chat for a payment link. This prompt does not install software.</p>
 <div id="install" hidden><p>Requires Node.js 20+ and a local MCP client. <a href="/agents/veylora-private.mjs" download="veylora-private.mjs">Download the plugin</a> and save it in your home directory. Use the command above in a macOS or Linux terminal, or set the full file path in your MCP client. Restart the client after setup.</p>
 <details><summary>Verify the download</summary><p>SHA-256</p><code>8d1800ac388c48152ca1deca9ce2a3fb58e5429e38df017de84b84460ebe91c2</code></details>
 <p>Try “Use veylora-private to prepare a USDC invoice and payroll plan. No online tools.”</p></div>
-<p class="privacy">Your chat provider can see what you type. Keep names, addresses, payment details and keys in the Vault. The plugin cannot sign, transfer funds or read balances.</p>
+<p class="va-privacy">Your chat provider can see what you type. Keep names, addresses, payment details and keys in the Vault. The plugin cannot sign, transfer funds or read balances.</p>
 </section>
-<section class="setup" id="execution"><small>OPTIONAL · REAL PAYMENTS</small>
+<section class="va-setup" id="execution"><small>OPTIONAL · REAL PAYMENTS</small>
 <h2>Set a limit. Delegate one run.</h2>
 <p>Choose a single recipient or a team in Payroll. Use private inboxes only. Set your amounts, save, then review the run in your Vault.</p>
 <p>Check every destination. Under Agent payments, set a cap and expiry. Choose a timer or let a trusted agent start this run once. Keep the tab open and visible. Closing the tab ends permission.</p>
-<p><a class="pill" href="/vault#vault-payroll">HYPE payroll</a> <a class="pill" href="/usdc/vault#vault-payroll">USDC payroll</a></p>
+<p><a class="va-pill" href="/vault#vault-payroll">HYPE payroll</a> <a class="va-pill" href="/usdc/vault#vault-payroll">USDC payroll</a></p>
 <h3>Connect an agent to execute</h3>
 <p>Connect this separate server to your agent. A timer works without a plugin.</p>
 <div id="execution-formats" role="group" aria-label="Execution setup"><button aria-pressed="true">MCP URL</button><button aria-pressed="false">Claude Code</button><button aria-pressed="false">Codex CLI</button></div>
-<div class="code"><pre id="trigger-url">https://veyloramarket.xyz/api/mcp?execution=1</pre><button id="trigger-copy">Copy URL</button></div>
+<div class="va-code"><pre id="trigger-url">https://veyloramarket.xyz/api/mcp?execution=1</pre><button id="trigger-copy">Copy URL</button></div>
 <p id="trigger-hint" aria-live="polite">Tell your agent to call run_approved_payments once with the code from your Vault. Anyone holding it can start this exact run. Your agent provider and the delivery service can see the code. Never share it publicly.</p>
 <p>Check confirmations in the Vault. A signal can be missed. Revoking stops unsent payments only. Never repeat a payment with an uncertain outcome.</p>
 </section>
-<section class="setup" id="online"><small>ONLINE · PUBLIC DATA</small><h2>Connect to live markets</h2>
+<section class="va-setup" id="online"><small>ONLINE · PUBLIC DATA</small><h2>Connect to live markets</h2>
 <p>This separate connector sends requests to VeyLora. Swap quotes include the amount. Never include personal details.</p>
 <div id="options" aria-label="Setup format" role="group"><button aria-pressed="true">Prompt</button><button aria-pressed="false">Claude Code</button><button aria-pressed="false">Codex CLI</button><button aria-pressed="false">MCP URL</button></div>
-<div class="code"><pre id="snippet">Read https://veyloramarket.xyz/skill.md and use VeyLora to check current USDC lending and borrowing rates. Show the source block and the official Vault review link. Do not sign or submit anything.</pre><button id="copy">Copy prompt</button></div>
+<div class="va-code"><pre id="snippet">Read https://veyloramarket.xyz/skill.md and use VeyLora to check current USDC lending and borrowing rates. Show the source block and the official Vault review link. Do not sign or submit anything.</pre><button id="copy">Copy prompt</button></div>
 <p id="hint" aria-live="polite">Paste into an agent that can read URLs and make HTTPS requests.</p>
 </section>
-<section class="lab"><div><small>TRY A LIVE REQUEST</small><h2>See what it returns</h2><p>Choose an example to query the same endpoint your agent uses. No wallet required.</p>
+<section class="va-lab"><div><small>TRY A LIVE REQUEST</small><h2>See what it returns</h2><p>Choose an example to query the same endpoint your agent uses. No wallet required.</p>
 <div id="samples"><button>Quote 0.01 HYPE</button><button>Check kHYPE supply</button><button>Compare USDC rates</button><button>Find payroll</button></div></div>
-<div class="result" role="status"><small id="tool">OUTPUT</small><p id="result">Choose a request to see the response.</p><a id="review" hidden>Review in Vault</a></div></section>
-<section class="notes"><h2>What stays in your hands</h2><p>Only you can open your Vault and approve spending. The execution connector can trigger an authorised run without another confirmation. Never paste keys, recovery phrases, payment notes or claim links into an agent.</p><p>Quote amounts reach the service. Swap amounts and timing are public. Bridges and HyperEVM positions are publicly visible and may be linked.</p></section>
-</main><footer><a href="/">VeyLora</a><a href="/risk-disclosures">Risk disclosures</a></footer></body></html>
+<div class="va-result" role="status"><small id="tool">OUTPUT</small><p id="result">Choose a request to see the response.</p><a id="review" hidden>Review in Vault</a></div></section>
+<section class="va-notes"><h2>What stays in your hands</h2><p>Only you can open your Vault and approve spending. The execution connector can trigger an authorised run without another confirmation. Never paste keys, recovery phrases, payment notes or claim links into an agent.</p><p>Quote amounts reach the service. Swap amounts and timing are public. Bridges and HyperEVM positions are publicly visible and may be linked.</p></section>
+</main>
+<div id="agent-footer"></div>
+</div></body></html>

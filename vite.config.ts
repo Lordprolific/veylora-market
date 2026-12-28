@@ -59,6 +59,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(process.cwd(), 'index.html'),
+        agents: resolve(process.cwd(), 'agents/index.html'),
         ...(process.env.VERCEL_ENV === 'preview'
           ? { mainnetPreview: resolve(process.cwd(), 'mainnet-preview/index.html'), mainnetWorkspace: resolve(process.cwd(), 'mainnet-workspace/index.html') } : {}),
         claim: resolve(process.cwd(), 'claim/index.html'),

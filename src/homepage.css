@@ -55,3 +55,8 @@
   .shell.editorial-shell > header { gap:12px; padding-inline:4vw; flex-wrap:wrap; height:auto; min-height:64px; padding-block:10px }
   .editorial-shell .editorial-nav { display:flex; flex-wrap:wrap; gap:12px; font-size:.88rem }
 }
+.editorial-nav a[aria-current=page] { text-decoration:underline; text-underline-offset:5px }
+@media(max-width:960px) {
+  .shell.editorial-shell > header.vey-launch-header { flex-wrap:wrap; height:auto; padding:10px 4vw; gap:8px 12px }
+  .shell.editorial-shell header.vey-launch-header .editorial-nav { display:flex; order:3; width:100%; flex:1 0 100%; justify-content:space-between; gap:6px; min-height:34px; align-items:center; font-size:clamp(12px,3.4vw,15px); border-top:1px solid var(--rule); padding-top:6px }
+}

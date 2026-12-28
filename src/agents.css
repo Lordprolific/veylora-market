@@ -1,0 +1,30 @@
+.va-page .vey-intro { grid-template-columns:minmax(0,1.36fr) minmax(0,1fr); gap:2vw }
+.va-page .vey-intro h1 { font-size:clamp(44px,6.1vw,110px); margin-top:22px }
+.va-page canvas { width:100%; display:block }
+[data-theme=dark] .va-page canvas { filter:invert(1) }
+.va-page small { font:12px var(--mono); letter-spacing:.1em }
+.va-page section:not(.vey-intro) { border-top:1px solid var(--vey-line); padding-block:clamp(42px,5vw,84px) }
+.va-page h2 { margin:16px 0 24px }
+.va-page h3 { margin:32px 0 14px }
+.va-page p { line-height:1.55; max-width:68ch }
+.va-page :is([role=group],#samples,.va-code) { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:24px }
+.va-page :is(.va-pill,button) { background:transparent; border:1px solid var(--vey-line); border-radius:6px; padding:12px 18px; font:500 15px var(--vey-sans); cursor:pointer; color:var(--vey-ink); text-decoration:none }
+.va-page :is(button[aria-pressed=true],.va-code button,button:hover,.va-pill) { background:var(--vey-ink); color:var(--vey-paper); border-color:var(--vey-ink) }
+.va-page .va-pill { display:inline-block; margin:4px 8px 4px 0 }
+.va-page .va-code,.va-page .va-result { background:var(--vey-panel); color:var(--vey-ink); border:1px solid var(--vey-line); border-radius:12px; padding:clamp(18px,2vw,34px); justify-content:space-between; gap:24px }
+.va-page pre,.va-page code { white-space:pre-wrap; overflow-wrap:anywhere; font:15px/1.6 var(--mono); margin:0; min-width:0; flex:1 1 66% }
+.va-page .va-privacy { border-left:2px solid var(--vey-muted); padding-left:16px }
+.va-page [id$=hint],.va-page .va-privacy { font-size:15px }
+.va-page .va-lab { display:grid; grid-template-columns:1.3fr 1fr; gap:5vw; align-items:center }
+.va-page .va-result p { white-space:pre-line; color:inherit }
+.va-page summary { cursor:pointer }
+@media(prefers-reduced-motion:no-preference){.va-page canvas{animation:agent-petals 14s ease-in-out infinite alternate}}
+@keyframes agent-petals{from{transform:scale(.91) rotate(-4deg)}to{transform:scale(.94) rotate(4deg)}}
+@media(max-width:740px){
+  .va-page .vey-intro,.va-page .va-lab { grid-template-columns:minmax(0,1fr) }
+  .va-page canvas { max-width:210px; justify-self:center }
+  .va-page .vey-intro h1 { font-size:11vw }
+  .va-page .va-code { align-items:stretch; flex-direction:column }
+  .va-page pre { font-size:13px; flex:auto }
+  .va-page button { padding:11px 13px; font-size:14px }
+}
