@@ -50,7 +50,7 @@ export default function SiteFooter({ onFeedback, featured = false }: { onFeedbac
   return <footer className="vey-footer" id="site-footer">
     <div className="vey-footer-panel">
       <div className="vey-footer-content">
-        <p className="vey-footer-tagline">Bid privately, trade globally</p>
+        <p className="vey-footer-tagline">Privacy infrastructure for money in motion.</p>
         <div className="vey-footer-directory">
           <div className="vey-footer-identity">
             <a href="/" className="vey-footer-brand">
