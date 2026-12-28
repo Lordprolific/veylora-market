@@ -1,6 +1,6 @@
 import { confirmPosition, fingerprint, loadPending, savePending } from './lib/position-journal'
 import { useEffect,useState,useRef } from 'react'
-import { formatUnits,isHash,keccak256,toHex,verifyMessage,type Address,type Hex,type EIP1193Provider } from 'viem'
+import { formatUnits,isHash,type Address,type Hex,type EIP1193Provider } from 'viem'
 import { watchMarketWallets,type MarketWallet } from './lib/elysium-market-auth'
 import type { VaultTools } from './Payroll'
 import type { Planner } from './lib/vault-series'
@@ -9,7 +9,7 @@ import { market,rpc,simulate } from './lib/hyper-market'
 import { assertSigner,assetOf,cap,groups,isolated,labels,sendReviewed,whole,type Action } from './lib/position-engine'
 import './position-panel.css'
 
-const tag=(address:string)=>keccak256(toHex('veylora:defi:'+address.toLowerCase()))
+import {positionAccount,verifyPositionAccount,tag} from './lib/position-account'
 const primaryKey='vey.defi.primary'
 const usd=(n:bigint)=>show(n,6)+' USDC'
 const recovery=['claim','queue','repay','repayAll','withdraw','withdrawAll','release']
@@ -104,6 +104,40 @@ export default function PositionPanel({mode,tools}:{mode:Planner;tools:VaultTool
   const disabled=busy||Boolean(tools?.busy)
   const owner=signer?.owner
   const primary=tools?.vault.owner
+  const [selected,setSelected]=useState<{provider:MarketWallet['provider'];address:Address}>()
+  const activeAccount=selected?.provider===wallet?.provider?selected?.address:undefined
+  const accountRead=useRef(0)
+  function mainTag(){
+    if(primary)return tag(primary)
+    try{return sessionStorage.getItem(primaryKey)}catch{return null}
+  }
+  const sameAccount=!!activeAccount&&tag(activeAccount)===mainTag()
+  async function refreshAccount(mode:'read'|'connect'|'switch'){
+    const version=++accountRead.current
+    const address=await positionAccount(wallet.provider,mode)
+    if(version!==accountRead.current)return
+    setSelected(address?{provider:wallet.provider,address}:undefined)
+    if(!address&&mode!=='read')say('No connected account. Connect an account in your wallet.')
+    if(mode==='switch'&&address===activeAccount)say('Switch accounts inside your wallet, return here and tap Refresh account.')
+  }
+  useEffect(()=>{
+    epoch.current++
+    if(!wallet||signer)return
+    const provider=wallet.provider
+    const update=()=>{
+      setSelected(undefined)
+      void refreshAccount('read').catch(()=>{})
+    }
+    update()
+    const changed=()=>{say('');update()}
+    provider.on?.('accountsChanged',changed)
+    window.addEventListener('focus',update)
+    return ()=>{
+      accountRead.current++
+      provider.removeListener?.('accountsChanged',changed)
+      window.removeEventListener('focus',update)
+    }
+  },[wallet?.provider,signer,primary])
   useEffect(()=>watchMarketWallets(list),[])
   useEffect(()=>{
     if(primary)try{sessionStorage.setItem(primaryKey,tag(primary))}catch{ /* Require a connected Vault instead. */ }
@@ -129,7 +163,7 @@ export default function PositionPanel({mode,tools}:{mode:Planner;tools:VaultTool
     return ()=>{provider.removeListener?.('accountsChanged',reset);provider.removeListener?.('chainChanged',reset)}
   },[signer])
   const check=(address:Address,a:Action)=>{
-    const main=primary?tag(primary):sessionStorage.getItem(primaryKey)
+    const main=mainTag()
     if(main===tag(address))throw Error('Use a separate account for this position.')
     if(!main&&!recovery.includes(a))throw Error('Open your Elysium Vault first in this tab to separate your main account.')
   }
@@ -139,14 +173,11 @@ export default function PositionPanel({mode,tools}:{mode:Planner;tools:VaultTool
     try{await task()}catch(e){say(clean(e))}finally{running.current=false;wait(false)}
   }
   async function select(){
-    const provider=wallet.provider
-    const accounts=await provider.request({method:'eth_requestAccounts'})
-    const address=isolated(Array.isArray(accounts)?accounts[0]:null,primary)
-    if(sessionStorage.getItem(primaryKey)===tag(address))throw Error('Select a different account from your Vault.')
-    const proof='VeyLora position account verification only. No spending permission.\n'+location.origin+'\n'+address+'\n'+crypto.randomUUID()
-    const signature=await provider.request({method:'personal_sign',params:[toHex(proof),address]})
-    if(typeof signature!=='string'||!/^0x[a-fA-F0-9]{130}$/.test(signature)||
-      !await verifyMessage({address,message:proof,signature:signature as Hex}))throw Error('Could not verify account control.')
+    if(!activeAccount)return
+    const address=activeAccount
+    const version=epoch.current
+    await verifyPositionAccount(wallet.provider,address,mainTag)
+    if(version!==epoch.current)return
     const row=loadPending(localStorage,'vey.pending.'+tag(address))
     track(row?.hash);hold(!!row);restore('')
     connect({wallet,owner:address});quote(undefined);accept(false)
@@ -219,9 +250,14 @@ export default function PositionPanel({mode,tools}:{mode:Planner;tools:VaultTool
       </>}
     </div>
     <p>Use a separate wallet account. Vault funding uses a relay. The bridge, account, balances and all provider actions are public and can be correlated.</p>
-    {!signer?<><p>Open your Vault in this tab first. Then select another account you control and sign a local verification message. Existing positions can be unwound without the Vault.</p>
-      {wallet&&<select aria-label="Position wallet" disabled={disabled} value={wallet.id} onChange={e=>pick(e.target.value)}>{wallets.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select>}
-      <button className="hype-vault-button" disabled={!wallet||disabled} onClick={()=>void run(select)}>{wallet?'Verify separate account':'Open in a wallet browser'}</button></>:<>
+    {!signer?<><p>{mainTag()?'Verify a second address you control. This signature grants no spending permission.':'Open your Vault in this tab before starting a new position. You can still verify an existing position to exit.'}</p>
+      {wallet&&<><label>Wallet app<select aria-label="Position wallet" disabled={disabled} value={wallet.id} onChange={e=>pick(e.target.value)}>{wallets.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+        {activeAccount&&<p aria-live="polite">Active account · <code>{activeAccount.slice(0,6)}…{activeAccount.slice(-4)}</code>{sameAccount?' (Vault account)':''}</p>}
+        {sameAccount&&<p>This is your Vault address. Choose another account in {wallet.name} or use a second wallet app. Switching in the same app can close your Vault in this tab.</p>}
+        {activeAccount&&<button disabled={disabled} onClick={()=>void run(()=>refreshAccount('switch'))}>Choose another account</button>}
+        <button disabled={disabled} onClick={()=>void run(()=>refreshAccount('read'))}>Refresh account</button>
+      </>}
+      {!sameAccount&&<button className="hype-vault-button" disabled={!wallet||disabled} onClick={()=>void run(activeAccount?select:()=>refreshAccount('connect'))}>{!wallet?'Open in a wallet browser':activeAccount?'Verify separate account':'Connect position account'}</button>}</>:<>
       <code>{owner}</code>
       <button disabled={disabled} onClick={()=>{connect(undefined);quote(undefined);track(undefined);hold(false)}}>Disconnect position account</button>
       {tools&&primary?.toLowerCase()!==owner?.toLowerCase()&&<Funding key={owner+':'+primary+':'+tools.snapshot.feeBps} tools={tools} signer={signer} disabled={disabled||pending}/>}
