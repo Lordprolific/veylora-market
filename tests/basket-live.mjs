@@ -8,9 +8,9 @@ const {preview,factory}=compileBaskets()
 const to='0x0000000000000000000000000000000000012a90'
 const fac='0x0000000000000000000000000000000000012a92'
 const balance=toHex(10000n*10n**18n)
-async function call(functionName,args){
+async function call(functionName,args,overrides={}){
  const data=encodeFunctionData({abi:preview.abi,functionName,args})
- const body=JSON.stringify({jsonrpc:'2.0',method:'eth_call',id:1,params:[{to,from:'0x0000000000000000000000000000000000012a91',data},'latest',{[to]:{code:preview.runtime,balance},[fac]:{code:factory.runtime}}]})
+ const body=JSON.stringify({jsonrpc:'2.0',method:'eth_call',id:1,params:[{to,from:'0x0000000000000000000000000000000000012a91',data},'latest',{[to]:{code:preview.runtime,balance},[fac]:{code:factory.runtime},...overrides}]})
  const {stdout}=await promisify(execFile)('curl',['-fsS','--max-time','60','-H','content-type: application/json','--data',body,'https://rpc.hyperliquid.xyz/evm'])
  const result=JSON.parse(stdout)
  if(result.error)throw Error(result.error.message)
@@ -23,3 +23,24 @@ await Promise.all([
  assert.equal(result[5],moved)
  console.log('pass',l,k,p,t,moved)
  })])
+
+// Override only the feed in a disposable call to prove each breaker rejects the trade.
+const usdc='0x4C89968338b75551243C99B452c84a01888282fD'
+const khype='0xF2448DC04B1d3f1767D6f7C03da8a3933bdDD697'
+const solc=(await import('solc')).default
+const content=`pragma solidity 0.8.24;
+contract Feed {
+    int256 public price;
+    uint256 public age;
+    function decimals() public pure returns(uint8){return 8;}
+    function latestRoundData() public view returns(uint80,int256,uint256,uint256,uint80){
+        return (1,price,block.timestamp-age,block.timestamp-age,1);
+    }
+}`
+const code='0x'+JSON.parse(solc.compile(JSON.stringify({language:'Solidity',sources:{'Feed.sol':{content}},settings:{evmVersion:'paris',outputSelection:{'*':{'*':['evm.deployedBytecode.object']}}}}))).contracts['Feed.sol'].Feed.evm.deployedBytecode.object
+const word=n=>toHex(n,{size:32})
+for(const [feed,price,age,reason] of [[usdc,95000000,1,/USDC peg/],[usdc,100000000,86401,/invalid feed/],[khype,1,1,/oracle deviation/],[khype,6000000000,3601,/invalid feed/]]){
+ const state={[word(0)]:word(price),[word(1)]:word(age)}
+ await assert.rejects(call('demo',[[0n,100000000n,0n],500n,0n],{[feed]:{code,state}}),reason)
+ console.log('blocked',feed,age,reason)
+}

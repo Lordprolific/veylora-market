@@ -9,6 +9,10 @@ interface Token {
     function deposit() external payable;
 
 }
+interface PriceFeed {
+    function decimals() external view returns(uint8);
+    function latestRoundData() external view returns(uint80,int256,uint256,uint256,uint80);
+}
 interface Pool {
     function slot0() external view returns(uint160,int24,uint16,uint16,uint16,uint8,bool);
     function observe(uint32[] calldata) external view returns(int56[] memory,uint160[] memory);
@@ -91,6 +95,34 @@ contract Basket {
     }
     function sum() public view returns(uint256){return target[0]+target[1]+target[2];}
     function pause() external onlyOwner lock {remaining=0;emit Paused();}
+    // External USD references. All feed failures block risk-taking, never owner exits.
+    function _usd(PriceFeed feed,uint256 maxAge) private view returns(uint256){
+        (uint80 round,int256 price,,uint256 updated,uint80 answered)=feed.latestRoundData();
+        require(feed.decimals()==8 && price>0 && updated!=0 && updated<=block.timestamp &&
+            block.timestamp-updated<=maxAge && answered>=round,"invalid feed");
+        return uint256(price);
+    }
+    function _checkReference(Pool pool,uint256 s) private view {
+        // HyperCore HYPE perpetual index 159, szDecimals 2, price precision 4.
+        (bool ok,bytes memory data)=address(0x0807).staticcall{gas:50000}(abi.encode(uint32(159)));
+        require(ok && data.length==32,"oracle unavailable");
+        uint256 hype=uint256(abi.decode(data,(uint64)))*10000;
+        require(hype!=0,"oracle zero");
+        uint256 spot;
+        uint256 ref;
+        if(address(pool)==address(P)){
+            uint256 usdc=_usd(PriceFeed(0x4C89968338b75551243C99B452c84a01888282fD),24 hours);
+            require(usdc>=99500000 && usdc<=100500000,"USDC peg");
+            spot=1e18*s/Q*s/Q;
+            ref=hype*1e6/usdc;
+        } else {
+            require(address(pool)==address(R),"unknown pool");
+            uint256 khype=_usd(PriceFeed(0xF2448DC04B1d3f1767D6f7C03da8a3933bdDD697),1 hours);
+            spot=1e18*s/Q*s/Q;
+            ref=hype*1e18/khype;
+        }
+        require(ref>0 && (spot>ref?spot-ref:ref-spot)*100<=ref,"oracle deviation");
+    }
     function _price(Pool pool) internal view returns(uint256 s){
         (uint160 spot,int24 tick,,,,,bool unlocked)=pool.slot0();
         uint32[] memory times=new uint32[](2);times[0]=900;
@@ -100,6 +132,7 @@ contract Basket {
         if(delta<0 && delta%900!=0)mean--;
         int256 d=int256(tick)-mean;
         require(unlocked && d>=-100 && d<=100 && spot>0,"price outside TWAP");
+        _checkReference(pool,spot);
         return spot;
     }
     function _pay(uint256 x,uint256 y) private {
