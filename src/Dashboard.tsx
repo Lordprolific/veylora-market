@@ -29,6 +29,7 @@ const configuredVaultActions = pageAsset() !== 'HYPE' ? vaultActions.map(action 
 })) : vaultActions
 const bridgeEnabled = __VEY_MARKET_PREVIEW__ || import.meta.env.VITE_HYPE_BRIDGE_ENABLED === 'true'
 const bridgePath = '/private-bridge/'
+declare const __BASKET_TESTING__: boolean
 const sections = [
   { id: 'overview', name: 'Overview', icon: LayoutGrid, title: 'Your workspace', description: 'Manage your payments and marketplace requests.' },
   { id: 'vault', name: 'Vault', icon: Wallet, title: 'Vault', description: vaultEnabled ? 'Send, receive and manage private payments.' : 'Open the Vault. Sending and receiving are not enabled yet.' },
@@ -36,6 +37,7 @@ const sections = [
   { id: 'deals', name: 'Deal Rooms', icon: FileText, title: 'Deal Rooms', description: 'Find the requests you opened, the offers you made, and their settlement status.' },
   { id: 'activity', name: 'Activity', icon: Activity, title: 'Activity', description: 'A record of HYPE requests and offers from your marketplace account.' },
 ] as const
+const visibleSections = sections.filter(item => item.id !== 'strategies' || __BASKET_TESTING__)
 type Section = typeof sections[number]['id']
 const mobileVaultActions = configuredVaultActions.filter(action => ['pay','receive','invoice','giveaway'].includes(action.key))
 const secondaryVaultActions = configuredVaultActions.filter(action => !mobileVaultActions.includes(action))
@@ -53,7 +55,7 @@ function readSection(): Section {
   if (vaultViewFromHash(window.location.hash)) return 'vault'
   const hash = window.location.hash.slice(1)
   if (isVaultPath(window.location.pathname)) return 'vault'
-  return sections.find(item => item.id === hash)?.id ?? 'overview'
+  return visibleSections.find(item => item.id === hash)?.id ?? 'overview'
 }
 
 function followWorkspaceLink(event: MouseEvent<HTMLAnchorElement>) {
@@ -370,7 +372,7 @@ export default function Dashboard() {
     <aside className="vy-dash-sidebar">
       <a className="vy-dash-brand" href="/" aria-label="Veylora home"><img src="/veylora-mark.svg" alt="" width={29} height={29}/><span>Veylora Market</span></a>
       <nav className="vy-dash-nav" aria-label="Dashboard">
-        {sections.map(({ id, name, icon: Icon }) => <Fragment key={id}>
+        {visibleSections.map(({ id, name, icon: Icon }) => <Fragment key={id}>
           <a onClick={followWorkspaceLink} href={id === 'vault' ? vaultPath : id === 'overview' ? '/dashboard' : '/dashboard#' + id} aria-current={section === id ? 'page' : undefined}><Icon size={17} aria-hidden="true"/><span>{name}</span></a>
           {id === 'vault' && <div className="vy-dash-vault-nav" role="group" aria-label="Vault actions">
             {configuredVaultActions.map(({ key, label, icon: ActionIcon }) => <a key={key} onClick={followWorkspaceLink} href={key === 'pay' ? vaultPath : vaultPath + vaultViewHash(key)} aria-current={section === 'vault' && vaultView === key ? 'location' : undefined}>
@@ -432,7 +434,7 @@ export default function Dashboard() {
         }
       }} /></div>}
       {section !== 'vault' && <div id={section}>
-        {section === 'strategies' && <Strategies />}
+        {__BASKET_TESTING__ && section === 'strategies' && <Strategies />}
         {error && <div className="vy-dash-notice" role="status"><CircleAlert size={18} aria-hidden="true"/>{error}</div>}
         {section === 'overview' && <div className="vy-dash-overview">
           <section className="vy-dash-panel" aria-labelledby="dash-action">
