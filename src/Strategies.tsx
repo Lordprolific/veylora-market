@@ -1,3 +1,5 @@
+import { sandbox } from "./lib/basket-execution"
+import BasketRun from "./BasketRun"
 import { useState } from 'react'
 import { ArrowUpRight, Landmark, Sprout, Waves, Wallet, ShieldCheck } from 'lucide-react'
 import { allocate, cash, parseCash } from './lib/strategies'
@@ -5,8 +7,8 @@ import './strategies.css'
 
 const legs = [
   { label: 'USDC lending', icon: Landmark, note: 'Morpho · HyperEVM', route: '/usdc/vault#vault-lend' },
-  { label: 'HYPE staking', icon: Sprout, note: 'Kinetiq · HyperEVM', route: '/vault#vault-stake' },
-  { label: 'HYPE / USDC liquidity', icon: Waves, note: 'Held in USDC · no pool deposits yet' },
+  { label: 'kHYPE exposure', icon: Sprout, note: 'Buy liquid-staked HYPE · HyperSwap', route: '/vault#vault-stake' },
+  { label: 'HYPE / USDC liquidity', icon: Waves, note: 'HyperSwap V3 · full range · 0.3%' },
   { label: 'USDC reserve', icon: Wallet, note: 'Unallocated cash' }
 ]
 const presets = [
@@ -35,7 +37,7 @@ export default function Strategies() {
   return <section className="vy-dash-panel vs-plan" aria-label="Strategy builder">
     <div className="vs-buttons">{['Smart Baskets','Smart Treasury'].map((name,i)=>
       <button key={name} aria-pressed={treasury===!!i} onClick={()=>{setTreasury(!!i);setReview(false)}}>{name}</button>)}</div>
-    <p>Plan in USDC. Leaving Strategies clears this draft. Nothing moves when you create a plan.</p>
+    <p>Build a USDC basket. Test it against live HyperEVM markets without spending funds.</p>
     {!review && <>
       <div className="vs-fields">
         {field('Total budget (USDC)',budget,setBudget)}
@@ -51,7 +53,7 @@ export default function Strategies() {
           <div>Stays in cash<strong>{cash(plan.held)} USDC</strong></div></div>
         <div className="vs-bar" aria-hidden="true">{plan.amounts.map((a,i)=>
           <span key={i} style={{width:Number(a*100000n/plan!.total)/1000+'%',background:colours[i]}}/>)}</div>
-        <p>Cash includes the reserve{plan.amounts[2]>0n?' and the undeployed liquidity allocation':''}.
+        <p>Cash is kept outside the active positions.
           {treasury && ' Payroll and operating cash account for '+cash(plan.floor)+' USDC of the reserve.'}</p>
       </> : <p role="alert">{error}</p>}
     </div>
@@ -60,12 +62,13 @@ export default function Strategies() {
       {!review && <label className="vs-weight"><input aria-label={label+' percent'} value={weights[i]} inputMode="numeric"
         onChange={e=>setWeights(weights.map((w,j)=>i===j?e.target.value:w))}/> %</label>}
       <strong>{plan?cash(plan.amounts[i])+' USDC':'—'}</strong>
-      {review && route && plan && plan.amounts[i]>0n && <a href={route} target="_blank" rel="noopener noreferrer">Open {i?'staking':'lending'} <ArrowUpRight size={15}/></a>}
+      {review && !sandbox && route && plan && plan.amounts[i]>0n && <a href={route} target="_blank" rel="noopener noreferrer">Open {i?'staking':'lending'} <ArrowUpRight size={15}/></a>}
     </div>)}
-    {plan && !(plan.amounts[0]+plan.amounts[1]) && <p>No staking or lending allocation. The full budget remains in cash.</p>}
+    {plan && !(plan.amounts[0]+plan.amounts[1]+plan.amounts[2]) && <p>The full budget remains in cash.</p>}
     {review && plan && <>
-      <p><ShieldCheck size={17}/> Review each position in a new tab. These are budget targets, not orders. Enter the amount yourself and approve each transaction separately. HyperEVM positions are public.</p>
-      {plan.amounts[1]>0n && <p>Staking requires HYPE, not USDC. Confirm the conversion and leave room for fees before staking. <a href="/usdc/vault#vault-swap" target="_blank" rel="noopener noreferrer">Review a swap ↗</a></p>}
+      {sandbox && plan.total>plan.held && <BasketRun amounts={plan.amounts}/> }
+      {!sandbox && <p><ShieldCheck size={17}/> Review each position in a new tab. These are budget targets, not orders. Enter the amount yourself and approve each transaction separately. HyperEVM positions are public.</p>}
+      {!sandbox && plan.amounts[1]>0n && <p>Staking requires HYPE, not USDC. Confirm the conversion and leave room for fees before staking. <a href="/usdc/vault#vault-swap" target="_blank" rel="noopener noreferrer">Review a swap ↗</a></p>}
       {treasury && parseCash(payroll)>0n && <p><a href="/usdc/vault#vault-payroll" target="_blank" rel="noopener noreferrer">Open payroll ↗</a> · {cash(parseCash(payroll))} USDC planned</p>}
       <button aria-expanded={compare} onClick={()=>setCompare(!compare)}>{compare?'Hide comparison':'Compare current holdings'}</button>
       {compare && <><p>Enter your current values in USDC. Differences show target minus current value, including the planned liquidity share. No automatic trades.</p>

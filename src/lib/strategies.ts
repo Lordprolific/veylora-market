@@ -25,5 +25,5 @@ export function allocate(budget: string, weights: string[], payroll = '0', buffe
   const amounts = weights.map(w => free * BigInt(w) / 100n)
   // Keep sub-unit division remainders in cash. Never round a deployment up.
   amounts[3] = total - amounts[0] - amounts[1] - amounts[2]
-  return { total, floor, free, amounts, held: amounts[2] + amounts[3] }
+  return { total, floor, free, amounts, held: amounts[3] }
 }

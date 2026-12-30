@@ -20,3 +20,11 @@
 .vs-plan [role=alert] { border-left:3px solid currentColor; padding:10px }
 .vs-plan a { color:inherit; text-decoration:underline; text-underline-offset:4px }
 @media(max-width:720px){ .vs-plan .vs-leg { flex-basis:100% } .vs-plan .vs-row strong { min-width:0 } .vs-plan .vs-buttons button { font-size:.88rem; padding-inline:11px } }
+.vs-plan .vs-run,.vs-plan .vs-receipt { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; border-top:1px solid var(--vey-line); padding-top:22px; overflow-wrap:anywhere }
+.vs-plan .vs-toggle { display:flex; align-items:center; gap:10px; font-weight:600 }
+.vs-plan .vs-toggle input { width:20px; min-height:20px; accent-color:var(--vey-ink) }
+.vs-plan .vs-values { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); text-align:right; gap:12px 6px; font-size:clamp(.8rem,2.2vw,1rem); font-variant-numeric:tabular-nums }
+.vs-values div {display:contents}
+.vs-values :first-child {text-align:left}
+.vs-run summary {cursor:pointer}
+.vs-run h2,.vs-run h3 {margin:0}

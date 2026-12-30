@@ -1,3 +1,4 @@
+import { compileBaskets } from './strategies/compile.mjs'
 import { readFileSync } from 'node:fs'
 import { isVerifiedLaunch } from './token/release-state.mjs'
 import { socialCards } from './scripts/social-cards.mjs'
@@ -52,6 +53,7 @@ export default defineConfig({
   ],
   define: {
     __VEY_USERNAME_DEMO__: JSON.stringify(candidate),
+    __BASKET_SANDBOX__: JSON.stringify(production ? '' : compileBaskets().preview.runtime),
     __VEY_MARKET_PREVIEW__: JSON.stringify(production || candidate),
     __VEY_LAUNCH_BOOTSTRAP__: JSON.stringify({ mainnet: buildMainnetStatus, token: verifiedTokenRecord }),
   },

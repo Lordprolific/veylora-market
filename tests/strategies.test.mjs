@@ -2,15 +2,15 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { allocate, parseCash, cash } from '../src/lib/strategies.ts'
 const w=['40','30','20','10']
-test('balanced targets and held liquidity',()=>{
+test('balanced targets and active liquidity',()=>{
  const p=allocate('1000',w)
  assert.deepEqual(p.amounts.map(cash),['400','300','200','100'])
- assert.equal(cash(p.held),'300')
+ assert.equal(cash(p.held),'100')
 })
 test('payroll plus operating reserve excluded first',()=>{
  const p=allocate('1000',w,'250','150')
  assert.deepEqual(p.amounts.map(cash),['240','180','120','460'])
- assert.equal(cash(p.held),'580')
+ assert.equal(cash(p.held),'460')
  assert.equal(allocate('1000',w,'1000').held,1000000000n)
  assert.throws(()=>allocate('1000',w,'1000','0.000001'))
 })
