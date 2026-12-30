@@ -11,8 +11,8 @@ export function compileBaskets(){
   })))
   for(const error of result.errors??[])if(error.severity==='error')throw Error(error.formattedMessage)
   const build=name=>{
-    const data=result.contracts[name+'.sol'][name]
+    const data=result.contracts[name==='BasketFactory'?'Basket.sol':name+'.sol'][name]
     return {runtime:'0x'+data.evm.deployedBytecode.object,bytecode:'0x'+data.evm.bytecode.object,abi:data.abi}
   }
-  return {basket:build('Basket'),preview:build('Preview')}
+  return {factory:build('BasketFactory'),basket:build('Basket'),preview:build('Preview')}
 }
