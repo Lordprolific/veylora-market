@@ -11,18 +11,17 @@
 | Medium · Execution accounting and confirmation. | Check actual input and output balances, LP principal collection, nonzero targets after rounding and final drift. Verify wallet atomic status, on-chain policy event, deployed code, owner and weights. |
 | Medium · Keeper configuration. | Check operator, chain, runtime, gas and polling bounds. Halt on write ambiguity. Operational recovery and monitoring still needed. |
 
-## Reproduction
+## Wallet pilot update
 
-Run from the project root after installing locked dependencies.
+The dashboard uses a two-transaction exact USDC approval and deposit after basket creation. The production transaction is quoted with a read-only call to the actual owner basket. A second preflight checks the floored transaction. Revocation is available if entry is cancelled. The older atomic helper is separate. Deposits default to off. The preview setup page can sign a real factory deployment. The simulator stays local.
 
-1. Run `node --experimental-strip-types --test tests/strategies.test.mjs tests/basket-client.test.mjs` for 15 tests including mocked wallet and keeper behaviour.
-2. Start a fresh isolated `anvil --chain-id 999 --block-time 1 --host 127.0.0.1 --port 8560` and run `node tests/basket-local.mjs`. Verifies deployment and ownership, then 13 rejection cases.
-3. Run `node tests/basket-live.mjs` with curl installed for six public HyperEVM eth_call simulations and four additional feed rejection scenarios. Uses injected balances and code. The preview advances the cooldown synthetically. No persistent state, signing or gas payment.
+Run the client tests with Node 24 and the locked dependencies. Start separate isolated Anvil instances on 127.0.0.1 with chain ID 999, one-second blocks, base fee zero and gas price 1000000000. Use port 8560 for tests/basket-local.mjs and 8561 for tests/basket-wallet-local.mjs. The wallet test uses unlocked local accounts and disposable mock token and lending code. It covers a rejected request, wrong account, approval and revocation, entry, six day advances, unauthorised rebalances and exit. Run tests/basket-live.mjs separately for read-only HyperEVM calls with temporary balances and price failure fixtures. No live signature is covered by those tests.
 
-## Open release risks
+See [the pilot guide](worker/README.md) for the price controls and keeper setup. The staking accountant is checked against Kinetiq's registry and on-chain manager. Its conversion does not provide an independent update timestamp. Six hours is a conservative operating cutoff chosen for this pilot and must be reviewed against observed market conditions.
 
-* The preview is simulation only. Deploy only BasketFactory, verify runtime and creation logs, and publish the verified address. Never deploy Preview. The compiled client accepts an injected signing wallet and explicit deployment gas budget.
-* Wire authenticated position discovery, fresh per-leg quotes, wallet creation and atomic approval plus entry, pending transaction recovery, pause, individual asset claims and withdrawal controls. Test with a supported real wallet. Never infer custody from a URL.
-* Configure a separate gas payer and persistent scheduler. Verify actual cooldown, blocked transactions, expiry, downtime, operator rotation by closing and reopening, and restart handling with a capped canary before public use.
-* Spot and 15-minute TWAP checks now also require agreement within 1% of external references. HYPE uses the HyperCore oracle (perp index 159), kHYPE and USDC use the market’s RedStone feeds. Reject kHYPE older than one hour, USDC older than 24 hours, or USDC outside 0.995–1.005 USD. These are initial engineering limits. The precompile does not return a separate update timestamp. Validate feed liveness and these limits before funding. NAV excludes uncollected fees and approximates full-range principal. Full unwind can be costly. Review fee accounting and liquidity stress before releasing automated trading.
+## Remaining release checks
+
+* Verify an actual wallet signature, final transaction receipts, reload recovery, owner withdrawal and pause with a controlled pilot. Verify the deployed code and creation event. Never deploy Preview.
+* Test the managed wallet policy and hosted worker with a capped balance. Verify keeper recovery on interruption, operator rotation, alerting, gas controls and policy expiry. Wider adoption needs enrolment beyond the single allowlisted pilot.
+* NAV excludes uncollected fees and approximates full-range principal. Full unwind can be costly. Confirm behaviour under liquidity stress before public use.
 * USDC or other token restrictions, market illiquidity, donations that exceed the 10,000 USDC ceiling, and oracle observation failures can interrupt execution. Cash reserves stay in the wallet. On-chain positions are public.
