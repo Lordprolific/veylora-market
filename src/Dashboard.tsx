@@ -1,10 +1,12 @@
+import Strategies from './Strategies'
+
 import VaultAssetSelector from './VaultAssetSelector'
 import { useWalletConnection } from './lib/use-wallet-connection'
 import LaunchCountdown from './LaunchCountdown'
 import { pageAsset, usdcVaultNavigationEnabled } from './lib/testnet-vault-route'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { Activity, Bot, ArrowLeftRight, ArrowUpRight, ChevronRight, CircleAlert, FileText, LayoutGrid, LockKeyhole, Menu, RefreshCw, Search, Wallet, X } from 'lucide-react'
+import { Activity, Layers, Bot, ArrowLeftRight, ArrowUpRight, ChevronRight, CircleAlert, FileText, LayoutGrid, LockKeyhole, Menu, RefreshCw, Search, Wallet, X } from 'lucide-react'
 import DashboardVault from './DashboardVault'
 import PaymentNotifications from './PaymentNotifications'
 import WorkspaceProfileEditor, { WorkspaceAvatar } from './WorkspaceProfile'
@@ -30,6 +32,7 @@ const bridgePath = '/private-bridge/'
 const sections = [
   { id: 'overview', name: 'Overview', icon: LayoutGrid, title: 'Your workspace', description: 'Manage your payments and marketplace requests.' },
   { id: 'vault', name: 'Vault', icon: Wallet, title: 'Vault', description: vaultEnabled ? 'Send, receive and manage private payments.' : 'Open the Vault. Sending and receiving are not enabled yet.' },
+  { id: 'strategies', name: 'Strategies', icon: Layers, title: 'Strategies', description: 'Build a basket or plan your treasury.' },
   { id: 'deals', name: 'Deal Rooms', icon: FileText, title: 'Deal Rooms', description: 'Find the requests you opened, the offers you made, and their settlement status.' },
   { id: 'activity', name: 'Activity', icon: Activity, title: 'Activity', description: 'A record of HYPE requests and offers from your marketplace account.' },
 ] as const
@@ -429,6 +432,7 @@ export default function Dashboard() {
         }
       }} /></div>}
       {section !== 'vault' && <div id={section}>
+        {section === 'strategies' && <Strategies />}
         {error && <div className="vy-dash-notice" role="status"><CircleAlert size={18} aria-hidden="true"/>{error}</div>}
         {section === 'overview' && <div className="vy-dash-overview">
           <section className="vy-dash-panel" aria-labelledby="dash-action">

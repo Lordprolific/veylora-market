@@ -1,0 +1,22 @@
+.vy-dashboard .vs-plan { display:grid; grid-template-columns:minmax(0,1fr); gap:20px; margin-top:18px }
+.vs-plan .vs-buttons,.vs-plan .vs-summary,.vs-plan .vs-row,.vs-plan .vs-leg,.vs-plan .vs-weight { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.vs-plan .vs-leg { flex:1; min-width:min(100%,210px); flex-wrap:nowrap }
+.vs-plan .vs-leg svg { flex:none }
+.vs-plan .vs-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr)); gap:16px }
+.vs-plan label { display:grid; gap:8px; min-width:0; font-size:.92rem }
+.vs-plan input,.vs-plan button { font:inherit; color:inherit; min-height:45px; padding:10px 14px; background:transparent; border:1px solid var(--vey-line); border-radius:14px }
+.vs-plan input { width:100%; font-variant-numeric:tabular-nums; min-width:0; box-sizing:border-box }
+.vs-plan .vs-weight input { width:68px; text-align:center }
+.vs-plan button { border-radius:28px; cursor:pointer }
+.vs-plan button[aria-pressed=true],.vs-plan button.vs-primary { color:var(--vey-paper); background:var(--vey-ink) }
+.vs-plan button:disabled { opacity:.45; cursor:default }
+.vs-plan .vs-summary { justify-content:space-between; gap:18px; margin:8px 0 }
+.vs-plan .vs-summary strong { display:block; font-size:clamp(1.3rem,2.5vw,2rem); letter-spacing:-.04em; font-weight:500; overflow-wrap:anywhere }
+.vs-plan .vs-bar { display:flex; height:14px; overflow:hidden; border-radius:9px; gap:0; margin:17px 0 }
+.vs-plan .vs-row { padding-top:17px; border-top:1px solid var(--vey-line); justify-content:space-between }
+.vs-plan .vs-row strong { min-width:min(100%,145px); text-align:right; overflow-wrap:anywhere; font-variant-numeric:tabular-nums }
+.vs-plan small { display:block; margin-top:4px; color:var(--vey-muted); font-size:.87rem }
+.vs-plan p { margin:0; line-height:1.45 }
+.vs-plan [role=alert] { border-left:3px solid currentColor; padding:10px }
+.vs-plan a { color:inherit; text-decoration:underline; text-underline-offset:4px }
+@media(max-width:720px){ .vs-plan .vs-leg { flex-basis:100% } .vs-plan .vs-row strong { min-width:0 } .vs-plan .vs-buttons button { font-size:.88rem; padding-inline:11px } }
