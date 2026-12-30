@@ -22,7 +22,10 @@ export default function BasketWallet({provider,owner,amounts}:{provider?:Provide
    }
    return ()=>{active=false}
  },[api])
- if(!api||!config)return <p>Connect the wallet linked to your dashboard to manage baskets.</p>
+ if(!api||!config)return <div className="vs-run">
+   {!config?.enable&&<p>New basket deposits are paused. Reviewing an allocation does not move funds.</p>}
+   <p>Connect the wallet linked to your dashboard to view existing HyperEVM positions.</p>
+ </div>
  const a=amounts?.slice(0,3)
  const total=a?.reduce((s,x)=>s+x,0n)??0n
  const pos=position?.address?position:null
@@ -46,6 +49,9 @@ export default function BasketWallet({provider,owner,amounts}:{provider?:Provide
    <button type="button" disabled={busy||!!pending} onClick={()=>run(task,index)}>{label}</button>
  return <div className="vs-run" style={{overflowWrap:'anywhere'}}>
   <h2>HyperEVM positions</h2>
+  {!enabled&&<p>New basket deposits are paused. You can still review allocations and manage existing positions.</p>}
+  {position?.count===0n&&<p>No baskets found for this wallet.</p>}
+  {enabled&&position&&(!pos||!!pos.sum)&&<p>Creating an empty basket costs HYPE. Check the final gas limit in your wallet. On HyperEVM fast blocks, cancel if your wallet increases it above 3,000,000.</p>}
   <p>Public transactions on HyperEVM (999). Use native USDC and keep HYPE for gas. This wallet is separate from your private vault.</p>
   <div className="vs-buttons">
    <button disabled={busy} onClick={()=>run(api.switchChain,pos?i:undefined)}>Switch to HyperEVM</button>
@@ -73,7 +79,7 @@ export default function BasketWallet({provider,owner,amounts}:{provider?:Provide
       </>}
     </>}
     {!!pos.sum&&<>
-     <p>Initial allocation · {cash(pos.sum)} USDC. Remaining rebalances · {String(pos.remaining)}. Policy ends {new Date(Number(pos.expiry)*1000).toLocaleString()}.</p>
+     <p>Initial allocation · {cash(pos.sum)} USDC. {pos.remaining>0n?'Remaining rebalances · '+String(pos.remaining)+' · Policy ends '+new Date(Number(pos.expiry)*1000).toLocaleString():'Automatic rebalancing is off.'}</p>
      <p>Pausing or withdrawing permanently stops automation. Exit returns the underlying tokens to your wallet. If lending liquidity is limited, withdraw each position separately.</p>
      <div className="vs-buttons">
       {!!pos.remaining&&button('Pause permanently',()=>api.manage(i,address,'pause'))}
