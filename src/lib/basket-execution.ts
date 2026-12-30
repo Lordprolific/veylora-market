@@ -10,12 +10,21 @@ export async function execute(amounts: bigint[], bps:number, inflow:bigint, sign
   if (!sandbox || amounts.length!==4 || amounts.some(x=>x<0n) || inflow<0n || !(a+b+c) ||
       a+b+c+inflow>max || !Number.isInteger(bps) || bps<100 || bps>2000) throw Error('Invalid basket or preview limit.')
   let id = 0
-  async function read(method:string,params:unknown[]) {
+  async function read(method:string,params:unknown[]): Promise<any> {
     const request = {jsonrpc:'2.0',id:++id,method,params}
     const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request),
       signal,credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error'})
     if(!r.ok)throw Error('Network unavailable')
     const msg=await r.json()
+    if(msg.id===request.id && msg.error?.code===-32603 && /^invalid block height:/i.test(msg.error.message) &&
+       method==='eth_getBlockByNumber' && params[0]==='latest') {
+      const height=await read('eth_blockNumber',[])
+      if(typeof height!=='string'||!/^0x[\da-f]+$/i.test(height)||BigInt(height)<6n)throw Error('Invalid height')
+      const recent=toHex(BigInt(height)-5n)
+      const block=await read(method,[recent,false])
+      if(block.number!==recent)throw Error('Unexpected block')
+      return block
+    }
     if(msg.id!==request.id||msg.error||msg.result==null)throw Error('Cannot verify full execution')
     return msg.result
   }
