@@ -24,8 +24,10 @@
 <button id="change" hidden>Switch to HyperEVM</button>
 <output id="progress" role="status">Waiting for wallet.</output>
 <div id="review" hidden>
-<p>Contract creation · 0 HYPE transferred. Only network gas is charged. No token approval is needed.</p><p>In OKX, select Network fee → Customize → Gas Limit. Enter <b>2964973</b> without commas. Keep gas price and priority fee unchanged. Cancel if the limit cannot be verified, if the maximum fee exceeds 0.0007 HYPE or if OKX shows a warning.</p>
-<label><input type="checkbox" id="ack"> OKX Activity explicitly marks both earlier attempts failed or dropped. No deployment is pending or successful. I will verify 2964973 in OKX before confirming.</label>
+<p>Contract creation · 0 HYPE transferred. Only network gas is charged. No token approval is needed.</p><p><strong>Before confirming in OKX</strong></p>
+<output>Network fee → Customize → Gas Limit<br><strong style="font-size:26px;user-select:all">2964973</strong><br>Tap Save and check that the number stayed the same.</output>
+<p>This page cannot change the final OKX setting. Never enter this number in a fee or Gwei field. Keep gas price and priority fee unchanged. Cancel if the limit cannot be verified, if the maximum fee exceeds 0.0007 HYPE or if OKX shows a warning.</p>
+<label><input type="checkbox" id="ack"> OKX Activity explicitly marks all three earlier attempts failed or dropped. No deployment is pending or successful. I will verify 2964973 in OKX before confirming.</label>
 <button id="send" disabled>Review deployment in wallet</button>
 </div>
 </section>
@@ -50,7 +52,8 @@ const arg=helper.slice(2).padStart(64,'0')
 const data=artifact.bytecode+arg
 let complete=false
 const retry='0x74dad7fa1a2ebe99a52b7a23beefc7e887cccdd294fd0098f53df64b3f95625f'
-$('attempt').textContent=original+' · '+retry
+const attempts=[original,retry,'0x14b0677780f2f246e39736e97068b6be2cac972f9b7676a0e23b22d37c709017']
+$('attempt').textContent=attempts.join(' · ')
 const hex=n=>'0x'+n.toString(16)
 const money=n=>{const v=n.toString().padStart(19,'0');return v.slice(0,-18)+'.'+v.slice(-18).replace(/0+$/,'').padEnd(1,'0')+' HYPE'}
 let wallets=[],selected,quote,busy=false,checking=false,blocked=false,stored='',seq=0
@@ -139,12 +142,12 @@ async function inspect(){
  }
  if(BigInt(latest)!==nonce||BigInt(pending)!==nonce)throw Error('Account activity changed or pending. Signing locked.')
  if(saved&&!hashPattern.test(saved))throw Error('The wallet did not return a hash. Check OKX Activity before continuing. Signing locked.')
- await Promise.all([...new Set([original,retry,saved].filter(Boolean))].map(async hash=>{
+ await Promise.all([...new Set([...attempts,saved].filter(Boolean))].map(async hash=>{
   const [tx,receipt]=await Promise.all([read('eth_getTransactionByHash',[hash]),read('eth_getTransactionReceipt',[hash])])
   if(receipt||tx)throw Error(hash+' · '+(receipt?.status==='0x0'?'Reverted. Check gas paid.':receipt?'Receipt found. Refresh to verify code.':'Transaction visible and awaiting confirmation.')+' Signing locked.')
  }))
  if(saved)throw Error('New attempt '+saved+' has no receipt yet. Do not resubmit.')
- statusText('Factory absent. Both prior hashes unseen on HyperEVM. Only continue if OKX Activity explicitly shows Failed or Dropped. If pending or unclear, stop.')
+ statusText('Factory absent. All three prior hashes unseen on HyperEVM. Only continue if OKX Activity explicitly shows Failed or Dropped. If pending or unclear, stop.')
  return true
 }
 async function lookup(){
@@ -167,7 +170,7 @@ async function run(action){
   if(!await inspect()){message('Deployment complete.');return}
   const tx={from,data,value:'0x0',nonce:hex(nonce)}
   const [pending,previous,balance,price,estimate,walletEstimate]=await Promise.all([
-   wallet(w,'eth_getTransactionCount',[from,'pending']),Promise.all([original,retry].map(hash=>wallet(w,'eth_getTransactionByHash',[hash]))),
+   wallet(w,'eth_getTransactionCount',[from,'pending']),Promise.all(attempts.map(hash=>wallet(w,'eth_getTransactionByHash',[hash]))),
    read('eth_getBalance',[from,'latest']),read('eth_gasPrice'),read('eth_estimateGas',[tx]),wallet(w,'eth_estimateGas',[tx])
   ])
   if(previous.some(Boolean)||BigInt(pending)!==nonce)throw Error('OKX sees another transaction or a changed nonce. Stop.')
@@ -179,7 +182,7 @@ async function run(action){
   if(await read('eth_call',[request,'latest'])!==artifact.runtime)throw Error('Factory simulation mismatch. Stop.')
   if(!signing||prior.limit!==limit||prior.gas!==gas){
    quote={limit,gas};blocked=false
-   $('send').textContent='Review factory deployment in OKX'
+   $('send').textContent='Review in OKX · Edit gas before signing'
    $('review').hidden=false
    message('Simulation passed. Gas limit '+gas+' · fee at current gas price '+money(limit)+'. Verify gas limit 2964973, nonce 12 and zero transfer value. Stop if any differ.')
    return
@@ -190,7 +193,7 @@ async function run(action){
   const saved=localStorage.getItem(key)
   if(saved)throw Error('Another request exists. Stop.')
   localStorage.setItem(key,'unknown');submitted=true
-  message('Check the final fee and gas limit in OKX.')
+  message('Before confirming, tap Network fee → Customize → Gas Limit. Enter 2964973, then Save. Cancel if you cannot verify it.')
   const hash=await wallet(w,'eth_sendTransaction',[{...request,chainId:'0x3e7',type:'0x0'}],240000)
   if(!hashPattern.test(hash))throw Error('Wallet returned no hash.')
   localStorage.setItem(key,hash)
