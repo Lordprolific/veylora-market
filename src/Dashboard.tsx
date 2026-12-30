@@ -438,7 +438,7 @@ export default function Dashboard() {
         }
       }} /></div>}
       {section !== 'vault' && <div id={section}>
-        {canViewStrategies && section === 'strategies' && (new URLSearchParams(location.search).get('setup')==='factory' && __FACTORY_SETUP__ ? <BasketDeploy provider={provider}/> : <Strategies provider={provider} owner={connected?activeAddress:null} />)}
+        {canViewStrategies && section === 'strategies' && (new URLSearchParams(location.search).get('setup')==='factory' && __FACTORY_SETUP__ ? <BasketDeploy/> : <Strategies provider={provider} owner={connected?activeAddress:null} />)}
         {error && <div className="vy-dash-notice" role="status"><CircleAlert size={18} aria-hidden="true"/>{error}</div>}
         {section === 'overview' && <div className="vy-dash-overview">
           <section className="vy-dash-panel" aria-labelledby="dash-action">

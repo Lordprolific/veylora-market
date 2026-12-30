@@ -1,3 +1,4 @@
+import { keccak256 } from 'viem'
 import { compileBaskets } from './strategies/compile.mjs'
 import { readFileSync } from 'node:fs'
 import { isVerifiedLaunch } from './token/release-state.mjs'
@@ -43,6 +44,12 @@ export default defineConfig({
     {
       name: 'veylora-public-editorial-pages',
       generateBundle() {
+        if(candidate && !factoryAddress && artifact){
+          const {bytecode,runtime}=artifact.factory
+          const digest=keccak256(bytecode as `0x${string}`)
+          const source=readFileSync('strategies/setup.html','utf8').replace('__COMPILED_FACTORY__',JSON.stringify({bytecode,runtime,digest}))
+          this.emitFile({type:'asset',fileName:'factory.html',source})
+        }
         this.emitFile({ type: 'asset', fileName: 'veylora-token-status.json', source: publicTokenRecord })
       },
       transformIndexHtml: {
@@ -63,7 +70,7 @@ export default defineConfig({
   define: {
     __VEY_USERNAME_DEMO__: JSON.stringify(candidate),
     __BASKET_VISIBLE__: JSON.stringify(!!walletConfig||!production),
-    __FACTORY_SETUP__: JSON.stringify(candidate&&!factoryAddress?{bytecode:artifact!.factory.bytecode,runtime:artifact!.factory.runtime}:null),
+    __FACTORY_SETUP__: JSON.stringify(candidate&&!factoryAddress),
     __BASKET_CONFIG__: JSON.stringify(walletConfig),
     __BASKET_SANDBOX__: JSON.stringify(production || candidate || walletConfig ? '' : artifact!.preview.runtime),
     __VEY_MARKET_PREVIEW__: JSON.stringify(production || candidate),
