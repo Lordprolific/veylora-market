@@ -17,6 +17,12 @@ export default function BasketRun({amounts}:{amounts:bigint[]}){
   let bonus:bigint | undefined
   try {bonus=auto?parseCash(extra):0n} catch { /* invalid input prevents execution */ }
   const warning=bonus===undefined?'Enter a valid test inflow.':deployed+bonus>10_000_000_000n?'The active preview plus test inflow is capped at 10,000 USDC.':''
+  const active=amounts.slice(0,3)
+  const extraCash=bonus??0n
+  const total=deployed+extraCash
+  const wouldMove=active.some(n=>n*extraCash*10000n>=BigInt(drift)*deployed*total)
+  const modeled=active.map(n=>wouldMove?n*total/deployed:n)
+  const idle=total-modeled.reduce((s,n)=>s+n,0n)
   function reset(){show(undefined);fail('')}
   async function run(){
     if(pending.current||warning||bonus===undefined)return
@@ -28,7 +34,7 @@ export default function BasketRun({amounts}:{amounts:bigint[]}){
       const receipt=await execute(amounts,drift,bonus,ctrl.signal)
       if(pending.current===ctrl)show(receipt)
     } catch {
-      if(pending.current===ctrl)fail('The full run could not be verified. Check the network or try a smaller basket. No funds moved.')
+      if(pending.current===ctrl)fail('Live contract simulation unavailable. No funds moved.')
     } finally {
       clearTimeout(timer)
       if(pending.current===ctrl){pending.current=null;working(false)}
@@ -36,7 +42,7 @@ export default function BasketRun({amounts}:{amounts:bigint[]}){
   }
   return <div className="vs-run">
     <small>HYPEREVM · TEST FUNDS ONLY</small>
-    <h2>Execute basket</h2>
+    <h2>Simulate basket</h2>
     <p>Test {cash(deployed)} USDC in one atomic run against live contracts. {cash(amounts[3])} USDC stays outside the basket. The preview uses temporary balances and discards all changes.</p>
     <label className="vs-toggle"><input type="checkbox" checked={auto} disabled={busy} onChange={e=>{toggle(e.target.checked);reset()}}/>Test automatic rebalancing</label>
     {auto && <>
@@ -48,6 +54,14 @@ export default function BasketRun({amounts}:{amounts:bigint[]}){
     {warning&&<p role="alert">{warning}</p>}
     <button className="vs-primary" disabled={busy||!!warning} onClick={run}>{busy?'Running contracts…':result?'Run again':'Execute preview basket'}</button>
     {error&&<p role="alert">{error}</p>}
+    {error&&!warning&&<section className="vs-receipt" role="status">
+      <small>OFFLINE ESTIMATE · SIMULATED FUNDS</small>
+      <h3>{!auto?'Initial allocation':wouldMove?'Would rebalance':'Below rebalance threshold'}</h3>
+      <p>Based on target weights and an extra {cash(extraCash)} USDC. This calculation excludes live prices, fees and slippage. Contract execution and withdrawals are unverified.</p>
+      <div className="vs-values"><b>Position</b><b>Entry</b><b>Model</b>
+        {['Lending','kHYPE','Liquidity','Idle cash'].map((name,i)=><div key={name}><span>{name}</span><span>{cash(active[i]??0n)}</span><span>{cash(modeled[i]??idle)}</span></div>)}
+      </div>
+    </section>}
     {result&&<section className="vs-receipt" role="status">
       <small>SIMULATED · BLOCK {result.block}</small>
       <h3>{result.moved?'Automatically rebalanced':auto?'Basket executed · below threshold':'Basket executed'}</h3>
