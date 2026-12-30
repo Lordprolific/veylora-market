@@ -1,4 +1,4 @@
-import { parseEventLogs, encodeFunctionData, erc20Abi, getAddress } from 'viem'
+import { encodeDeployData, parseEventLogs, encodeFunctionData, erc20Abi, getAddress } from 'viem'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { compileBaskets } from './compile.mjs'
 
@@ -46,7 +46,7 @@ export async function monitor({client,wallet,address,owner,gasPriceCap,signal,in
       const action={...contract,functionName:'rebalance',account:wallet.account}
       const gas=(await client.estimateContractGas(action))*12n/10n
       const gasPrice=await client.getGasPrice()
-      if(gas<=4000000n&&gasPrice<=gasPriceCap){
+      if(gas<=3000000n&&gasPrice<=gasPriceCap){
         await client.simulateContract(action)
         if(signal.aborted)return
         const hash=await wallet.writeContract({...action,gas,gasPrice})
@@ -62,15 +62,26 @@ export async function monitor({client,wallet,address,owner,gasPriceCap,signal,in
 export async function deployFactory(client,wallet,account,maxGasCost){
   if(await client.getChainId()!==999||await wallet.getChainId()!==999||wallet.chain?.id!==999)throw Error('Wrong chain')
   if(typeof maxGasCost!=='bigint'||maxGasCost<=0n)throw Error('Missing gas budget')
-  const {factory}=compileBaskets()
-  const gasPrice=await client.getGasPrice()
-  const gas=(await client.estimateGas({account,data:factory.bytecode}))*12n/10n
-  if(gas*gasPrice>maxGasCost)throw Error('Deployment over budget')
-  const hash=await wallet.deployContract({account,abi:factory.abi,bytecode:factory.bytecode,gas,gasPrice})
-  const receipt=await client.waitForTransactionReceipt({hash,confirmations:2})
-  const address=receipt.contractAddress
-  if(receipt.status!=='success'||!address||await client.getCode({address})!==factory.runtime)throw Error('Verify deployment '+hash)
-  return {hash,address}
+  const {factory,pricing}=compileBaskets()
+  async function deploy(artifact,args,remaining){
+    const {abi,bytecode}=artifact
+    const data=encodeDeployData({abi,bytecode,args})
+    const gasPrice=await client.getGasPrice()
+    const estimate=await client.estimateGas({account,data})
+    const gas=(estimate*103n+99n)/100n
+    if(!gasPrice||!estimate||gas>3000000n||gas*gasPrice>remaining)throw Error('Deployment over budget')
+    const hash=await wallet.deployContract({account,abi,bytecode,args,gas,gasPrice,type:'legacy'})
+    const receipt=await client.waitForTransactionReceipt({hash,confirmations:2,timeout:90000})
+    const address=receipt.contractAddress
+    if(receipt.status!=='success'||!address||await client.getCode({address})!==artifact.runtime)throw Error('Verify deployment '+hash)
+    return {hash,address,budget:gas*gasPrice}
+  }
+  const helper=await deploy(pricing,[],maxGasCost)
+  try{
+    const result=await deploy(factory,[helper.address],maxGasCost-helper.budget)
+    if(getAddress(await client.readContract({address:result.address,abi:factory.abi,functionName:'pricing'}))!==getAddress(helper.address))throw Error('Unexpected pricing address')
+    return {...result,helper}
+  }catch(e){throw Error('Pricing already deployed at '+helper.address+'. Check wallet history before resuming. '+e.message)}
 }
 
 // The wallet's bundle ID is not proof of settlement. Verify a successful open on the expected chain.

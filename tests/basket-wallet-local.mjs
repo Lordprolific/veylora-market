@@ -1,7 +1,7 @@
 import {compileBaskets} from '../strategies/compile.mjs'
 import {createPublicClient,createWalletClient,http,defineChain} from 'viem'
 import assert from 'node:assert/strict'
-const {basket,factory}=compileBaskets(),chain=defineChain({id:999,name:'isolated',nativeCurrency:{name:'Test',symbol:'T',decimals:18},rpcUrls:{default:{http:['http://127.0.0.1:8561']}}})
+const {basket,factory,pricing}=compileBaskets(),chain=defineChain({id:999,name:'isolated',nativeCurrency:{name:'Test',symbol:'T',decimals:18},rpcUrls:{default:{http:['http://127.0.0.1:8561']}}})
 const opts={chain, pollingInterval:250,transport:http('http://127.0.0.1:8561')}
 const c=createPublicClient(opts),w=createWalletClient(opts)
 assert.equal((await c.request({method:"web3_clientVersion"})).toLowerCase().includes("anvil"),true)
@@ -19,11 +19,11 @@ const provider={async request({method,params}){
   if(reject)throw Error('Rejected')
   const [tx]=params
   assert.equal(tx.from,account)
-  return c.request({method,params:[{...tx,gas:'0x5b8d80'}]})
+  assert(BigInt(tx.gas)<=3000000n);return c.request({method,params:[tx]})
  }
  throw Error(method)
 }}
-const config={factory:origin,registry:factory,basket,keeper:other,enable:true}
+const config={factory:origin,registry:factory,pricingRuntime:pricing.runtime,basket,keeper:other,enable:true}
 const api=session(provider,account,config,c)
 assert.equal((await api.discover()).count,0n)
 await assert.rejects(session(provider,account,{...config,enable:false},c).create(),/disabled/)
@@ -55,7 +55,7 @@ const mock=JSON.parse(solc.compile(JSON.stringify({language:'Solidity',sources:{
 const token='0xb88339cb7199b77e23db6e890353e22632ba630f'
 for(const addr of [token,'0x68e37de8d93d3496ae143f2e900490f6280c57cd','0x5555555555555555555555555555555555555555','0xfd739d4e423301ce9385c1fb8850539d657c296d'])await c.request({method:'anvil_setCode',params:[addr,'0x'+mock.evm.deployedBytecode.object]})
 const {address}=await api.discover()
-const tx=async(functionName,args=[],from=account)=>{const t=functionName==='mint'?{address:token,abi:mock.abi}:{address,abi:basket.abi};await c.simulateContract({...t,functionName,args,account:from});const hash=await w.writeContract({...t,functionName,args,account:from,gas:4000000n});assert.equal((await c.waitForTransactionReceipt({hash})).status,'success')}
+const tx=async(functionName,args=[],from=account)=>{const t=functionName==='mint'?{address:token,abi:mock.abi}:{address,abi:basket.abi};await c.simulateContract({...t,functionName,args,account:from});const hash=await w.writeContract({...t,functionName,args,account:from,gas:3000000n});assert.equal((await c.waitForTransactionReceipt({hash})).status,'success')}
 const read=functionName=>c.readContract({address,abi:basket.abi,functionName})
 await tx('mint',[account,900000000n])
 const amounts=[900000000n,0n,0n]

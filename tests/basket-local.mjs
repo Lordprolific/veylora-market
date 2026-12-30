@@ -7,8 +7,10 @@ const c=createPublicClient(opts),w=createWalletClient(opts)
 assert.equal((await c.request({method:"web3_clientVersion"})).toLowerCase().includes("anvil"),true)
 const [account,other]=await w.getAddresses()
 import {deployFactory} from '../strategies/client.mjs'
-const {address:origin}=await deployFactory(c,w,account,10n**18n)
+await assert.rejects(c.estimateGas({account,data:factory.bytecode+account.slice(2).padStart(64,'0')}),/pricing|revert/)
+const {address:origin,helper}=await deployFactory(c,w,account,10n**18n)
 assert.equal(await c.getCode({address:origin}),factory.runtime)
+assert.equal((await c.readContract({address:origin,abi:factory.abi,functionName:'pricing'})).toLowerCase(),helper.address.toLowerCase())
 const create=async account=>{const hash=await w.writeContract({account,address:origin,abi:factory.abi,functionName:'create'});const {logs}=await c.waitForTransactionReceipt({hash});const address='0x'+logs[0].topics[2].slice(-40);assert.equal((await c.readContract({address,abi:basket.abi,functionName:'owner'})).toLowerCase(),account.toLowerCase());return address}
 const address=await create(account);assert.notEqual(address,await create(other))
 assert.equal(await c.getCode({address}),basket.runtime)

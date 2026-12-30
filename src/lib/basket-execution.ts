@@ -1,5 +1,7 @@
 import { decodeFunctionResult, encodeFunctionData, parseAbi, toHex } from 'viem'
 declare const __BASKET_SANDBOX__: string
+declare const __BASKET_PRICING__: string
+const helper='0x0000000000000000000000000000000000012a93'
 export const sandbox = !!__BASKET_SANDBOX__
 const abi = parseAbi(['function demo(uint256[3] amounts,uint256 bps,uint256 topup) returns(uint256[4] initial,uint256[4] finalValues,uint256 shares,uint256 receipt,uint256 units,bool moved)'])
 const account = '0x0000000000000000000000000000000000012a90'
@@ -33,7 +35,7 @@ export async function execute(amounts: bigint[], bps:number, inflow:bigint, sign
     Math.abs(Date.now()/1000-Number(block.timestamp))>180)throw Error('Stale network data')
   const data=encodeFunctionData({abi,functionName:'demo',args:[[a,b,c],BigInt(bps),inflow]})
   const encoded=await read('eth_call',[{to:account,from:'0x0000000000000000000000000000000000012a91',data},block.number,
-    {[account]:{code:__BASKET_SANDBOX__,balance:toHex(10_000n*10n**18n)}}])
+    {[helper]:{code:__BASKET_PRICING__},[account]:{code:__BASKET_SANDBOX__,stateDiff:{[toHex(0,{size:32})]:toHex(BigInt(helper),{size:32})},balance:toHex(10_000n*10n**18n)}}])
   const [initial,final,shares,receipt,units,moved]=decodeFunctionResult({abi,functionName:'demo',data:encoded})
   if(!!shares!==!!a||!!receipt!==!!b||!!units!==!!c||(!inflow && moved))throw Error('Incomplete receipt')
   return {initial,final,shares,receipt,units,moved,block:BigInt(block.number).toString(),inflow}

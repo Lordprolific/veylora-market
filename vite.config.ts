@@ -25,6 +25,7 @@ const keeperAddress=process.env.BASKET_KEEPER_ADDRESS || '0x00000000000000000000
 const artifact=(!production||factoryAddress)?compileBaskets():null
 const walletConfig=factoryAddress&&artifact?{
   factory:factoryAddress,keeper:keeperAddress,enable:process.env.BASKET_DEPOSITS_ENABLED==='true',
+  pricingRuntime:artifact.pricing.runtime,
   registry:{abi:artifact.factory.abi,runtime:artifact.factory.runtime},
   basket:{abi:artifact.basket.abi,runtime:artifact.basket.runtime},
 }:null
@@ -46,8 +47,9 @@ export default defineConfig({
       generateBundle() {
         if(candidate && !factoryAddress && artifact){
           const {bytecode,runtime}=artifact.factory
+          const pricing={bytecode:artifact.pricing.bytecode,runtime:artifact.pricing.runtime,digest:keccak256(artifact.pricing.bytecode as `0x${string}`)}
           const digest=keccak256(bytecode as `0x${string}`)
-          const source=readFileSync('strategies/setup.html','utf8').replace('__COMPILED_FACTORY__',JSON.stringify({bytecode,runtime,digest}))
+          const source=readFileSync('strategies/setup.html','utf8').replace('__COMPILED_FACTORY__',JSON.stringify({bytecode,runtime,digest,pricing}))
           this.emitFile({type:'asset',fileName:'factory.html',source})
         }
         this.emitFile({ type: 'asset', fileName: 'veylora-token-status.json', source: publicTokenRecord })
@@ -72,6 +74,7 @@ export default defineConfig({
     __BASKET_VISIBLE__: JSON.stringify(!!walletConfig||!production),
     __FACTORY_SETUP__: JSON.stringify(candidate&&!factoryAddress),
     __BASKET_CONFIG__: JSON.stringify(walletConfig),
+    __BASKET_PRICING__: JSON.stringify(production || candidate || walletConfig ? '' : artifact!.pricing.runtime),
     __BASKET_SANDBOX__: JSON.stringify(production || candidate || walletConfig ? '' : artifact!.preview.runtime),
     __VEY_MARKET_PREVIEW__: JSON.stringify(production || candidate),
     __VEY_LAUNCH_BOOTSTRAP__: JSON.stringify({ mainnet: buildMainnetStatus, token: verifiedTokenRecord }),

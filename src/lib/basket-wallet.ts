@@ -1,8 +1,8 @@
-import {createPublicClient, http, getAddress, encodeFunctionData, erc20Abi, zeroAddress, parseEventLogs, type Abi, type Address, type Hex} from 'viem'
+import {createPublicClient, toHex, http, getAddress, encodeFunctionData, erc20Abi, zeroAddress, parseEventLogs, type Abi, type Address, type Hex} from 'viem'
 
 export type Provider={request:(args:{method:string,params?:unknown[]})=>Promise<unknown>}
 type Artifact={abi:Abi,runtime:Hex}
-export type Config={factory:Address,keeper:Address,registry:Artifact,basket:Artifact,enable:boolean}
+export type Config={factory:Address,keeper:Address,registry:Artifact,pricingRuntime:Hex,basket:Artifact,enable:boolean}
 declare const __BASKET_CONFIG__:Config|null
 export const config=typeof __BASKET_CONFIG__==='undefined'?null:__BASKET_CONFIG__
 const rpc=createPublicClient({transport:http('https://rpc.hyperliquid.xyz/evm',{retryCount:1,timeout:15000}),cacheTime:0})
@@ -15,6 +15,8 @@ export function session(provider:Provider,account:string,cfg:Config,client=rpc){
  const key='veylora:pending:999:'+factory+':'+owner
  async function verify(){
    if(await client.getChainId()!==999||factory===zeroAddress||await client.getCode({address:factory})!==cfg.registry.runtime)throw Error('Cannot verify the HyperEVM factory.')
+   const helper=getAddress(await read(factory,'pricing') as string)
+   if(await client.getCode({address:helper})!==cfg.pricingRuntime)throw Error('Unexpected pricing contract.')
  }
  async function identity(){
    const addresses=await provider.request({method:'eth_accounts'})
@@ -50,8 +52,10 @@ export function session(provider:Provider,account:string,cfg:Config,client=rpc){
    await identity()
    if(localStorage.getItem(key))throw Error('Check your pending transaction before submitting another.')
    await client.call({account:owner,to,data})
+   const gas=((await client.estimateGas({account:owner,to,data}))*110n+99n)/100n
+   if(gas>3000000n)throw Error('Gas estimate exceeds the fast block limit.')
    await identity()
-   const hash=await provider.request({method:'eth_sendTransaction',params:[{from:owner,to,data,value:'0x0',chainId:'0x3e7'}]})
+   const hash=await provider.request({method:'eth_sendTransaction',params:[{from:owner,to,data,gas:toHex(gas),value:'0x0',chainId:'0x3e7'}]})
    if(typeof hash!=='string'||!/^0x[0-9a-f]{64}$/i.test(hash))throw Error('Unknown result. Check wallet history before retrying.')
    localStorage.setItem(key,hash)
    return confirm()

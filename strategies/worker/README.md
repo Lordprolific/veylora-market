@@ -4,15 +4,15 @@ Use the same Git revision for the factory, app and worker. The pilot supports on
 
 ## Deployment wallet
 
-1. Use a separate OKX EVM account on HyperEVM mainnet, chain 999. Keep the seed and signing key in the wallet. Gas is paid in native HYPE. Never fund the factory address.
-2. On the verified Vercel preview open /dashboard?setup=factory#strategies. Choose OKX, then Connect and estimate. Compare the displayed creation code hash to the locally compiled factory hash. Run the following from a clean checkout with Node 24.
+1. Use your OKX EVM account on HyperEVM mainnet, chain 999. Keep the seed and signing key in the wallet. Gas is paid in native HYPE. Never fund the factory address.
+2. On the verified Vercel preview open /factory.html. Choose OKX, then Connect and estimate. Compare both base creation code hashes with your local build. The factory transaction also appends the verified pricing address as its constructor argument. Run the following from a clean checkout with Node 24.
 
 ```sh
 npm ci --ignore-scripts --no-audit --no-fund
-node --input-type=module -e "import {compileBaskets} from './strategies/compile.mjs'; import {keccak256} from 'viem'; console.log(keccak256(compileBaskets().factory.bytecode))"
+node --input-type=module -e "import {compileBaskets} from './strategies/compile.mjs'; import {keccak256} from 'viem'; const {pricing,factory}=compileBaskets(); for(const artifact of [pricing,factory]) console.log(keccak256(artifact.bytecode))"
 ```
 
-3. Review the fee and destination in OKX. Only approve a zero-value contract creation. The screen checks the estimated fee against 0.001 HYPE before opening the signing prompt. The wallet controls the final fee. Check the confirmed receipt and exact runtime. Recover a pending hash with Check deployment in the original browser. If anything is unclear, inspect the wallet transaction history before attempting another deployment.
+3. Use two zero-value contract creations on standard blocks. First deploy BasketPricing. Keep its transaction hash and select Check transaction. After confirmation and runtime verification the page enables the factory step. Use the same account and repeat for BasketFactory. Its constructor checks the exact pricing runtime hash. Neither step needs token approvals. Review both final fees in OKX. The setup screen budgets a maximum of 0.001 HYPE combined before signing. The wallet controls final fees. If interrupted, check activity first, then paste the latest hash into the same build. Never resend an unresolved transaction.
 4. Set BASKET_FACTORY_ADDRESS to the verified address on the preview only. Leave BASKET_DEPOSITS_ENABLED unset until the pilot. The client rejects unknown bytecode. Keep the same compiler and contract source for withdrawals. Migrations require preserving the previous registry and exit client.
 
 ## Keeper

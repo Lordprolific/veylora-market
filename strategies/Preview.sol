@@ -22,7 +22,7 @@ contract TestOwner {
 }
 
 contract Preview is Basket {
-    constructor() Basket(msg.sender) {}
+    constructor() Basket(msg.sender,BasketPricing(address(0))) {}
     function testFactory(BasketFactory f) external returns(bool){
         require(owner==address(0));
         owner=address(this);

@@ -4,13 +4,15 @@ import {encodeFunctionData,decodeFunctionResult,toHex} from 'viem'
 import assert from 'node:assert/strict'
 import {promisify} from 'node:util'
 import {execFile} from 'node:child_process'
-const {preview,factory}=compileBaskets()
+const {preview,factory,pricing}=compileBaskets()
 const to='0x0000000000000000000000000000000000012a90'
 const fac='0x0000000000000000000000000000000000012a92'
+const helper='0x0000000000000000000000000000000000012a93'
+const stateDiff={[toHex(0,{size:32})]:toHex(BigInt(helper),{size:32})}
 const balance=toHex(10000n*10n**18n)
 async function call(functionName,args,overrides={}){
  const data=encodeFunctionData({abi:preview.abi,functionName,args})
- const body=JSON.stringify({jsonrpc:'2.0',method:'eth_call',id:1,params:[{to,from:'0x0000000000000000000000000000000000012a91',data},'latest',{[to]:{code:preview.runtime,balance},[fac]:{code:factory.runtime},...overrides}]})
+ const body=JSON.stringify({jsonrpc:'2.0',method:'eth_call',id:1,params:[{to,from:'0x0000000000000000000000000000000000012a91',data},'latest',{[to]:{code:preview.runtime,balance,stateDiff},[fac]:{code:factory.runtime,stateDiff},[helper]:{code:pricing.runtime},...overrides}]})
  const {stdout}=await promisify(execFile)('curl',['-fsS','--max-time','60','-H','content-type: application/json','--data',body,'https://rpc.hyperliquid.xyz/evm'])
  const result=JSON.parse(stdout)
  if(result.error)throw Error(result.error.message)
