@@ -10,24 +10,11 @@
 <header><b>VeyLora</b><small>HyperEVM · 999</small></header>
 <h1>Basket factory</h1>
 <output id="stage">Checking the existing pricing module…</output>
-<p>Recover step 2 with the original OKX account. This page cannot deploy another pricing module. Checking is free.</p>
+<p>Read-only check for both factory attempts. Signing is paused. No wallet connection or payment is needed.</p>
 <section><h2>Factory status</h2>
-<details><summary>Original factory attempt</summary><code id="attempt"></code></details>
+<details><summary>Factory attempts</summary><code id="attempt"></code></details>
 <button id="lookup" class="alt">Refresh on-chain status</button>
 <output id="status" role="status">Checking HyperEVM…</output>
-</section>
-<section><h2>Deployment wallet</h2>
-<p id="wallet">Detecting wallet…</p>
-<select id="choice" aria-label="Wallet" hidden></select>
-<button class="alt" id="refresh">Find wallet again</button>
-<button id="connect">Check OKX and estimate</button>
-<button id="change" hidden>Switch to HyperEVM</button>
-<output id="progress" role="status">Waiting for wallet.</output>
-<div id="review" hidden>
-<p>Contract creation · 0 HYPE transferred. Only network gas is charged. No token approval is needed.</p>
-<label><input type="checkbox" id="ack"> OKX Activity explicitly marks the original factory attempt failed or dropped. No deployment is pending or successful. I checked the gas limit below.</label>
-<button id="send" disabled>Review deployment in wallet</button>
-</div>
 </section>
 <p><a href="https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/dual-block-architecture" rel="noreferrer" target="_blank">How HyperEVM block settings work</a></p>
 <details><summary>Contract details</summary>Creation code hashes (factory before constructor arguments)<code id="digest"></code></details>
@@ -37,68 +24,16 @@
 const artifact=__COMPILED_FACTORY__
 const $=id=>document.getElementById(id)
 const statusText=text=>$('status').textContent=text
-const message=text=>$('progress').textContent=text
-const hashPattern=/^0x[a-f0-9]{64}$/i
-const addr=/^0x[a-f0-9]{40}$/i
-const key='veylora:split:999:'+artifact.digest
 const deployer='0x68aee20af162f67d2ec27e01aeb42fe63c67fdf4'
 const helper='0x591ab0a90fa7b83b03af72718df61f91d39a0db2'
 const target='0x4ea211f44f525f25890fb620f081f773f1f7f27e'
 const original='0xf213c4b0b1451209169f450bc2b2db76692db23fcc97201915f4f6310fdb5388'
 const nonce=12n
 const arg=helper.slice(2).padStart(64,'0')
-const data=artifact.bytecode+arg
-let complete=false
-$('attempt').textContent=original
-const hex=n=>'0x'+n.toString(16)
-const money=n=>{const v=n.toString().padStart(19,'0');return v.slice(0,-18)+'.'+v.slice(-18).replace(/0+$/,'').padEnd(1,'0')+' HYPE'}
-let wallets=[],selected,quote,busy=false,checking=false,blocked=false,stored='',seq=0
+const retry='0x74dad7fa1a2ebe99a52b7a23beefc7e887cccdd294fd0098f53df64b3f95625f'
+$('attempt').textContent=original+' · '+retry
+let checking=false,seq=0
 $('digest').textContent='Pricing '+artifact.pricing.digest+' · Factory '+artifact.digest
-function reset(){quote=null;$('review').hidden=true;$('ack').checked=false;$('send').disabled=true}
-function update(){
- $('connect').disabled=busy||checking||complete||!selected
- $('change').disabled=busy||checking||complete
- $('choice').disabled=busy
- $('lookup').disabled=checking||busy
- $('refresh').disabled=busy
- $('ack').disabled=busy||checking
- $('send').disabled=blocked||busy||checking||!quote||!$('ack').checked
-}
-function discover(provider,name,preferred=false){
- if(!provider||typeof provider.request!=='function'||wallets.some(w=>w.provider===provider))return
- wallets.push({provider,name})
- $('choice').add(new Option(name,String(wallets.length-1)))
- $('choice').hidden=wallets.length<2
- if(!selected||(preferred&&!busy&&!quote&&!selected.preferred)){
-  selected={provider,name,preferred}
-  $('choice').value=String(wallets.length-1)
-  $('wallet').textContent=name+' detected.'
-  message('Ready to check your network and balance.')
- }
- update()
-}
-function scan(){
- const okx=window.okxwallet||window.okexchain
- discover(okx?.ethereum||okx,'OKX Wallet',true)
- const eth=window.ethereum
- for(const w of [...(Array.isArray(eth?.providers)?eth.providers:[]),eth])discover(w,w?.isOkxWallet||w?.isOKExWallet?'OKX Wallet':'Browser wallet',!!w?.isOkxWallet)
- window.dispatchEvent(new Event('eip6963:requestProvider'))
- if(!selected&&!complete){$('wallet').textContent='No wallet detected. Open this page inside the OKX Wallet browser.';message('You can still check the transaction above.')}
- update()
-}
-window.addEventListener('eip6963:announceProvider',e=>discover(e.detail?.provider,String(e.detail?.info?.name||'Wallet').slice(0,48)))
-window.addEventListener('ethereum#initialized',scan)
-window.addEventListener('okxwallet#initialized',scan)
-window.addEventListener('pageshow',scan)
-$('refresh').onclick=scan
-$('choice').onchange=()=>{selected=wallets[Number($('choice').value)];reset();$('wallet').textContent=selected.name;message('Wallet changed. Connect again.');update()}
-function timeout(p,ms,text){
- let timer
- return Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(text)),ms)})]).finally(()=>clearTimeout(timer))
-}
-function wallet(w,method,params=[],ms=12000){
- return timeout(Promise.resolve().then(()=>w.request({method,params})),ms,'Wallet timed out. Check for an open request in OKX.')
-}
 async function read(method,params=[]){
  const id=++seq,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),13000)
  try{
@@ -111,100 +46,38 @@ async function read(method,params=[]){
  finally{clearTimeout(timer)}
 }
 async function network(){if(BigInt(await read('eth_chainId'))!==999n)throw Error('Unexpected RPC network. Stop.')}
-function failure(e){
- if(Number(e?.code)===4001)return 'Request declined in wallet.'
- if(Number(e?.code)===-32002)return 'OKX already has a request open. Review it in the wallet.'
- if(Number(e?.code)===4902)return 'Add HyperEVM mainnet (chain 999) to OKX and select it.'
- return String(e?.message||e||'Request failed').slice(0,600)
-}
-
 async function inspect(){
- blocked=true
  await network()
- const saved=localStorage.getItem(key)
  const [pricing,code,latest,pending]=await Promise.all([
   read('eth_getCode',[helper,'latest']),read('eth_getCode',[target,'latest']),
   read('eth_getTransactionCount',[deployer,'latest']),read('eth_getTransactionCount',[deployer,'pending'])
  ])
- if(pricing!==artifact.pricing.runtime)throw Error('Pricing code mismatch. Signing locked.')
- $('stage').textContent='Pricing verified · 2 of 2 · Basket factory'
+ if(pricing!==artifact.pricing.runtime)throw Error('Pricing code mismatch. Stop.')
+ $('stage').textContent='Pricing verified · Step 2 unconfirmed'
  if(code!=='0x'){
   if(code!==artifact.runtime||await read('eth_call',[{to:target,data:'0x7ce91411'},'latest'])!=='0x'+arg)
    throw Error('Unexpected factory code or pricing link. Stop.')
-  complete=true
   $('stage').textContent='Both contracts verified'
   statusText('Factory verified at '+target+'. Do not sign again.')
-  return false
+  return
  }
- if(BigInt(latest)!==nonce||BigInt(pending)!==nonce)throw Error('Account activity changed or pending. Signing locked.')
- if(saved&&!hashPattern.test(saved))throw Error('The wallet did not return a hash. Check OKX Activity before continuing. Signing locked.')
- for(const hash of new Set([original,saved].filter(Boolean))){
-  const [tx,receipt]=await Promise.all([read('eth_getTransactionByHash',[hash]),read('eth_getTransactionReceipt',[hash])])
-  if(receipt||tx)throw Error(hash+' · '+(receipt?.status==='0x0'?'Reverted. Check gas paid.':receipt?'Receipt found. Refresh to verify code.':'Transaction visible and awaiting confirmation.')+' Signing locked.')
- }
- if(saved&&saved!==original)throw Error('New attempt '+saved+' has no receipt yet. Do not resubmit.')
- statusText('Factory absent. Original hash unseen on HyperEVM. Only continue if OKX Activity explicitly shows Failed or Dropped. If pending or unclear, stop.')
- return true
+ const states=await Promise.all([original,retry].map(async hash=>{
+  const [tx,r]=await Promise.all([read('eth_getTransactionByHash',[hash]),read('eth_getTransactionReceipt',[hash])])
+  const state=r?.status==='0x0'?'reverted':r?'receipt found, factory unverified':tx?'seen, awaiting confirmation':'no network record'
+  return hash.slice(0,10)+'… '+state
+ }))
+ const changed=BigInt(latest)!==nonce||BigInt(pending)!==nonce
+ statusText('Factory absent. '+states.join(' · ')+'. '+(changed?'Account activity changed. ':'')+'Do not sign again. Check the failure details in OKX Activity.')
 }
 async function lookup(){
- if(checking||busy)return
- checking=true;reset();update()
- try{await inspect()}catch(e){statusText(failure(e))}finally{checking=false;update()}
+ if(checking)return
+ checking=true
+ $('lookup').disabled=true
+ $('stage').textContent='Checking both contracts…'
+ statusText('Reading HyperEVM…')
+ try{await inspect()}catch(e){$('stage').textContent='Verification incomplete';statusText(e.message+' Do not retry the deployment.')}
+ finally{checking=false;$('lookup').disabled=false}
 }
-async function run(action){
- if(busy||!selected||checking||complete)return
- const w=selected.provider,prior=quote,signing=action==='sign'
- if(signing&&(!prior||blocked||!$('ack').checked))return
- busy=true;reset();update();$('change').hidden=true
- let submitted=false
- try{
-  message('Checking account and network…')
-  if(action==='switch')await wallet(w,'wallet_switchEthereumChain',[{chainId:'0x3e7'}],30000)
-  const [from]=await wallet(w,action==='connect'?'eth_requestAccounts':'eth_accounts')
-  if(from?.toLowerCase()!==deployer)throw Error('Select the original OKX account ending 7fdf4.')
-  if(BigInt(await wallet(w,'eth_chainId'))!==999n){$('change').hidden=false;throw Error('Switch to HyperEVM (999).')}
-  if(!await inspect()){message('Deployment complete.');return}
-  const tx={from,data,value:'0x0',nonce:hex(nonce)}
-  const [pending,previous,balance,price,estimate,walletEstimate]=await Promise.all([
-   wallet(w,'eth_getTransactionCount',[from,'pending']),wallet(w,'eth_getTransactionByHash',[original]),
-   read('eth_getBalance',[from,'latest']),read('eth_gasPrice'),read('eth_estimateGas',[tx]),wallet(w,'eth_estimateGas',[tx])
-  ])
-  if(previous||BigInt(pending)!==nonce)throw Error('OKX sees another transaction or a changed nonce. Stop.')
-  const units=BigInt(estimate),gas=(units*103n+99n)/100n,limit=gas*BigInt(price)
-  if(units<=0n||BigInt(walletEstimate)<=0n||BigInt(walletEstimate)>gas||gas>3000000n)
-   throw Error('Incompatible gas estimates. OKX '+BigInt(walletEstimate)+' · HyperEVM '+units+' · fast block maximum 3000000. Do not sign.')
-  if(limit<=0n||limit>700000000000000n||limit>BigInt(balance))throw Error('Gas outside the recovery budget. Stop.')
-  const request={...tx,gas:hex(gas),gasPrice:price}
-  if(await read('eth_call',[request,'latest'])!==artifact.runtime)throw Error('Factory simulation mismatch. Stop.')
-  if(!signing||prior.limit!==limit||prior.gas!==gas){
-   quote={limit,gas};blocked=false
-   $('send').textContent='Review factory deployment in OKX'
-   $('review').hidden=false
-   message('Simulation passed. Gas limit '+gas+' · estimated maximum '+money(limit)+'. Cancel if OKX changes the gas limit, fee, nonce 12 or zero transfer value.')
-   return
-  }
-  if(!await inspect())return
-  const [again,chain]=await Promise.all([wallet(w,'eth_accounts'),wallet(w,'eth_chainId')])
-  if(again?.[0]?.toLowerCase()!==deployer||BigInt(chain)!==999n)throw Error('Wallet changed. Stop.')
-  const saved=localStorage.getItem(key)
-  if(saved&&saved!==original)throw Error('Another request exists. Stop.')
-  localStorage.setItem(key,'unknown');submitted=true
-  message('Check the final fee and gas limit in OKX.')
-  const hash=await wallet(w,'eth_sendTransaction',[{...request,chainId:'0x3e7',type:'0x0'}],90000)
-  if(!hashPattern.test(hash))throw Error('Wallet returned no hash.')
-  localStorage.setItem(key,hash)
-  statusText('Submitted · '+hash)
-  message('Refresh on-chain status. Do not sign again.')
- }catch(e){
-  if(submitted&&Number(e?.code)===4001)localStorage.setItem(key,original)
-  message(failure(e))
- }finally{busy=false;update()}
-}
-$('ack').onchange=update
-$('connect').onclick=()=>run('connect')
-$('change').onclick=()=>run('switch')
-$('send').onclick=()=>run('sign')
 $('lookup').onclick=lookup
-scan();lookup()
-for(const ms of [300,1200,3000,7000])setTimeout(scan,ms)
+lookup()
 </script></body></html>
