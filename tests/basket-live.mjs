@@ -39,8 +39,15 @@ contract Feed {
 }`
 const code='0x'+JSON.parse(solc.compile(JSON.stringify({language:'Solidity',sources:{'Feed.sol':{content}},settings:{evmVersion:'paris',outputSelection:{'*':{'*':['evm.deployedBytecode.object']}}}}))).contracts['Feed.sol'].Feed.evm.deployedBytecode.object
 const word=n=>toHex(n,{size:32})
-for(const [feed,price,age,reason] of [[usdc,95000000,1,/USDC peg/],[usdc,100000000,86401,/invalid feed/],[khype,1,1,/oracle deviation/],[khype,6000000000,3601,/invalid feed/]]){
+for(const [feed,price,age,reason] of [[usdc,95000000,1,/USDC peg/],[usdc,100000000,86401,/invalid feed/],[khype,1,1,/oracle deviation/],[khype,6000000000,21601,/invalid feed/]]){
  const state={[word(0)]:word(price),[word(1)]:word(age)}
  await assert.rejects(call('demo',[[0n,100000000n,0n],500n,0n],{[feed]:{code,state}}),reason)
  console.log('blocked',feed,age,reason)
 }
+
+// A stale USD reading cannot set the trade price. A live protocol rate is mandatory.
+const oldFeed={[khype]:{code,state:{[word(0)]:word(1),[word(1)]:word(3601)}}}
+await call('demo',[[0n,100000000n,0n],500n,0n],oldFeed)
+await assert.rejects(call('demo',[[0n,100000000n,0n],500n,0n],{...oldFeed,
+ '0x9209648Ec9D448EF57116B73A2f081835643dc7A':{code:'0x600060005260206000f3'}}),/invalid rate/)
+console.log('bounded outage and invalid accountant checks passed')

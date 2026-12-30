@@ -19,6 +19,15 @@ const verifiedTokenRecord = isVerifiedLaunch(tokenRecord) ? tokenRecord : null
 const publicTokenRecord = JSON.stringify(verifiedTokenRecord)
 const buildMainnetStatus: unknown = JSON.parse(readFileSync('public/veylora-mainnet-status.json', 'utf8'))
 
+const factoryAddress=process.env.BASKET_FACTORY_ADDRESS
+const keeperAddress=process.env.BASKET_KEEPER_ADDRESS || '0x0000000000000000000000000000000000000000'
+const artifact=(!production||factoryAddress)?compileBaskets():null
+const walletConfig=factoryAddress&&artifact?{
+  factory:factoryAddress,keeper:keeperAddress,enable:process.env.BASKET_DEPOSITS_ENABLED==='true',
+  registry:{abi:artifact.factory.abi,runtime:artifact.factory.runtime},
+  basket:{abi:artifact.basket.abi,runtime:artifact.basket.runtime},
+}:null
+if(walletConfig&&(!/^0x[0-9a-fA-F]{40}$/.test(factoryAddress!)||!/^0x[0-9a-fA-F]{40}$/.test(keeperAddress)))throw Error('Invalid basket configuration')
 export default defineConfig({
   worker: { format: 'es' as const },
   // circomlibjs is loaded only by the test vault. Its browser bundle still
@@ -53,8 +62,10 @@ export default defineConfig({
   ],
   define: {
     __VEY_USERNAME_DEMO__: JSON.stringify(candidate),
-    __BASKET_TESTING__: JSON.stringify(!production),
-    __BASKET_SANDBOX__: JSON.stringify(production ? '' : compileBaskets().preview.runtime),
+    __BASKET_VISIBLE__: JSON.stringify(!!walletConfig||!production),
+    __FACTORY_SETUP__: JSON.stringify(candidate&&!factoryAddress?{bytecode:artifact!.factory.bytecode,runtime:artifact!.factory.runtime}:null),
+    __BASKET_CONFIG__: JSON.stringify(walletConfig),
+    __BASKET_SANDBOX__: JSON.stringify(production || candidate || walletConfig ? '' : artifact!.preview.runtime),
     __VEY_MARKET_PREVIEW__: JSON.stringify(production || candidate),
     __VEY_LAUNCH_BOOTSTRAP__: JSON.stringify({ mainnet: buildMainnetStatus, token: verifiedTokenRecord }),
   },

@@ -9,6 +9,8 @@ interface Token {
     function deposit() external payable;
 
 }
+interface Accountant { function kHYPEToHYPE(uint256) external view returns(uint256); }
+interface Staking { function stakingAccountant() external view returns(address); }
 interface PriceFeed {
     function decimals() external view returns(uint8);
     function latestRoundData() external view returns(uint80,int256,uint256,uint256,uint80);
@@ -68,7 +70,7 @@ contract Basket {
     constructor(address beneficiary){require(beneficiary!=address(0),"beneficiary");owner=beneficiary;}
 
 
-    function open(uint256[3] calldata amounts,uint256 deadline,uint256 driftBps,uint256 runs,uint256[3] calldata minimum,address operator) external onlyOwner lock {
+    function open(uint256[3] calldata amounts,uint256 deadline,uint256 driftBps,uint256 runs,uint256[3] calldata minimum,address operator) external onlyOwner lock returns(uint256[3] memory outputs) {
         require(block.chainid==999 && block.timestamp<=deadline && deadline<=block.timestamp+300,"quote");
         require(sum()==0,"already opened");
         require(runs==0 || operator!=address(0),"keeper");keeper=operator;
@@ -82,6 +84,7 @@ contract Basket {
         _start(amounts,driftBps,runs);
         (uint256 shares,,)=B.position(ID,address(this));
         require(shares>=previousShares+minimum[0] && K.balanceOf(address(this))>=previousK+minimum[1] && liquidity>=minimum[2],"entry floor");
+        outputs=[shares-previousShares,K.balanceOf(address(this))-previousK,uint256(liquidity)];
         emit Policy(threshold,remaining,expiry);
     }
     function _start(uint256[3] memory a,uint256 bps,uint256 runs) internal {
@@ -117,11 +120,34 @@ contract Basket {
             ref=hype*1e6/usdc;
         } else {
             require(address(pool)==address(R),"unknown pool");
-            uint256 khype=_usd(PriceFeed(0xF2448DC04B1d3f1767D6f7C03da8a3933bdDD697),1 hours);
+            // Verify the protocol exchange rate independently of the execution pool.
+            address accountant=Staking(0x393D0B87Ed38fc779FD9611144aE649BA6082109).stakingAccountant();
+            require(accountant==0x9209648Ec9D448EF57116B73A2f081835643dc7A,"accountant changed");
+            uint256 rate=Accountant(accountant).kHYPEToHYPE(1e18);
+            require(rate>0,"invalid rate");
+            ref=1e36/rate;
+            _checkSecondary(hype,ref,1e18*s/Q*s/Q);
             spot=1e18*s/Q*s/Q;
-            ref=hype*1e18/khype;
+
         }
         require(ref>0 && (spot>ref?spot-ref:ref-spot)*100<=ref,"oracle deviation");
+    }
+    function _checkSecondary(uint256 hype,uint256 ref,uint256 poolPrice) private view {
+            PriceFeed feed=PriceFeed(0xF2448DC04B1d3f1767D6f7C03da8a3933bdDD697);
+            (uint80 round,int256 price,,uint256 updated,uint80 answered)=feed.latestRoundData();
+            require(round!=0 && feed.decimals()==8 && price>0 && updated!=0 && updated<=block.timestamp &&
+                answered>=round && block.timestamp-updated<=6 hours,"invalid feed");
+            // A stale USD price cannot price a swap. Short outages use the protocol
+            // rate and a tighter pool bound. Longer outages stop new risk.
+            if(block.timestamp-updated<=1 hours){
+                uint256 usdRef=hype*1e18/uint256(price);
+                require(usdRef>0 && (ref>usdRef?ref-usdRef:usdRef-ref)*100<=ref,"oracle deviation");
+
+                require((poolPrice>usdRef?poolPrice-usdRef:usdRef-poolPrice)*100<=usdRef,"oracle deviation");
+            }else{
+
+                require((poolPrice>ref?poolPrice-ref:ref-poolPrice)*200<=ref,"rate deviation");
+            }
     }
     function _price(Pool pool) internal view returns(uint256 s){
         (uint160 spot,int24 tick,,,,,bool unlocked)=pool.slot0();
@@ -292,10 +318,13 @@ contract Basket {
 
 // No admin, upgrades, custody or operator access. Each caller owns their own basket.
 contract BasketFactory {
+    mapping(address=>address[]) public baskets;
+    function count(address who) external view returns(uint256){return baskets[who].length;}
     event Created(address indexed owner,address indexed basket);
     function create() external returns(address basket) {
         require(block.chainid==999,"chain");
         basket=address(new Basket(msg.sender));
+        baskets[msg.sender].push(basket);
         emit Created(msg.sender,basket);
     }
 }

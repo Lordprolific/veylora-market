@@ -1,3 +1,4 @@
+import BasketDeploy from './BasketDeploy'
 import Strategies from './Strategies'
 
 import VaultAssetSelector from './VaultAssetSelector'
@@ -29,7 +30,10 @@ const configuredVaultActions = pageAsset() !== 'HYPE' ? vaultActions.map(action 
 })) : vaultActions
 const bridgeEnabled = __VEY_MARKET_PREVIEW__ || import.meta.env.VITE_HYPE_BRIDGE_ENABLED === 'true'
 const bridgePath = '/private-bridge/'
-declare const __BASKET_TESTING__: boolean
+declare const __BASKET_VISIBLE__: boolean
+declare const __FACTORY_SETUP__: unknown
+const setupOnly = !!__FACTORY_SETUP__
+const canViewStrategies = __BASKET_VISIBLE__ && (!setupOnly || new URLSearchParams(location.search).get('setup')==='factory')
 const sections = [
   { id: 'overview', name: 'Overview', icon: LayoutGrid, title: 'Your workspace', description: 'Manage your payments and marketplace requests.' },
   { id: 'vault', name: 'Vault', icon: Wallet, title: 'Vault', description: vaultEnabled ? 'Send, receive and manage private payments.' : 'Open the Vault. Sending and receiving are not enabled yet.' },
@@ -37,7 +41,7 @@ const sections = [
   { id: 'deals', name: 'Deal Rooms', icon: FileText, title: 'Deal Rooms', description: 'Find the requests you opened, the offers you made, and their settlement status.' },
   { id: 'activity', name: 'Activity', icon: Activity, title: 'Activity', description: 'A record of HYPE requests and offers from your marketplace account.' },
 ] as const
-const visibleSections = sections.filter(item => item.id !== 'strategies' || __BASKET_TESTING__)
+const visibleSections = sections.filter(item => item.id !== 'strategies' || canViewStrategies)
 type Section = typeof sections[number]['id']
 const mobileVaultActions = configuredVaultActions.filter(action => ['pay','receive','invoice','giveaway'].includes(action.key))
 const secondaryVaultActions = configuredVaultActions.filter(action => !mobileVaultActions.includes(action))
@@ -434,7 +438,7 @@ export default function Dashboard() {
         }
       }} /></div>}
       {section !== 'vault' && <div id={section}>
-        {__BASKET_TESTING__ && section === 'strategies' && <Strategies />}
+        {canViewStrategies && section === 'strategies' && (new URLSearchParams(location.search).get('setup')==='factory' && __FACTORY_SETUP__ ? <BasketDeploy provider={provider}/> : <Strategies provider={provider} owner={connected?activeAddress:null} />)}
         {error && <div className="vy-dash-notice" role="status"><CircleAlert size={18} aria-hidden="true"/>{error}</div>}
         {section === 'overview' && <div className="vy-dash-overview">
           <section className="vy-dash-panel" aria-labelledby="dash-action">
