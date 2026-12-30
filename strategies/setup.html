@@ -105,7 +105,7 @@ function failure(e){
  if(Number(e?.code)===4001)return 'Request declined in wallet.'
  if(Number(e?.code)===-32002)return 'OKX already has a request open. Review it in the wallet.'
  if(Number(e?.code)===4902)return 'Add HyperEVM mainnet (chain 999) to OKX and select it.'
- return String(e?.message||e||'Request failed').slice(0,200)
+ return String(e?.message||e||'Request failed').slice(0,600)
 }
 async function lookup(){
  if(checking||busy)return
@@ -163,7 +163,18 @@ async function run(action){
   const mode=big?'large':'fast'
   const prefix=from+' · Balance '+money(BigInt(balance))+' · '+mode+' blocks · '+units.toLocaleString('en-US')+' estimated gas units. '
   if(BigInt(latest)!==BigInt(pending))throw Error(prefix+'A nonce is pending. Check wallet activity first.')
-  if(gas>(big?30000000n:3000000n))throw Error(prefix+'Deployment exceeds the '+mode+' block gas limit. This factory needs large blocks. Check the earlier transaction first.')
+  if(gas>(big?30000000n:3000000n)){
+   if(big){message(prefix+'Deployment exceeds the large block limit. Stop.');return}
+   message('Checking HyperCore activation…')
+   let role
+   try{
+    const response=await timeout(fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',cache:'no-store',body:JSON.stringify({type:'userRole',user:from})}).then(r=>r.json()),8000,'Activation check timed out.')
+    role=response.role
+   }catch{}
+   const next=role==='missing'?'Activate this same address on HyperCore before enabling large blocks. Adding HYPE on HyperEVM alone will not activate it.':role==='user'?'Enable large blocks for this address on HyperCore before deploying.':'Check this address on HyperCore before enabling large blocks.'
+   message('Deployment paused. This factory exceeds the fast block gas limit. '+next+' No transaction sent. '+prefix)
+   return
+  }
   const gasPrice=BigInt(await read(big?'eth_bigBlockGasPrice':'eth_gasPrice'))
   if(units<=0n||gasPrice<=0n)throw Error('Invalid gas estimate.')
   const limit=gas*gasPrice
