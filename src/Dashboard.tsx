@@ -485,7 +485,7 @@ export default function Dashboard() {
           </button>
         </div>
         <nav aria-label="Workspace and other Vault actions">
-          {sections.filter(({ id }) => id !== 'vault').map(({ id, name, icon: Icon }) =>
+          {visibleSections.filter(({ id }) => id !== 'vault').map(({ id, name, icon: Icon }) =>
             <a key={id} href={id === 'overview' ? '/dashboard' : '/dashboard#' + id} onClick={followMobileMenu}
               aria-current={section === id ? 'page' : undefined}><Icon size={18} aria-hidden="true"/>{name}</a>)}
           {bridgeEnabled && <a href={bridgePath}><ArrowLeftRight size={18} aria-hidden="true"/>Bridge</a>}
