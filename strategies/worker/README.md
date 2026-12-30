@@ -2,7 +2,16 @@
 
 Use the same Git revision for the factory, app and worker. The pilot supports one explicitly approved basket per dedicated keeper. Do not offer unrestricted public automation with this configuration.
 
-## Deployment wallet
+## Verified deployment on HyperEVM 999
+
+Both contracts are already deployed. Do not repeat deployment or send funds to either address.
+
+- [Pricing module](https://hyperevmscan.io/tx/0x228efb24f2e301a4bb13932524e0df6868fa94c47c0873cda03b2dac85eee9cc) at `0x591ab0a90fa7b83b03af72718df61f91d39a0db2`
+- [Factory](https://hyperevmscan.io/tx/0x969db0ca983f1ed2043409388c349d04dfde8bfaf44a700cc340e92abb7de5e0) at `0x4ea211F44F525F25890fb620f081F773f1F7f27E`, block 55281435
+
+Both deployed runtimes matched the compiled build and the factory pricing getter returned the expected module. A read-only create simulation succeeded. This does not validate funded deposits or a hosted keeper. Keep deposits disabled on public previews.
+
+## Original deployment procedure for reference
 
 1. Use your OKX EVM account on HyperEVM mainnet, chain 999. Keep the seed and signing key in the wallet. Gas is paid in native HYPE. Never fund the factory address.
 2. On the verified Vercel preview open /factory.html. Choose OKX, then Connect and estimate. Compare both base creation code hashes with your local build. The factory transaction also appends the verified pricing address as its constructor argument. Run the following from a clean checkout with Node 24.
